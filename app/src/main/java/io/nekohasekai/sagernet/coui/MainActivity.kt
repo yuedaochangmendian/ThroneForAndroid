@@ -96,6 +96,7 @@ class MainActivity : FragmentActivity() {
     private fun AppShell() {
         val nav = rememberNavController<Route>(Route.Home)
         pendingNav = nav
+        Scaffold(contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)) { _ ->
         if (pendingPickType) {
             val types = listOf("shadowsocks","vmess","vless","trojan","hysteria","tuic","anytls","shadowtls","ssh","naive","mieru","snell","wireguard","trusttunnel","dnstt","masterdns","direct","masque","openvpn","openconnect","socks","http","xrayvless","chain","autoselector","custom")
             CouiChoiceDialog(
@@ -122,7 +123,6 @@ class MainActivity : FragmentActivity() {
                 },
             )
         }
-        Scaffold(contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)) { _ ->
             NavDisplay(navController = nav) {
                 entry<Route.Home> {
                     HomePage(
@@ -174,7 +174,7 @@ class MainActivity : FragmentActivity() {
                     ProfilesPage(
                         onBack = { nav.pop() },
                         onEdit = { nav.push(Route.ProfileEdit(it.id, it.type)) },
-                        onAdd = { nav.push(Route.ProfileEdit(0L, "")) },
+                        onAdd = { pendingPickType = true },
                         onGroups = { nav.push(Route.Groups) },
                     )
                 }
