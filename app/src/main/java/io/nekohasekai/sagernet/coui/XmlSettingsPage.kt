@@ -19,7 +19,6 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.InputPreference
-import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 
@@ -41,6 +40,7 @@ fun XmlSettingsPage(
     val revision by SettingsRevision.version.collectAsStateWithLifecycle()
     val sections = remember(xmlRes) { SettingsXml.parse(context, xmlRes) }
     var textEdit by remember { mutableStateOf<SettingRow?>(null) }
+    var menuPick by remember { mutableStateOf<SettingRow?>(null) }
 
     CouiPage(
         title = title,
@@ -48,6 +48,20 @@ fun XmlSettingsPage(
         onBack = onBack,
         wide = isWideWindow(),
         overlays = {
+            val menu = menuPick
+            if (menu != null) {
+                val values = menu.entryValues.ifEmpty { menu.entries }
+                CouiChoiceDialog(
+                    show = true,
+                    title = menu.title,
+                    items = menu.entries.ifEmpty { values },
+                    onPick = { i ->
+                        menu.key?.let { key -> values.getOrNull(i)?.let { SettingValues.setRaw(key, it) } }
+                        menuPick = null
+                    },
+                    onDismiss = { menuPick = null },
+                )
+            }
             val row = textEdit
             if (row != null) {
                 TextEditDialog(
@@ -73,7 +87,7 @@ fun XmlSettingsPage(
                     CardListGroup {
                         section.rows.forEachIndexed { rowIndex, row ->
                             item(key = "r-$sectionIndex-$rowIndex-${row.key}") {
-                                SettingRowView(row, revision, onAction = { onAction(row) }, onEdit = { textEdit = row })
+                                SettingRowView(row, revision, onAction = { onAction(row) }, onEdit = { textEdit = row }, onMenu = { menuPick = row })
                             }
                         }
                     }
@@ -89,6 +103,7 @@ private fun SettingRowView(
     revision: Long,
     onAction: () -> Unit,
     onEdit: () -> Unit,
+    onMenu: () -> Unit,
 ) {
     val context = LocalContext.current
     when (row.kind) {
@@ -103,17 +118,11 @@ private fun SettingRowView(
             )
         }
         SettingRow.Kind.MENU -> {
-            val index = remember(revision, row.key) { SettingValues.menuIndex(row) }
-            val values = row.entryValues.ifEmpty { row.entries }
-            val items = row.entries.ifEmpty { values }
-            OverlayDropdownPreference(
-                items = items,
-                selectedIndex = index.coerceAtLeast(0),
+            val value = remember(revision, row.key) { SettingValues.menuSummary(row) }
+            BasicComponent(
                 title = row.title,
-                summary = row.summary,
-                onSelectedIndexChange = { i ->
-                    row.key?.let { key -> values.getOrNull(i)?.let { SettingValues.setRaw(key, it) } }
-                },
+                summary = value ?: row.summary,
+                onClick = onMenu,
             )
         }
         SettingRow.Kind.TEXT, SettingRow.Kind.LIST_TEXT, SettingRow.Kind.DNS_SERVER -> {

@@ -3,6 +3,8 @@ package io.nekohasekai.sagernet.coui
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -14,9 +16,9 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.utils.AppLocale
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
-import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.github.suqi8.coui.kmp.basic.BasicComponent
 
 /**
  * Appearance: the COUI colour-scheme modes (follow system / light / dark, Monet on/off), the material-blur
@@ -40,23 +42,50 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val languageEntries = remember { context.resources.getStringArray(R.array.language_entries).toList() }
     val languageValues = remember { context.resources.getStringArray(R.array.language_values).toList() }
     val languageIndex = languageValues.indexOf(DataStore.appLanguage).coerceAtLeast(0)
+    var pickNight by remember { mutableStateOf(false) }
+    var pickLanguage by remember { mutableStateOf(false) }
 
     CouiPage(
         title = stringResource(R.string.settings_appearance),
         modifier = modifier,
         onBack = onBack,
         wide = isWideWindow(),
+        overlays = {
+            if (pickNight) {
+                CouiChoiceDialog(
+                    show = true,
+                    title = stringResource(R.string.night_mode),
+                    items = nightOptions,
+                    onPick = { CouiAppearance.setNight(it); pickNight = false },
+                    onDismiss = { pickNight = false },
+                )
+            }
+            if (pickLanguage) {
+                CouiChoiceDialog(
+                    show = true,
+                    title = stringResource(R.string.language),
+                    items = languageEntries,
+                    onPick = { i ->
+                        languageValues.getOrNull(i)?.let { tag ->
+                            DataStore.appLanguage = tag
+                            AppLocale.apply(tag)
+                        }
+                        pickLanguage = false
+                    },
+                    onDismiss = { pickLanguage = false },
+                )
+            }
+        },
     ) {
         item(key = "cat-theme") { PreferenceCategory(title = stringResource(R.string.theme)) }
         item(key = "theme") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
                     item(key = "night") {
-                        OverlayDropdownPreference(
-                            items = nightOptions,
-                            selectedIndex = night.coerceIn(0, 3),
+                        BasicComponent(
                             title = stringResource(R.string.night_mode),
-                            onSelectedIndexChange = { CouiAppearance.setNight(it) },
+                            summary = nightOptions.getOrElse(night.coerceIn(0, 3)) { "" },
+                            onClick = { pickNight = true },
                         )
                     }
                     item(key = "monet") {
@@ -76,16 +105,10 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         )
                     }
                     item(key = "language") {
-                        OverlayDropdownPreference(
-                            items = languageEntries,
-                            selectedIndex = languageIndex,
+                        BasicComponent(
                             title = stringResource(R.string.language),
-                            onSelectedIndexChange = { i ->
-                                languageValues.getOrNull(i)?.let { tag ->
-                                    DataStore.appLanguage = tag
-                                    AppLocale.apply(tag)
-                                }
-                            },
+                            summary = languageEntries.getOrElse(languageIndex) { "" },
+                            onClick = { pickLanguage = true },
                         )
                     }
                 }
