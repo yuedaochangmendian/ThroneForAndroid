@@ -1,0 +1,556 @@
+{
+  "title": "Throne COUI 设置与编辑",
+  "brief": "设置子页、节点编辑器、路由与日志页的 ColorOS 17 风格草图。",
+  "theme": {
+    "dark": false,
+    "bothModes": true,
+    "keyColor": null,
+    "platform": "android"
+  },
+  "frames": [
+    {
+      "id": "general",
+      "name": "通用设置",
+      "x": 0,
+      "y": 0,
+      "length": 950
+    },
+    {
+      "id": "appearance",
+      "name": "外观",
+      "x": 440,
+      "y": 0
+    },
+    {
+      "id": "nodeeditor",
+      "name": "编辑节点",
+      "x": 880,
+      "y": 0,
+      "length": 1000
+    },
+    {
+      "id": "route",
+      "name": "路由",
+      "x": 1320,
+      "y": 0,
+      "length": 900
+    },
+    {
+      "id": "logs",
+      "name": "日志",
+      "x": 1760,
+      "y": 0
+    }
+  ],
+  "groups": [
+    {
+      "id": "general-bar",
+      "x": 0,
+      "y": 0,
+      "items": [
+        {
+          "id": "general-topbar",
+          "kind": "topBar",
+          "label": "通用",
+          "variant": "large",
+          "icon": "Back",
+          "action": {
+            "to": "back"
+          }
+        }
+      ]
+    },
+    {
+      "id": "general-cat-1",
+      "x": 16,
+      "y": 166,
+      "items": [
+        {
+          "id": "general-cat-1-item",
+          "kind": "category",
+          "label": "启动"
+        }
+      ]
+    },
+    {
+      "id": "general-start",
+      "x": 16,
+      "y": 206,
+      "items": [
+        {
+          "id": "gen-boot",
+          "kind": "switchRow",
+          "label": "开机自启",
+          "checked": true
+        },
+        {
+          "id": "gen-autoconnect",
+          "kind": "switchRow",
+          "label": "自动连接",
+          "checked": true
+        }
+      ]
+    },
+    {
+      "id": "general-cat-2",
+      "x": 16,
+      "y": 342,
+      "items": [
+        {
+          "id": "general-cat-2-item",
+          "kind": "category",
+          "label": "显示"
+        }
+      ]
+    },
+    {
+      "id": "general-display",
+      "x": 16,
+      "y": 382,
+      "items": [
+        {
+          "id": "gen-lang",
+          "kind": "dropdownRow",
+          "label": "语言",
+          "tabs": [
+            {
+              "label": "跟随系统"
+            },
+            {
+              "label": "简体中文"
+            },
+            {
+              "label": "English"
+            }
+          ],
+          "selected": 1
+        },
+        {
+          "id": "gen-loglevel",
+          "kind": "arrowRow",
+          "label": "日志级别",
+          "end": "Info"
+        }
+      ]
+    },
+    {
+      "id": "general-cat-3",
+      "x": 16,
+      "y": 518,
+      "items": [
+        {
+          "id": "general-cat-3-item",
+          "kind": "category",
+          "label": "重置"
+        }
+      ]
+    },
+    {
+      "id": "general-reset",
+      "x": 16,
+      "y": 558,
+      "items": [
+        {
+          "id": "gen-reset",
+          "kind": "basicRow",
+          "label": "恢复默认设置"
+        }
+      ]
+    },
+    {
+      "id": "appearance-bar",
+      "x": 440,
+      "y": 0,
+      "items": [
+        {
+          "id": "appearance-topbar",
+          "kind": "topBar",
+          "label": "外观",
+          "variant": "large",
+          "icon": "Back",
+          "action": {
+            "to": "back"
+          }
+        }
+      ]
+    },
+    {
+      "id": "appearance-cat-1",
+      "x": 456,
+      "y": 166,
+      "items": [
+        {
+          "id": "appearance-cat-1-item",
+          "kind": "category",
+          "label": "主题"
+        }
+      ]
+    },
+    {
+      "id": "appearance-theme",
+      "x": 456,
+      "y": 206,
+      "items": [
+        {
+          "id": "app-dark",
+          "kind": "dropdownRow",
+          "label": "深色模式",
+          "tabs": [
+            {
+              "label": "跟随系统"
+            },
+            {
+              "label": "浅色"
+            },
+            {
+              "label": "深色"
+            }
+          ],
+          "selected": 0
+        },
+        {
+          "id": "app-color",
+          "kind": "dropdownRow",
+          "label": "取色方案",
+          "tabs": [
+            {
+              "label": "莫奈动态"
+            },
+            {
+              "label": "COUI 蓝"
+            }
+          ],
+          "selected": 0
+        }
+      ]
+    },
+    {
+      "id": "appearance-cat-2",
+      "x": 456,
+      "y": 342,
+      "items": [
+        {
+          "id": "appearance-cat-2-item",
+          "kind": "category",
+          "label": "材质"
+        }
+      ]
+    },
+    {
+      "id": "appearance-blur",
+      "x": 456,
+      "y": 382,
+      "items": [
+        {
+          "id": "app-blur",
+          "kind": "switchRow",
+          "label": "材质模糊",
+          "supporting": "实时背景模糊（Android 13+）",
+          "checked": true
+        }
+      ]
+    },
+    {
+      "id": "editor-bar",
+      "x": 880,
+      "y": 0,
+      "items": [
+        {
+          "id": "editor-topbar",
+          "kind": "topBar",
+          "label": "编辑 Shadowsocks",
+          "variant": "small",
+          "icon": "Back",
+          "action": {
+            "to": "back"
+          }
+        }
+      ]
+    },
+    {
+      "id": "editor-cat-1",
+      "x": 896,
+      "y": 120,
+      "items": [
+        {
+          "id": "editor-cat-1-item",
+          "kind": "category",
+          "label": "基础"
+        }
+      ]
+    },
+    {
+      "id": "editor-basic",
+      "x": 896,
+      "y": 160,
+      "items": [
+        {
+          "id": "ed-name",
+          "kind": "inputRow",
+          "label": "名称",
+          "supporting": "香港 01"
+        },
+        {
+          "id": "ed-server",
+          "kind": "inputRow",
+          "label": "服务器",
+          "supporting": "1.2.3.4"
+        },
+        {
+          "id": "ed-port",
+          "kind": "inputRow",
+          "label": "端口",
+          "supporting": "443"
+        },
+        {
+          "id": "ed-method",
+          "kind": "dropdownRow",
+          "label": "加密方式",
+          "tabs": [
+            {
+              "label": "aes-256-gcm"
+            },
+            {
+              "label": "chacha20-ietf-poly1305"
+            }
+          ],
+          "selected": 0
+        },
+        {
+          "id": "ed-password",
+          "kind": "inputRow",
+          "label": "密码"
+        }
+      ]
+    },
+    {
+      "id": "editor-cat-2",
+      "x": 896,
+      "y": 488,
+      "items": [
+        {
+          "id": "editor-cat-2-item",
+          "kind": "category",
+          "label": "传输"
+        }
+      ]
+    },
+    {
+      "id": "editor-transport",
+      "x": 896,
+      "y": 528,
+      "items": [
+        {
+          "id": "ed-network",
+          "kind": "dropdownRow",
+          "label": "网络",
+          "tabs": [
+            {
+              "label": "tcp"
+            },
+            {
+              "label": "ws"
+            },
+            {
+              "label": "grpc"
+            }
+          ],
+          "selected": 0
+        },
+        {
+          "id": "ed-host",
+          "kind": "inputRow",
+          "label": "伪装域名"
+        }
+      ]
+    },
+    {
+      "id": "editor-save",
+      "x": 896,
+      "y": 760,
+      "items": [
+        {
+          "id": "ed-save-btn",
+          "kind": "button",
+          "label": "保存",
+          "variant": "primary"
+        }
+      ]
+    },
+    {
+      "id": "route-bar",
+      "x": 1320,
+      "y": 0,
+      "items": [
+        {
+          "id": "route-topbar",
+          "kind": "topBar",
+          "label": "路由",
+          "variant": "large",
+          "icon": "Back",
+          "icon2": "Add",
+          "action": {
+            "to": "back"
+          }
+        }
+      ]
+    },
+    {
+      "id": "route-cat-1",
+      "x": 1336,
+      "y": 166,
+      "items": [
+        {
+          "id": "route-cat-1-item",
+          "kind": "category",
+          "label": "路由档案"
+        }
+      ]
+    },
+    {
+      "id": "route-list",
+      "x": 1336,
+      "y": 206,
+      "items": [
+        {
+          "id": "r-default",
+          "kind": "radioRow",
+          "label": "默认",
+          "supporting": "9 条规则",
+          "checked": true
+        },
+        {
+          "id": "r-global",
+          "kind": "radioRow",
+          "label": "全局"
+        },
+        {
+          "id": "r-bypass",
+          "kind": "radioRow",
+          "label": "绕过大陆"
+        }
+      ]
+    },
+    {
+      "id": "route-cat-2",
+      "x": 1336,
+      "y": 402,
+      "items": [
+        {
+          "id": "route-cat-2-item",
+          "kind": "category",
+          "label": "规则"
+        }
+      ]
+    },
+    {
+      "id": "route-rules",
+      "x": 1336,
+      "y": 442,
+      "items": [
+        {
+          "id": "r-rulesets",
+          "kind": "arrowRow",
+          "label": "规则集",
+          "end": "5 组"
+        },
+        {
+          "id": "r-perapp",
+          "kind": "arrowRow",
+          "label": "分应用代理",
+          "end": "12 个应用"
+        }
+      ]
+    },
+    {
+      "id": "logs-bar",
+      "x": 1760,
+      "y": 0,
+      "items": [
+        {
+          "id": "logs-topbar",
+          "kind": "topBar",
+          "label": "日志",
+          "variant": "small",
+          "icon": "Back",
+          "icon2": "Share",
+          "action": {
+            "to": "back"
+          }
+        }
+      ]
+    },
+    {
+      "id": "logs-chips",
+      "x": 1776,
+      "y": 150,
+      "axis": "x",
+      "items": [
+        {
+          "id": "chip-all",
+          "kind": "chip",
+          "label": "全部",
+          "checked": true
+        },
+        {
+          "id": "chip-info",
+          "kind": "chip",
+          "label": "信息"
+        },
+        {
+          "id": "chip-warn",
+          "kind": "chip",
+          "label": "警告"
+        },
+        {
+          "id": "chip-error",
+          "kind": "chip",
+          "label": "错误"
+        }
+      ]
+    },
+    {
+      "id": "logs-lines",
+      "x": 1776,
+      "y": 220,
+      "items": [
+        {
+          "id": "log-1",
+          "kind": "text",
+          "label": "12:01:02  INFO   started sing-box",
+          "variant": "caption"
+        },
+        {
+          "id": "log-2",
+          "kind": "text",
+          "label": "12:01:02  INFO   inbound tun started",
+          "variant": "caption"
+        },
+        {
+          "id": "log-3",
+          "kind": "text",
+          "label": "12:01:05  WARN   dns timeout, fallback",
+          "variant": "caption"
+        },
+        {
+          "id": "log-4",
+          "kind": "text",
+          "label": "12:01:07  INFO   outbound hk-01 connected",
+          "variant": "caption"
+        },
+        {
+          "id": "log-5",
+          "kind": "text",
+          "label": "12:01:12  ERROR  connection reset",
+          "variant": "caption"
+        },
+        {
+          "id": "log-6",
+          "kind": "text",
+          "label": "12:01:20  INFO   rule matched geosite:cn",
+          "variant": "caption"
+        }
+      ]
+    }
+  ]
+}

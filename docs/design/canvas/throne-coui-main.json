@@ -1,0 +1,574 @@
+{
+  "title": "Throne COUI 主流程",
+  "brief": "sing-box Android 客户端的 ColorOS 17 风格主流程：首页四组、配置列表、分组订阅、测速与导入。",
+  "theme": {
+    "dark": false,
+    "bothModes": true,
+    "keyColor": null,
+    "platform": "android"
+  },
+  "frames": [
+    {
+      "id": "home",
+      "name": "首页",
+      "x": 0,
+      "y": 0,
+      "length": 1400
+    },
+    {
+      "id": "profiles",
+      "name": "配置列表",
+      "x": 440,
+      "y": 0
+    },
+    {
+      "id": "groups",
+      "name": "分组与订阅",
+      "x": 880,
+      "y": 0,
+      "length": 950
+    },
+    {
+      "id": "testpanel",
+      "name": "测速面板",
+      "x": 1320,
+      "y": 0
+    },
+    {
+      "id": "import",
+      "name": "导入配置",
+      "x": 1760,
+      "y": 0
+    }
+  ],
+  "groups": [
+    {
+      "id": "home-bar",
+      "x": 0,
+      "y": 0,
+      "items": [
+        {
+          "id": "home-topbar",
+          "kind": "topBar",
+          "label": "Throne",
+          "supporting": "COUI 改造版",
+          "variant": "home"
+        }
+      ]
+    },
+    {
+      "id": "home-conn",
+      "x": 16,
+      "y": 236,
+      "items": [
+        {
+          "id": "conn-switch",
+          "kind": "switchRow",
+          "label": "连接",
+          "supporting": "已连接 · ↑ 1.2 MB/s ↓ 8.4 MB/s",
+          "checked": true
+        },
+        {
+          "id": "conn-profile",
+          "kind": "basicRow",
+          "label": "当前配置",
+          "end": "自动选择",
+          "action": {
+            "to": "profiles"
+          }
+        }
+      ]
+    },
+    {
+      "id": "home-cat-cfg",
+      "x": 16,
+      "y": 372,
+      "items": [
+        {
+          "id": "cfg-cat",
+          "kind": "category",
+          "label": "配置"
+        }
+      ]
+    },
+    {
+      "id": "home-cfg",
+      "x": 16,
+      "y": 412,
+      "items": [
+        {
+          "id": "cfg-list",
+          "kind": "arrowRow",
+          "label": "配置列表",
+          "end": "12 个",
+          "action": {
+            "to": "profiles"
+          }
+        },
+        {
+          "id": "cfg-groups",
+          "kind": "arrowRow",
+          "label": "分组与订阅",
+          "end": "3 组",
+          "action": {
+            "to": "groups"
+          }
+        }
+      ]
+    },
+    {
+      "id": "home-cat-tools",
+      "x": 16,
+      "y": 548,
+      "items": [
+        {
+          "id": "tools-cat",
+          "kind": "category",
+          "label": "工具"
+        }
+      ]
+    },
+    {
+      "id": "home-tools",
+      "x": 16,
+      "y": 588,
+      "items": [
+        {
+          "id": "tool-graphs",
+          "kind": "arrowRow",
+          "label": "实时图表",
+          "icon": "Chart"
+        },
+        {
+          "id": "tool-logs",
+          "kind": "arrowRow",
+          "label": "日志",
+          "icon": "Notes"
+        },
+        {
+          "id": "tool-dashboard",
+          "kind": "arrowRow",
+          "label": "仪表盘",
+          "icon": "Home"
+        },
+        {
+          "id": "tool-diag",
+          "kind": "arrowRow",
+          "label": "诊断",
+          "icon": "Help"
+        },
+        {
+          "id": "tool-update",
+          "kind": "arrowRow",
+          "label": "检查更新",
+          "end": "2.0.6-coui.1",
+          "icon": "Refresh"
+        }
+      ]
+    },
+    {
+      "id": "home-cat-settings",
+      "x": 16,
+      "y": 904,
+      "items": [
+        {
+          "id": "settings-cat",
+          "kind": "category",
+          "label": "设置"
+        }
+      ]
+    },
+    {
+      "id": "home-settings",
+      "x": 16,
+      "y": 944,
+      "items": [
+        {
+          "id": "set-general",
+          "kind": "arrowRow",
+          "label": "通用",
+          "icon": "Settings"
+        },
+        {
+          "id": "set-appearance",
+          "kind": "arrowRow",
+          "label": "外观",
+          "icon": "Theme"
+        },
+        {
+          "id": "set-network",
+          "kind": "arrowRow",
+          "label": "网络（入站 / TUN / DNS）",
+          "icon": "Send"
+        },
+        {
+          "id": "set-route",
+          "kind": "arrowRow",
+          "label": "路由",
+          "icon": "Location"
+        },
+        {
+          "id": "set-core",
+          "kind": "arrowRow",
+          "label": "内核",
+          "icon": "Tune"
+        },
+        {
+          "id": "set-backup",
+          "kind": "arrowRow",
+          "label": "备份与恢复",
+          "icon": "Download"
+        },
+        {
+          "id": "set-about",
+          "kind": "arrowRow",
+          "label": "关于",
+          "icon": "Info"
+        }
+      ]
+    },
+    {
+      "id": "profiles-bar",
+      "x": 440,
+      "y": 0,
+      "items": [
+        {
+          "id": "profiles-topbar",
+          "kind": "topBar",
+          "label": "配置",
+          "variant": "large",
+          "icon": "Back",
+          "action": {
+            "to": "home"
+          }
+        }
+      ]
+    },
+    {
+      "id": "profiles-entry",
+      "x": 456,
+      "y": 166,
+      "items": [
+        {
+          "id": "profiles-groups",
+          "kind": "arrowRow",
+          "label": "分组与订阅",
+          "end": "3 组",
+          "action": {
+            "to": "groups"
+          }
+        }
+      ]
+    },
+    {
+      "id": "profiles-cat",
+      "x": 456,
+      "y": 226,
+      "items": [
+        {
+          "id": "profiles-cat-item",
+          "kind": "category",
+          "label": "节点"
+        }
+      ]
+    },
+    {
+      "id": "profiles-list",
+      "x": 456,
+      "y": 266,
+      "items": [
+        {
+          "id": "p-auto",
+          "kind": "radioRow",
+          "label": "自动选择",
+          "supporting": "自动 · 8 个节点",
+          "checked": true
+        },
+        {
+          "id": "p-hk",
+          "kind": "radioRow",
+          "label": "香港 01",
+          "supporting": "45 ms"
+        },
+        {
+          "id": "p-jp",
+          "kind": "radioRow",
+          "label": "日本 02",
+          "supporting": "88 ms"
+        },
+        {
+          "id": "p-sg",
+          "kind": "radioRow",
+          "label": "新加坡 01",
+          "supporting": "120 ms"
+        },
+        {
+          "id": "p-us",
+          "kind": "radioRow",
+          "label": "美国 03",
+          "supporting": "210 ms"
+        }
+      ]
+    },
+    {
+      "id": "profiles-fab",
+      "x": 728,
+      "y": 700,
+      "items": [
+        {
+          "id": "profiles-add",
+          "kind": "fab",
+          "icon": "Add"
+        }
+      ]
+    },
+    {
+      "id": "groups-bar",
+      "x": 880,
+      "y": 0,
+      "items": [
+        {
+          "id": "groups-topbar",
+          "kind": "topBar",
+          "label": "分组与订阅",
+          "variant": "large",
+          "icon": "Back",
+          "action": {
+            "to": "profiles"
+          }
+        }
+      ]
+    },
+    {
+      "id": "groups-cat",
+      "x": 896,
+      "y": 166,
+      "items": [
+        {
+          "id": "groups-cat-item",
+          "kind": "category",
+          "label": "分组"
+        }
+      ]
+    },
+    {
+      "id": "groups-list",
+      "x": 896,
+      "y": 206,
+      "items": [
+        {
+          "id": "g-main",
+          "kind": "arrowRow",
+          "label": "主力分组",
+          "end": "12 个节点"
+        },
+        {
+          "id": "g-backup",
+          "kind": "arrowRow",
+          "label": "备用分组",
+          "end": "8 个节点"
+        }
+      ]
+    },
+    {
+      "id": "groups-sub-cat",
+      "x": 896,
+      "y": 342,
+      "items": [
+        {
+          "id": "groups-sub-cat-item",
+          "kind": "category",
+          "label": "订阅"
+        }
+      ]
+    },
+    {
+      "id": "groups-subs",
+      "x": 896,
+      "y": 382,
+      "items": [
+        {
+          "id": "sub-airport",
+          "kind": "basicRow",
+          "label": "机场 A",
+          "end": "2 小时前",
+          "icon": "Download"
+        },
+        {
+          "id": "sub-auto",
+          "kind": "switchRow",
+          "label": "自动更新",
+          "supporting": "每 24 小时",
+          "checked": true
+        },
+        {
+          "id": "sub-update-all",
+          "kind": "basicRow",
+          "label": "更新全部订阅",
+          "icon": "Refresh"
+        }
+      ]
+    },
+    {
+      "id": "groups-add",
+      "x": 896,
+      "y": 640,
+      "items": [
+        {
+          "id": "groups-add-btn",
+          "kind": "button",
+          "label": "添加分组",
+          "variant": "secondary"
+        }
+      ]
+    },
+    {
+      "id": "test-bar",
+      "x": 1320,
+      "y": 0,
+      "items": [
+        {
+          "id": "test-topbar",
+          "kind": "topBar",
+          "label": "测速",
+          "variant": "small",
+          "icon": "Back",
+          "action": {
+            "to": "profiles"
+          }
+        }
+      ]
+    },
+    {
+      "id": "test-title",
+      "x": 1336,
+      "y": 120,
+      "items": [
+        {
+          "id": "test-target",
+          "kind": "text",
+          "label": "自动选择",
+          "variant": "title"
+        }
+      ]
+    },
+    {
+      "id": "test-progress",
+      "x": 1336,
+      "y": 170,
+      "items": [
+        {
+          "id": "test-progress-1",
+          "kind": "progress",
+          "variant": "linear",
+          "value": 62
+        },
+        {
+          "id": "test-progress-2",
+          "kind": "progress",
+          "variant": "linear",
+          "value": 35
+        }
+      ]
+    },
+    {
+      "id": "test-list",
+      "x": 1336,
+      "y": 260,
+      "items": [
+        {
+          "id": "t-hk",
+          "kind": "basicRow",
+          "label": "香港 01",
+          "end": "45 ms"
+        },
+        {
+          "id": "t-jp",
+          "kind": "basicRow",
+          "label": "日本 02",
+          "end": "88 ms"
+        },
+        {
+          "id": "t-us",
+          "kind": "basicRow",
+          "label": "美国 03",
+          "end": "210 ms"
+        }
+      ]
+    },
+    {
+      "id": "test-btn",
+      "x": 1336,
+      "y": 700,
+      "items": [
+        {
+          "id": "test-start",
+          "kind": "button",
+          "label": "开始测速",
+          "variant": "primary"
+        }
+      ]
+    },
+    {
+      "id": "import-bar",
+      "x": 1760,
+      "y": 0,
+      "items": [
+        {
+          "id": "import-topbar",
+          "kind": "topBar",
+          "label": "配置",
+          "variant": "large",
+          "icon": "Back",
+          "action": {
+            "to": "home"
+          }
+        }
+      ]
+    },
+    {
+      "id": "import-list",
+      "x": 1776,
+      "y": 166,
+      "items": [
+        {
+          "id": "i-hk",
+          "kind": "radioRow",
+          "label": "香港 01",
+          "supporting": "45 ms",
+          "checked": true
+        },
+        {
+          "id": "i-jp",
+          "kind": "radioRow",
+          "label": "日本 02",
+          "supporting": "88 ms"
+        }
+      ]
+    },
+    {
+      "id": "import-dialog",
+      "x": 1776,
+      "y": 520,
+      "items": [
+        {
+          "id": "import-sheet",
+          "kind": "dialog",
+          "label": "导入配置",
+          "supporting": "从剪贴板粘贴链接，或扫描二维码",
+          "tabs": [
+            {
+              "label": "取消"
+            },
+            {
+              "label": "从剪贴板"
+            },
+            {
+              "label": "扫码"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
