@@ -53,6 +53,31 @@ class MainActivity : FragmentActivity() {
         if (denied) Toast.makeText(this, R.string.vpn_permission_denied, Toast.LENGTH_SHORT).show()
     }
 
+    private val backupCreate = registerForActivityResult(io.nekohasekai.sagernet.ui.SaveDocument("application/octet-stream")) { uri ->
+        if (uri != null) runOnDefaultDispatcher {
+            try {
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    io.nekohasekai.sagernet.database.backup.BackupExport.write(
+                        io.nekohasekai.sagernet.database.backup.BackupExport.Selection(true, true, true, true), out
+                    )
+                }
+            } catch (e: Exception) { io.nekohasekai.sagernet.ktx.Logs.w(e) }
+        }
+    }
+
+    private val backupRestore = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runOnDefaultDispatcher {
+            try {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val loaded = io.nekohasekai.sagernet.database.backup.BackupRestore.load(input)
+                    val choice = io.nekohasekai.sagernet.database.backup.BackupRestore.available(loaded.contents)
+                    io.nekohasekai.sagernet.database.backup.BackupRestore.restore(loaded, choice)
+                    loaded.discard()
+                }
+            } catch (e: Exception) { io.nekohasekai.sagernet.ktx.Logs.w(e) }
+        }
+    }
+
     private lateinit var wifiFlow: WifiPermissionFlow
     private lateinit var firstStart: CouiFirstStart
 
@@ -190,6 +215,25 @@ class MainActivity : FragmentActivity() {
                 entry<Route.Dashboard> { DashboardPage(onBack = { nav.pop() }) }
                 entry<Route.Diagnostics> { DiagnosticsPage(onBack = { nav.pop() }) }
                 entry<Route.Update> { UpdatePage(onBack = { nav.pop() }) }
+                entry<Route.RouteProfiles> {
+                    RouteProfilesPage(
+                        onBack = { nav.pop() },
+                        onEdit = { nav.push(Route.RouteEdit(it)) },
+                        onPerApp = { nav.push(Route.PerApp) },
+                    )
+                }
+                entry<Route.RouteEdit> { route ->
+                    androidx.compose.runtime.LaunchedEffect(route) {
+                        startActivity(android.content.Intent(this@MainActivity, io.nekohasekai.sagernet.ui.route.RouteProfileActivity::class.java).putExtra(io.nekohasekai.sagernet.ui.route.RouteProfileActivity.EXTRA_PROFILE_ID, route.routeId))
+                        nav.pop()
+                    }
+                }
+                entry<Route.PerApp> {
+                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                        startActivity(android.content.Intent(this@MainActivity, io.nekohasekai.sagernet.ui.AppManagerActivity::class.java))
+                        nav.pop()
+                    }
+                }
                 entry<Route.General> {
                     XmlSettingsPage(stringResource(R.string.settings_general), R.xml.settings_general, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
                 }
@@ -227,9 +271,21 @@ class MainActivity : FragmentActivity() {
                 entry<Route.XrayGeo> {
                     XmlSettingsPage(stringResource(R.string.xray_geo_assets), R.xml.settings_xray_geo, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
                 }
-                entry<Route.Backup> { PlaceholderPage(stringResource(R.string.settings_backup), onBack = { nav.pop() }) }
-                entry<Route.WebDav> { PlaceholderPage(stringResource(R.string.webdav_settings), onBack = { nav.pop() }) }
-                entry<Route.About> { PlaceholderPage(stringResource(R.string.menu_about), onBack = { nav.pop() }) }
+                entry<Route.Backup> {
+                    BackupPage(
+                        onBack = { nav.pop() },
+                        onCreate = { backupCreate.launch(io.nekohasekai.sagernet.ui.BackupFragment.fileName()) },
+                        onRestore = { backupRestore.launch(arrayOf("*/*")) },
+                        onWebDav = { nav.push(Route.WebDav) },
+                    )
+                }
+                entry<Route.WebDav> {
+                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                        startActivity(android.content.Intent(this@MainActivity, io.nekohasekai.sagernet.ui.WebDAVSettingsActivity::class.java))
+                        nav.pop()
+                    }
+                }
+                entry<Route.About> { AboutPage(onBack = { nav.pop() }) }
             }
         }
     }

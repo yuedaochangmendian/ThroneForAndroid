@@ -378,14 +378,17 @@
             android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.AppListActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode" 
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.route.RouteProfileActivity"
             android:configChanges="uiMode"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize" 
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.route.RouteRuleActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode" 
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.route.RuleSetPickerActivity"
             android:configChanges="uiMode" />
@@ -445,7 +448,8 @@
             android:excludeFromRecents="true"
             android:label="@string/proxied_apps"
             android:launchMode="singleTask"
-            android:parentActivityName="io.nekohasekai.sagernet.coui.MainActivity" />
+            android:parentActivityName="io.nekohasekai.sagernet.coui.MainActivity" 
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.ScannerActivity"
             android:configChanges="uiMode"

@@ -1,0 +1,110 @@
+package io.nekohasekai.sagernet.coui
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.RouteManager
+import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import io.nekohasekai.sagernet.route.RouteProfile
+import io.nekohasekai.sagernet.ui.route.RouteQuickSwitch
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.FloatingActionButton
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Add
+import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
+import kotlinx.coroutines.launch
+
+/**
+ * Routing profiles: the list with the active one marked, tap to switch (RouteQuickSwitch), edit / new via the
+ * upstream route editor (COUI-themed), and the per-app proxy entry.
+ */
+@Composable
+fun RouteProfilesPage(
+    onBack: () -> Unit,
+    onEdit: (Long) -> Unit,
+    onPerApp: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val dataVersion = rememberDataVersion()
+    val scope = rememberCoroutineScope()
+    val profiles = remember(dataVersion) { RouteManager.usable() }
+    val currentId = remember(dataVersion) { DataStore.currentRouteId }
+    var deleteTarget by remember { mutableStateOf<RouteProfile?>(null) }
+
+    CouiPage(
+        title = stringResource(R.string.menu_route),
+        modifier = modifier,
+        onBack = onBack,
+        wide = isWideWindow(),
+        floatingActionButton = {
+            FloatingActionButton(onClick = { onEdit(0L) }) {
+                Icon(imageVector = COUIIcons.Add, contentDescription = stringResource(R.string.route_new))
+            }
+        },
+        overlays = {
+            val target = deleteTarget
+            if (target != null) {
+                CouiConfirmDialog(
+                    show = true,
+                    title = stringResource(R.string.delete),
+                    summary = target.name,
+                    confirmText = stringResource(R.string.delete),
+                    cancelText = stringResource(android.R.string.cancel),
+                    destructive = true,
+                    onConfirm = {
+                        deleteTarget = null
+                        runOnDefaultDispatcher { RouteManager.delete(target.id) }
+                    },
+                    onDismiss = { deleteTarget = null },
+                )
+            }
+        },
+    ) {
+        item(key = "cat") { PreferenceCategory(title = stringResource(R.string.route_profile)) }
+        item(key = "list") {
+            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                CardListGroup {
+                    profiles.forEach { profile ->
+                        item(key = "r-${profile.id}") {
+                            RadioButtonPreference(
+                                title = profile.name.ifBlank { "#${profile.id}" },
+                                selected = profile.id == currentId,
+                                onClick = {
+                                    if (profile.id != currentId) {
+                                        scope.launch { RouteQuickSwitch.switchTo(profile.id) }
+                                    }
+                                },
+                                summary = androidx.compose.ui.res.pluralStringResource(R.plurals.route_item_rules, profile.rules.size, profile.rules.size),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "cat-app") { PreferenceCategory(title = stringResource(R.string.proxied_apps)) }
+        item(key = "perapp") {
+            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                CardListGroup {
+                    item(key = "perapp-row") {
+                        ArrowPreference(title = stringResource(R.string.proxied_apps), onClick = onPerApp)
+                    }
+                }
+            }
+        }
+    }
+}
