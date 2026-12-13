@@ -20,6 +20,7 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.FloatingActionButton
@@ -43,6 +44,10 @@ fun ProfilesPage(
     onEdit: (ProxyEntity) -> Unit,
     onAdd: () -> Unit,
     onGroups: () -> Unit,
+    onImportClipboard: () -> Unit,
+    onImportUrl: () -> Unit,
+    onImportFile: () -> Unit,
+    onScan: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -113,6 +118,18 @@ fun ProfilesPage(
                             summary = group?.displayName() ?: "",
                             onClick = onGroups,
                         )
+                    }
+                    item(key = "import-clipboard") {
+                        BasicComponent(title = stringResource(R.string.import_clipboard), onClick = onImportClipboard)
+                    }
+                    item(key = "import-url") {
+                        BasicComponent(title = stringResource(R.string.import_url), onClick = onImportUrl)
+                    }
+                    item(key = "import-file") {
+                        BasicComponent(title = stringResource(R.string.import_file), onClick = onImportFile)
+                    }
+                    item(key = "scan") {
+                        BasicComponent(title = stringResource(R.string.add_profile_methods_scan_qr_code), onClick = onScan)
                     }
                     if (group != null && group.url.isNotEmpty()) {
                         item(key = "sub-update") {

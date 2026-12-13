@@ -78,6 +78,12 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private val importFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) SubscribeFlows.importUris(this, listOf(uri))
+    }
+
+    private var pendingImportUrl by androidx.compose.runtime.mutableStateOf(false)
+
     private lateinit var wifiFlow: WifiPermissionFlow
     private lateinit var firstStart: CouiFirstStart
 
@@ -122,6 +128,12 @@ class MainActivity : FragmentActivity() {
         val nav = rememberNavController<Route>(Route.Home)
         pendingNav = nav
         Scaffold(contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)) { _ ->
+        if (pendingImportUrl) {
+            ImportUrlDialog(
+                onDismiss = { pendingImportUrl = false },
+                onConfirm = { url -> pendingImportUrl = false; SubscribeFlows.importText(this@MainActivity, url) },
+            )
+        }
         if (pendingPickType) {
             val types = listOf("shadowsocks","vmess","vless","trojan","hysteria","tuic","anytls","shadowtls","ssh","naive","mieru","snell","wireguard","trusttunnel","dnstt","masterdns","direct","masque","openvpn","openconnect","socks","http","xrayvless","chain","autoselector","custom")
             CouiChoiceDialog(
@@ -201,7 +213,17 @@ class MainActivity : FragmentActivity() {
                         onEdit = { nav.push(Route.ProfileEdit(it.id, it.type)) },
                         onAdd = { pendingPickType = true },
                         onGroups = { nav.push(Route.Groups) },
+                        onImportClipboard = {
+                            val clip = SagerNet.clipboard.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()
+                            if (!clip.isNullOrBlank()) SubscribeFlows.importText(this@MainActivity, clip)
+                        },
+                        onImportUrl = { pendingImportUrl = true },
+                        onImportFile = { importFile.launch(arrayOf("*/*")) },
+                        onScan = { nav.push(Route.Scanner) },
                     )
+                }
+                entry<Route.Scanner> {
+                    ScannerPage(onBack = { nav.pop() }, onResult = { text -> nav.pop(); SubscribeFlows.importText(this@MainActivity, text) })
                 }
                 entry<Route.Groups> {
                     GroupsPage(

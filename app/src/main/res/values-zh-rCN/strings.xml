@@ -3397,4 +3397,7 @@
     <string name="logcat_filter_info">信息</string>
     <string name="logcat_filter_warn">警告</string>
     <string name="logcat_filter_error">错误</string>
+    <string name="import_clipboard">从剪贴板导入</string>
+    <string name="import_url">从 URL 导入</string>
+    <string name="import_file">从文件导入</string>
 </resources>

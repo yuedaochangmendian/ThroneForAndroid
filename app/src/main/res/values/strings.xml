@@ -3648,4 +3648,7 @@
     <string name="logcat_filter_info">Info</string>
     <string name="logcat_filter_warn">Warn</string>
     <string name="logcat_filter_error">Error</string>
+    <string name="import_clipboard">Import from clipboard</string>
+    <string name="import_url">Import from URL</string>
+    <string name="import_file">Import from file</string>
 </resources>
