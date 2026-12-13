@@ -18,6 +18,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ThroneCore-aar
-          path: app/libs/ThroneCore.aar
+          path: |
+            app/libs/ThroneCore.aar
+            app/src/main/assets/schema/sing-box.json
           if-no-files-found: error
           retention-days: 30
