@@ -3643,4 +3643,9 @@
     <string name="xray_allow_insecure_sum">Skip the certificate check; a pinned certificate or name still applies.</string>
     <string name="material_blur">Material blur</string>
     <string name="material_blur_summary">Real-time background blur (Android 13+)</string>
+    <string name="logcat_clear">Clear</string>
+    <string name="logcat_filter_all">All</string>
+    <string name="logcat_filter_info">Info</string>
+    <string name="logcat_filter_warn">Warn</string>
+    <string name="logcat_filter_error">Error</string>
 </resources>

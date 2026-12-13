@@ -185,11 +185,11 @@ class MainActivity : FragmentActivity() {
                         onAddSubscription = { pendingAddSubscription = true },
                     )
                 }
-                entry<Route.Graphs> { PlaceholderPage(stringResource(R.string.live_graphs), onBack = { nav.pop() }) }
-                entry<Route.Logs> { PlaceholderPage(stringResource(R.string.menu_log), onBack = { nav.pop() }) }
-                entry<Route.Dashboard> { PlaceholderPage(stringResource(R.string.menu_dashboard), onBack = { nav.pop() }) }
-                entry<Route.Diagnostics> { PlaceholderPage(stringResource(R.string.settings_diagnostics), onBack = { nav.pop() }) }
-                entry<Route.Update> { PlaceholderPage(stringResource(R.string.update_check), onBack = { nav.pop() }) }
+                entry<Route.Graphs> { GraphsPage(onBack = { nav.pop() }) }
+                entry<Route.Logs> { LogsPage(onBack = { nav.pop() }) }
+                entry<Route.Dashboard> { DashboardPage(onBack = { nav.pop() }) }
+                entry<Route.Diagnostics> { DiagnosticsPage(onBack = { nav.pop() }) }
+                entry<Route.Update> { UpdatePage(onBack = { nav.pop() }) }
                 entry<Route.General> {
                     XmlSettingsPage(stringResource(R.string.settings_general), R.xml.settings_general, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
                 }

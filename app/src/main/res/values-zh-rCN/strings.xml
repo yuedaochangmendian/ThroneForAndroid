@@ -3392,4 +3392,9 @@
     <string name="xray_allow_insecure_sum">跳过证书检查；固定的证书或名称仍然生效。</string>
     <string name="material_blur">材质模糊</string>
     <string name="material_blur_summary">实时背景模糊（Android 13+）</string>
+    <string name="logcat_clear">清空</string>
+    <string name="logcat_filter_all">全部</string>
+    <string name="logcat_filter_info">信息</string>
+    <string name="logcat_filter_warn">警告</string>
+    <string name="logcat_filter_error">错误</string>
 </resources>

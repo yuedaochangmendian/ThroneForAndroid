@@ -81,6 +81,11 @@ object ServiceBridge : SagerConnection.Callback {
         }
     }
 
+    /** The running core's live stats batch (AIDL to :bg), or null when not connected. */
+    fun liveStats(session: Long, afterSerial: Long): io.nekohasekai.sagernet.aidl.LiveStatsBatch? = try {
+        connection.service?.liveStats(session, afterSerial)
+    } catch (_: Exception) { null }
+
     fun stop() = io.nekohasekai.sagernet.SagerNet.stopService()
     fun reload() = io.nekohasekai.sagernet.SagerNet.reloadService()
 
