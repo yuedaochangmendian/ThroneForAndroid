@@ -1,13 +1,11 @@
 import com.android.build.api.dsl.ApplicationExtension
-import com.android.build.gradle.AbstractAppExtension
-import com.android.build.gradle.internal.api.BaseVariantOutputImpl
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import org.gradle.api.GradleException
 import org.gradle.api.JavaVersion
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.getByName
 import org.gradle.kotlin.dsl.getByType
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
 import java.util.Base64
 import java.util.Properties
 
@@ -49,11 +47,11 @@ fun Project.updateSignerPin(): String {
 
 fun Project.setupCommon() {
     android.apply {
-        buildToolsVersion = "35.0.1"
-        compileSdk = 36
+        buildToolsVersion = "37.0.0"
+        compileSdk = 37
         defaultConfig {
-            minSdk = 24
-            targetSdk = 35
+            minSdk = 33
+            targetSdk = 37
         }
         buildTypes {
             getByName("release") {
@@ -61,8 +59,8 @@ fun Project.setupCommon() {
             }
         }
         compileOptions {
-            sourceCompatibility = JavaVersion.VERSION_17
-            targetCompatibility = JavaVersion.VERSION_17
+            sourceCompatibility = JavaVersion.VERSION_21
+            targetCompatibility = JavaVersion.VERSION_21
         }
         lint {
             showAll = true
@@ -89,24 +87,21 @@ fun Project.setupCommon() {
                 )
             )
         }
-        (this as? AbstractAppExtension)?.apply {
-            buildTypes {
-                getByName("release") {
-                    isShrinkResources = true
-                    if (System.getenv("nkmr_minify") == "0") {
-                        isShrinkResources = false
-                        isMinifyEnabled = false
-                    }
+        buildTypes {
+            getByName("release") {
+                isShrinkResources = true
+                if (System.getenv("nkmr_minify") == "0") {
+                    isShrinkResources = false
+                    isMinifyEnabled = false
                 }
-                getByName("debug") {
-                    applicationIdSuffix = "debug"
-                    debuggable(true)
-                    jniDebuggable(true)
-                }
+            }
+            getByName("debug") {
+                applicationIdSuffix = "debug"
+                isDebuggable = true
+                isJniDebuggable = true
             }
         }
     }
-    extensions.getByType<KotlinAndroidProjectExtension>().compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
 }
 
 /**
@@ -150,8 +145,8 @@ fun Project.setupApp() {
     android.apply {
         defaultConfig {
             applicationId = pkgName
-            versionCode = versionIndex * 1000 + build
-            versionName = if (preview) "$baseVersion-pre.$build" else baseVersion
+            versionCode = versionIndex * 10 + build
+            versionName = if (preview && !baseVersion.contains("-coui.")) "$baseVersion-pre.$build" else baseVersion
             buildConfigField("String", "THRONE_CORE_REF", "\"$coreRef\"")
             buildConfigField("boolean", "PREVIEW", preview.toString())
             buildConfigField("String", "UPDATE_SIGNER_SHA256", "\"${updateSignerPin()}\"")
@@ -160,8 +155,6 @@ fun Project.setupApp() {
     setupAppCommon()
 
     android.apply {
-        this as AbstractAppExtension
-
         buildTypes {
             getByName("release") {
                 proguardFiles(
@@ -176,9 +169,8 @@ fun Project.setupApp() {
             reset()
             isEnable = true
             isUniversalApk = false
-            include("armeabi-v7a")
             include("arm64-v8a")
-            include("x86_64")
+            if (buildOption("throne.verifyAbi", "THRONE_VERIFY_ABI") == "x86_64") include("x86_64")
         }
 
         flavorDimensions += "vendor"
@@ -186,26 +178,18 @@ fun Project.setupApp() {
             create("oss") {
                 buildConfigField("boolean", "IN_APP_UPDATER", "true")
             }
-            create("fdroid") {
-                buildConfigField("boolean", "IN_APP_UPDATER", "false")
-            }
         }
 
-        // Throne-<versionName>[-<flavor>]-<abi>[-<buildType>][-unsigned].apk; oss release = Throne-<versionName>-<abi>.apk
-        applicationVariants.all {
-            val variant = this
-            outputs.all {
-                this as BaseVariantOutputImpl
-                outputFileName = "Throne-${variant.versionName}" + outputFileName.removePrefix(project.name)
-                    .replace("-release", "")
-                    .replace("-oss", "")
-            }
-        }
+    }
 
-        for (abi in listOf("Arm64", "Arm", "X64")) {
-            tasks.register("assemble" + abi + "FdroidRelease") {
-                dependsOn("assembleFdroidRelease")
-            }
+    // Throne-COUI-<versionName>-<abi>.apk per split output (the AGP 9 variant API).
+    extensions.getByType<ApplicationAndroidComponentsExtension>().onVariants { variant ->
+        val versionName = variant.outputs.first().versionName.get()
+        variant.outputs.forEach { output ->
+            val abi = output.filters.find { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }?.identifier
+            val suffix = if (abi != null) "-$abi" else ""
+            val buildType = if (variant.buildType == "debug") "-debug" else ""
+            output.outputFileName.set("Throne-COUI-$versionName$suffix$buildType.apk")
         }
     }
 }
