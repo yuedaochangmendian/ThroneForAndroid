@@ -1,3 +1,9 @@
+#### 2.1.1-coui.2
+
+* Protocol editors rewritten in Compose + COUI for all concrete outbound types (27), reusing the upstream PreferenceBinding definitions and Validate; Shadowsocks and VMess save paths verified on emulator
+* Deleted the unreachable View navigation shells (groups / route / settings host / dashboard / tools / logs / graphs / about); the COUI Compose shell owns navigation
+* Core snackbar / reload / backup-entry paths simplified for the Compose shell
+
 #### 2.1.1-coui.1
 
 * Whole UI replaced with COUI 17 (ColorOS) Compose: settings-home page with search capsule, connection card, grouped cards
