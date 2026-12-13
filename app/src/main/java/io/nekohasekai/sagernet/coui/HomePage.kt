@@ -1,0 +1,167 @@
+package io.nekohasekai.sagernet.coui
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.GroupRepo
+import io.nekohasekai.sagernet.database.ProfileManager
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
+
+/**
+ * The ColorOS Settings-home page: the connection card first, then the 配置 / 工具 / 设置 groups.
+ * Every entry pushes a page; the connection switch acts on the running service directly.
+ */
+@Composable
+fun HomePage(
+    onProfiles: () -> Unit,
+    onGroups: () -> Unit,
+    onTools: (ToolTarget) -> Unit,
+    onSettings: (SettingsTarget) -> Unit,
+    onStartRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state = rememberServiceState()
+    val speed = rememberSpeed()
+    val dataVersion = rememberDataVersion()
+
+    val profileName = remember(dataVersion, state) {
+        runCatching { ProfileManager.getProfile(DataStore.selectedProxy)?.displayName() }.getOrNull()
+    }
+    val groupName = remember(dataVersion) { runCatching { GroupRepo.current().displayName() }.getOrNull() }
+
+    CouiPage(
+        title = stringResource(R.string.app_name),
+        modifier = modifier,
+        topBarStyle = CouiTopBarStyle.SettingsHome,
+        wide = isWideWindow(),
+    ) {
+        item(key = "connection") {
+            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                CardListGroup {
+                    item(key = "conn-switch") {
+                        SwitchPreference(
+                            checked = state.canStop,
+                            onCheckedChange = { on ->
+                                if (on) onStartRequest() else ServiceBridge.stop()
+                            },
+                            title = stringResource(
+                                when (state) {
+                                    BaseService.State.Connected -> R.string.vpn_connected
+                                    BaseService.State.Connecting -> R.string.connecting
+                                    BaseService.State.Stopping -> R.string.disconnect
+                                    else -> R.string.not_connected
+                                }
+                            ),
+                            summary = if (state.connected) {
+                                "↑ ${formatRate(speed.txRateProxy)}  ↓ ${formatRate(speed.rxRateProxy)}"
+                            } else {
+                                groupName ?: ""
+                            },
+                        )
+                    }
+                    item(key = "conn-profile") {
+                        BasicComponent(
+                            title = stringResource(R.string.profile_config),
+                            summary = profileName ?: stringResource(R.string.not_connected),
+                            onClick = onProfiles,
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "cat-config") { PreferenceCategory(title = stringResource(R.string.menu_configuration)) }
+        item(key = "config") {
+            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                CardListGroup {
+                    item(key = "profiles") {
+                        ArrowPreference(
+                            title = stringResource(R.string.menu_configuration),
+                            summary = profileName ?: "",
+                            onClick = onProfiles,
+                        )
+                    }
+                    item(key = "groups") {
+                        ArrowPreference(
+                            title = stringResource(R.string.menu_group),
+                            onClick = onGroups,
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "cat-tools") { PreferenceCategory(title = stringResource(R.string.menu_tools)) }
+        item(key = "tools") {
+            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                CardListGroup {
+                    item(key = "graphs") { ArrowPreference(title = stringResource(R.string.live_graphs), onClick = { onTools(ToolTarget.Graphs) }) }
+                    item(key = "logs") { ArrowPreference(title = stringResource(R.string.menu_log), onClick = { onTools(ToolTarget.Logs) }) }
+                    item(key = "dashboard") { ArrowPreference(title = stringResource(R.string.menu_dashboard), onClick = { onTools(ToolTarget.Dashboard) }) }
+                    item(key = "diagnostics") { ArrowPreference(title = stringResource(R.string.settings_diagnostics), onClick = { onTools(ToolTarget.Diagnostics) }) }
+                    item(key = "update") { ArrowPreference(title = stringResource(R.string.update_check), onClick = { onTools(ToolTarget.Update) }) }
+                }
+            }
+        }
+
+        item(key = "cat-settings") { PreferenceCategory(title = stringResource(R.string.settings)) }
+        item(key = "settings") {
+            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                CardListGroup {
+                    item(key = "general") { ArrowPreference(title = stringResource(R.string.settings_general), onClick = { onSettings(SettingsTarget.General) }) }
+                    item(key = "appearance") { ArrowPreference(title = stringResource(R.string.settings_appearance), onClick = { onSettings(SettingsTarget.Appearance) }) }
+                    item(key = "inbound") { ArrowPreference(title = stringResource(R.string.settings_inbound), onClick = { onSettings(SettingsTarget.Inbound) }) }
+                    item(key = "tun") { ArrowPreference(title = stringResource(R.string.settings_tun), onClick = { onSettings(SettingsTarget.Tun) }) }
+                    item(key = "routing") { ArrowPreference(title = stringResource(R.string.settings_routing), onClick = { onSettings(SettingsTarget.Routing) }) }
+                    item(key = "dns") { ArrowPreference(title = stringResource(R.string.settings_dns), onClick = { onSettings(SettingsTarget.Dns) }) }
+                    item(key = "presets") { ArrowPreference(title = stringResource(R.string.settings_presets), onClick = { onSettings(SettingsTarget.Presets) }) }
+                    item(key = "testing") { ArrowPreference(title = stringResource(R.string.settings_testing), onClick = { onSettings(SettingsTarget.Testing) }) }
+                    item(key = "subscriptions") { ArrowPreference(title = stringResource(R.string.subscriptions), onClick = { onSettings(SettingsTarget.Subscriptions) }) }
+                    item(key = "core") { ArrowPreference(title = stringResource(R.string.settings_core), onClick = { onSettings(SettingsTarget.Core) }) }
+                    item(key = "backup") { ArrowPreference(title = stringResource(R.string.settings_backup), onClick = { onSettings(SettingsTarget.Backup) }) }
+                    item(key = "about") { ArrowPreference(title = stringResource(R.string.menu_about), onClick = { onSettings(SettingsTarget.About) }) }
+                }
+            }
+        }
+    }
+}
+
+/** Bytes per second as a short rate string (the StatsBar's format). */
+fun formatRate(bytesPerSecond: Long): String {
+    val b = bytesPerSecond.coerceAtLeast(0)
+    return when {
+        b >= 1_000_000_000 -> String.format("%.1f GB/s", b / 1_000_000_000.0)
+        b >= 1_000_000 -> String.format("%.1f MB/s", b / 1_000_000.0)
+        b >= 1_000 -> String.format("%.1f KB/s", b / 1_000.0)
+        else -> "$b B/s"
+    }
+}
+
+/** Bytes as a short size string. */
+fun formatBytes(bytes: Long): String {
+    val b = bytes.coerceAtLeast(0)
+    return when {
+        b >= 1_000_000_000 -> String.format("%.1f GB", b / 1_000_000_000.0)
+        b >= 1_000_000 -> String.format("%.1f MB", b / 1_000_000.0)
+        b >= 1_000 -> String.format("%.1f KB", b / 1_000.0)
+        else -> "$b B"
+    }
+}
+
+enum class ToolTarget { Graphs, Logs, Dashboard, Diagnostics, Update }
+
+enum class SettingsTarget {
+    General, Appearance, Inbound, Tun, Routing, Dns, DnsAdvanced, Presets, Testing,
+    Subscriptions, Core, Warp, XrayGeo, Backup, WebDav, About,
+}

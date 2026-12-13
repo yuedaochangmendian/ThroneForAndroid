@@ -1,0 +1,71 @@
+package io.nekohasekai.sagernet.coui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
+import io.github.suqi8.coui.kmp.layout.DialogButtonBar
+import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
+import io.github.suqi8.coui.kmp.layout.DialogDefaults
+import io.github.suqi8.coui.kmp.layout.ListDialogItem
+import io.github.suqi8.coui.kmp.overlay.OverlayDialog
+import io.github.suqi8.coui.kmp.overlay.OverlayListDialog
+
+/** A message dialog with cancel / confirm capsule buttons, blurred with the page backdrop. */
+@Composable
+fun CouiConfirmDialog(
+    show: Boolean,
+    title: String,
+    summary: String? = null,
+    confirmText: String,
+    cancelText: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    destructive: Boolean = false,
+) {
+    val blur = panelBlur(MaterialBlurDefaults::dialog)
+    OverlayDialog(
+        show = show,
+        backgroundModifier = blur?.backgroundModifier ?: Modifier,
+        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
+        materialStroke = blur != null,
+        title = title,
+        summary = summary,
+        onDismissRequest = onDismiss,
+    ) {
+        if (destructive) {
+            DialogButtonBar(
+                negative = DialogButtonBarAction(text = cancelText, onClick = onDismiss),
+                positive = null,
+                neutral = DialogButtonBarAction(text = confirmText, onClick = onConfirm),
+            )
+        } else {
+            DialogButtonBar(
+                negative = DialogButtonBarAction(text = cancelText, onClick = onDismiss),
+                positive = DialogButtonBarAction(text = confirmText, recommended = true, onClick = onConfirm),
+            )
+        }
+    }
+}
+
+/** A single-choice list dialog (menus, pickers), blurred with the page backdrop. */
+@Composable
+fun CouiChoiceDialog(
+    show: Boolean,
+    title: String,
+    items: List<String>,
+    summaries: List<String?> = emptyList(),
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val blur = panelBlur(MaterialBlurDefaults::dialog)
+    OverlayListDialog(
+        show = show,
+        backgroundModifier = blur?.backgroundModifier ?: Modifier,
+        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
+        materialStroke = blur != null,
+        title = title,
+        items = items.mapIndexed { i, text -> ListDialogItem(text = text, summary = summaries.getOrNull(i)) },
+        onItemClick = onPick,
+        onDismissRequest = onDismiss,
+    )
+}
