@@ -1,3 +1,14 @@
+#### 2.1.1-coui.1
+
+* Whole UI replaced with COUI 17 (ColorOS) Compose: settings-home page with search capsule, connection card, grouped cards
+* Profiles / groups / subscriptions pages; import from clipboard / URL / file; CameraX QR scanner
+* All settings sub-screens rendered from the upstream preference XMLs bound to the configuration store
+* Appearance: COUI scheme modes, Monet, material blur, language (zh/en only)
+* Tools: live log tail with level chips, traffic sparklines, sing-box dashboard, diagnostics, update check against this fork
+* Routing profiles, per-app proxy, backup & restore (SAF + WebDAV), about
+* Protocol editors keep the proven upstream logic with a COUI-blue theme
+* minSdk 33 (COUI material blur), arm64 release, package com.nb4a.throne.coui (coexists with upstream)
+
 #### 2.1.1
 
 * Add Use network gateway to SOCKS profiles **1**
