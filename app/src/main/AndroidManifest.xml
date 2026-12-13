@@ -75,7 +75,7 @@
             android:configChanges="uiMode" />
 
         <activity
-            android:name="io.nekohasekai.sagernet.ui.MainActivity"
+            android:name="io.nekohasekai.sagernet.coui.MainActivity"
             android:configChanges="uiMode"
             android:exported="true"
             android:launchMode="singleTask">
@@ -341,7 +341,7 @@
         <activity
             android:name="io.nekohasekai.sagernet.ui.AutoSelectorStatusActivity"
             android:configChanges="uiMode"
-            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity" />
+            android:parentActivityName="io.nekohasekai.sagernet.coui.MainActivity" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.CustomSettingsActivity"
             android:configChanges="uiMode" />
@@ -417,7 +417,7 @@
             android:excludeFromRecents="true"
             android:label="@string/proxied_apps"
             android:launchMode="singleTask"
-            android:parentActivityName=".ui.MainActivity" />
+            android:parentActivityName="io.nekohasekai.sagernet.coui.MainActivity" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.ScannerActivity"
             android:configChanges="uiMode"
@@ -425,13 +425,13 @@
             android:exported="true"
             android:label="@string/add_profile_methods_scan_qr_code"
             android:launchMode="singleTask"
-            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity" />
+            android:parentActivityName="io.nekohasekai.sagernet.coui.MainActivity" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.ProfileSelectActivity"
             android:configChanges="uiMode"
             android:label="@string/select_profile"
             android:launchMode="singleTask"
-            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity" />
+            android:parentActivityName="io.nekohasekai.sagernet.coui.MainActivity" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.SwitchActivity"
             android:configChanges="uiMode"
