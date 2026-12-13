@@ -34,6 +34,9 @@ data class SettingSection(val title: String?, val rows: List<SettingRow>)
 
 object SettingsXml {
 
+    /** The resource package (the namespace), not the applicationId which carries a .debug suffix. */
+    private const val RES_PACKAGE = "io.nekohasekai.sagernet"
+
     /** Parses a preference XML into sections; resolves @string/@array references against [context]. */
     fun parse(context: Context, xmlRes: Int): List<SettingSection> {
         val sections = ArrayList<SettingSection>()
@@ -108,16 +111,21 @@ object SettingsXml {
 
     private fun resolveString(context: Context, raw: String): String? {
         if (!raw.startsWith("@")) return raw
-        val id = raw.removePrefix("@string/").removePrefix("@")
-        val res = context.resources.getIdentifier(id, "string", context.packageName)
+        // Compiled XML stores resource references as "@<id>"; source form is "@string/name".
+        val ref = raw.removePrefix("@")
+        val byId = ref.toIntOrNull()
+        if (byId != null) return runCatching { context.getString(byId) }.getOrDefault(raw)
+        val res = context.resources.getIdentifier(ref.removePrefix("string/"), "string", RES_PACKAGE)
         return if (res != 0) context.getString(res) else raw
     }
 
     private fun attrArray(context: Context, parser: XmlPullParser, name: String): List<String> {
         val raw = attrRaw(parser, name) ?: return emptyList()
-        if (!raw.startsWith("@array/")) return emptyList()
-        val id = context.resources.getIdentifier(raw.removePrefix("@array/"), "array", context.packageName)
-        return if (id != 0) context.resources.getStringArray(id).toList() else emptyList()
+        if (!raw.startsWith("@")) return emptyList()
+        val ref = raw.removePrefix("@")
+        val byId = ref.toIntOrNull()
+        val id = byId ?: context.resources.getIdentifier(ref.removePrefix("array/"), "array", RES_PACKAGE)
+        return if (id != 0) runCatching { context.resources.getStringArray(id).toList() }.getOrDefault(emptyList()) else emptyList()
     }
 }
 

@@ -105,8 +105,9 @@ private fun SettingRowView(
         SettingRow.Kind.MENU -> {
             val index = remember(revision, row.key) { SettingValues.menuIndex(row) }
             val values = row.entryValues.ifEmpty { row.entries }
+            val items = row.entries.ifEmpty { values }
             OverlayDropdownPreference(
-                items = row.entries,
+                items = items,
                 selectedIndex = index.coerceAtLeast(0),
                 title = row.title,
                 summary = row.summary,
