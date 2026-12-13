@@ -3390,4 +3390,6 @@
     <string name="validation_xray_clash_ech_config">请在此处添加服务器的 base64 ECH 配置：Xray 无法像 mihomo 那样查询它。</string>
     <string name="validation_xray_xhttp_mux">大多数 Xray 服务器会拒绝通过 XHTTP 上的多路复用发送的 TCP；XHTTP 自己管理连接池。</string>
     <string name="xray_allow_insecure_sum">跳过证书检查；固定的证书或名称仍然生效。</string>
+    <string name="material_blur">材质模糊</string>
+    <string name="material_blur_summary">实时背景模糊（Android 13+）</string>
 </resources>

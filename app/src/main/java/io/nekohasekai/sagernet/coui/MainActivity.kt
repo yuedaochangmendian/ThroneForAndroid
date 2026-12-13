@@ -175,7 +175,7 @@ class MainActivity : FragmentActivity() {
                 entry<Route.General> {
                     XmlSettingsPage(stringResource(R.string.settings_general), R.xml.settings_general, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
                 }
-                entry<Route.Appearance> { PlaceholderPage(stringResource(R.string.settings_appearance), onBack = { nav.pop() }) }
+                entry<Route.Appearance> { AppearancePage(onBack = { nav.pop() }) }
                 entry<Route.Inbound> {
                     XmlSettingsPage(stringResource(R.string.settings_inbound), R.xml.settings_inbound, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
                 }

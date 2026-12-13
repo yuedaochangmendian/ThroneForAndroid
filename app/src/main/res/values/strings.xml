@@ -3641,4 +3641,6 @@
     <string name="validation_xray_clash_ech_config">Add the server\'s base64 ECH config here: Xray cannot look it up the way mihomo does.</string>
     <string name="validation_xray_xhttp_mux">Most Xray servers refuse TCP sent through Multiplex over XHTTP, which pools connections itself.</string>
     <string name="xray_allow_insecure_sum">Skip the certificate check; a pinned certificate or name still applies.</string>
+    <string name="material_blur">Material blur</string>
+    <string name="material_blur_summary">Real-time background blur (Android 13+)</string>
 </resources>
