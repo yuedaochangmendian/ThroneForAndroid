@@ -172,19 +172,43 @@ class MainActivity : FragmentActivity() {
                 entry<Route.Dashboard> { PlaceholderPage(stringResource(R.string.menu_dashboard), onBack = { nav.pop() }) }
                 entry<Route.Diagnostics> { PlaceholderPage(stringResource(R.string.settings_diagnostics), onBack = { nav.pop() }) }
                 entry<Route.Update> { PlaceholderPage(stringResource(R.string.update_check), onBack = { nav.pop() }) }
-                entry<Route.General> { PlaceholderPage(stringResource(R.string.settings_general), onBack = { nav.pop() }) }
+                entry<Route.General> {
+                    XmlSettingsPage(stringResource(R.string.settings_general), R.xml.settings_general, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                }
                 entry<Route.Appearance> { PlaceholderPage(stringResource(R.string.settings_appearance), onBack = { nav.pop() }) }
-                entry<Route.Inbound> { PlaceholderPage(stringResource(R.string.settings_inbound), onBack = { nav.pop() }) }
-                entry<Route.Tun> { PlaceholderPage(stringResource(R.string.settings_tun), onBack = { nav.pop() }) }
-                entry<Route.RoutingSettings> { PlaceholderPage(stringResource(R.string.settings_routing), onBack = { nav.pop() }) }
-                entry<Route.Dns> { PlaceholderPage(stringResource(R.string.settings_dns), onBack = { nav.pop() }) }
-                entry<Route.DnsAdvanced> { PlaceholderPage(stringResource(R.string.settings_dns), onBack = { nav.pop() }) }
-                entry<Route.Presets> { PlaceholderPage(stringResource(R.string.settings_presets), onBack = { nav.pop() }) }
-                entry<Route.Testing> { PlaceholderPage(stringResource(R.string.settings_testing), onBack = { nav.pop() }) }
-                entry<Route.Subscriptions> { PlaceholderPage(stringResource(R.string.subscriptions), onBack = { nav.pop() }) }
-                entry<Route.Core> { PlaceholderPage(stringResource(R.string.settings_core), onBack = { nav.pop() }) }
-                entry<Route.Warp> { PlaceholderPage("WARP", onBack = { nav.pop() }) }
-                entry<Route.XrayGeo> { PlaceholderPage(stringResource(R.string.xray_geo_assets), onBack = { nav.pop() }) }
+                entry<Route.Inbound> {
+                    XmlSettingsPage(stringResource(R.string.settings_inbound), R.xml.settings_inbound, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                }
+                entry<Route.Tun> {
+                    XmlSettingsPage(stringResource(R.string.settings_tun), R.xml.settings_tun, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                }
+                entry<Route.RoutingSettings> {
+                    XmlSettingsPage(stringResource(R.string.settings_routing), R.xml.settings_routing, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                }
+                entry<Route.Dns> {
+                    XmlSettingsPage(stringResource(R.string.settings_dns), R.xml.settings_dns, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                }
+                entry<Route.DnsAdvanced> {
+                    XmlSettingsPage(stringResource(R.string.dns_advanced), R.xml.settings_dns_advanced, onBack = { nav.pop() })
+                }
+                entry<Route.Presets> {
+                    XmlSettingsPage(stringResource(R.string.settings_presets), R.xml.settings_presets, onBack = { nav.pop() })
+                }
+                entry<Route.Testing> {
+                    XmlSettingsPage(stringResource(R.string.settings_testing), R.xml.settings_testing, onBack = { nav.pop() })
+                }
+                entry<Route.Subscriptions> {
+                    XmlSettingsPage(stringResource(R.string.subscriptions), R.xml.settings_subscriptions, onBack = { nav.pop() })
+                }
+                entry<Route.Core> {
+                    XmlSettingsPage(stringResource(R.string.settings_core), R.xml.settings_core, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                }
+                entry<Route.Warp> {
+                    XmlSettingsPage("WARP", R.xml.settings_warp, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                }
+                entry<Route.XrayGeo> {
+                    XmlSettingsPage(stringResource(R.string.xray_geo_assets), R.xml.settings_xray_geo, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                }
                 entry<Route.Backup> { PlaceholderPage(stringResource(R.string.settings_backup), onBack = { nav.pop() }) }
                 entry<Route.WebDav> { PlaceholderPage(stringResource(R.string.webdav_settings), onBack = { nav.pop() }) }
                 entry<Route.About> { PlaceholderPage(stringResource(R.string.menu_about), onBack = { nav.pop() }) }
@@ -304,6 +328,35 @@ class MainActivity : FragmentActivity() {
         val challenge = VpnAuthClient.unprompted() ?: return
         VpnAuthClient.markPrompted(challenge)
         startActivity(VpnAuthActivity.intent(this, challenge.tag))
+    }
+
+
+    /** The action rows of the settings screens: system settings intents, the JSON editors, the WARP entry. */
+    private fun handleSettingsAction(row: SettingRow, nav: io.github.suqi8.coui.kmp.nav.core.NavController) {
+        when (row.key) {
+            "alwaysOnVpn" -> io.nekohasekai.sagernet.utils.AlwaysOnVpn.openSettings(this)
+            "batteryOptimization" -> io.nekohasekai.sagernet.utils.BatteryOptimizations.launch(
+                this, io.nekohasekai.sagernet.utils.BatteryOptimizations.actionIntent(this)
+            )
+            "backgroundRestrictions" -> io.nekohasekai.sagernet.utils.OemBackground.open(this)
+            "settingsWarp" -> nav.push(Route.Warp)
+            "dnsAdvanced" -> nav.push(Route.DnsAdvanced)
+            "xrayGeoAssets" -> nav.push(Route.XrayGeo)
+            "routeProfiles" -> nav.push(Route.RouteProfiles)
+            "settingsBackup" -> nav.push(Route.Backup)
+            "custom_inbound", "dns_object" -> openJsonEditor(row.key ?: return)
+            else -> { /* fragment rows handled by their own pages */ }
+        }
+    }
+
+    /** Opens the Sora JSON editor on a configuration-store key (custom_inbound / dns_object). */
+    private fun openJsonEditor(key: String) {
+        startActivity(
+            io.nekohasekai.sagernet.ui.json.JsonEditorActivity.intent(
+                this, key, useConfigStore = true,
+                title = getString(R.string.json_editor),
+            )
+        )
     }
 
     companion object {
