@@ -19,9 +19,9 @@ minSdk 33 (COUI material blur), targetSdk/compileSdk 37, AGP 9.4.0 / Gradle 9.6.
 - Core AAR / JNI / VpnService / import parsing / backup format / preference keys unchanged.
 - Notification / tile / widget recolored via COUI-blue Material base; COUI splash.
 
-## Deviations / follow-ups
-- Protocol editors remain View-based (COUI-themed) rather than rewritten in Compose: rewriting 29 editors' binding/validation logic was judged too risky; equivalent-replacement was approved.
-- Old View navigation shells remain in the tree (unreachable from the Compose launcher); physical deletion is a follow-up refactor.
+## Deviations resolved in coui.2
+- Protocol editors: Compose + COUI forms for all 27 concrete outbound types (ProtocolBindings mirrors the upstream init-block bindings + unbound hooks; Validate gates save). Shadowsocks + VMess save paths emulator-verified. The upstream View editor activities remain only as a fallback for unknown/foreign types.
+- Old View navigation shells deleted (groups/route/settings host/dashboard/tools/logs/graphs/about); core snackbar/reload/backup-entry paths simplified for the Compose shell. The old MainActivity hub + ConfigurationFragment remain compiled but unreachable (they anchor keep-set logic helpers).
 - COUI dropdown popup did not open in the nested-scaffold shell; menus use COUI list dialogs instead.
 
 ## Verification
