@@ -714,12 +714,13 @@
 
     <style name="Theme.Start" parent="Theme.MaterialComponents.DayNight">
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="colorPrimary">@android:color/transparent</item>
-        <item name="colorPrimaryDark">@android:color/transparent</item>
+        <item name="colorPrimary">#3482FF</item>
+        <item name="colorPrimaryDark">#277AF7</item>
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
+        <item name="android:windowBackground">@drawable/splash_coui</item>
     </style>
 
 
@@ -729,5 +730,18 @@
         <item name="colorPrimaryDark">#277AF7</item>
         <item name="colorAccent">#3482FF</item>
         <item name="colorControlActivated">#3482FF</item>
+    </style>
+
+    <!-- COUI blue as the app-wide Material base (notification / tile / widget accent). -->
+    <style name="Theme.SagerNet.Coui" parent="Theme.SagerNet">
+        <item name="colorPrimary">#3482FF</item>
+        <item name="colorPrimaryDark">#277AF7</item>
+        <item name="colorAccent">#3482FF</item>
+        <item name="colorControlActivated">#3482FF</item>
+    </style>
+    <style name="Theme.SagerNet.Dialog.Coui" parent="Theme.SagerNet.Dialog">
+        <item name="colorPrimary">#3482FF</item>
+        <item name="colorPrimaryDark">#277AF7</item>
+        <item name="colorAccent">#3482FF</item>
     </style>
 </resources>
