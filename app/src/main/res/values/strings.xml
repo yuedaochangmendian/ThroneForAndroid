@@ -3651,4 +3651,5 @@
     <string name="import_clipboard">Import from clipboard</string>
     <string name="import_url">Import from URL</string>
     <string name="import_file">Import from file</string>
+    <string name="search_hint">Search profiles and settings</string>
 </resources>
