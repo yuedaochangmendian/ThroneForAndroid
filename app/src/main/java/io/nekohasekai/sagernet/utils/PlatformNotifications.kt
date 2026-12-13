@@ -7,7 +7,7 @@ import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.ui.MainActivity
+import io.nekohasekai.sagernet.coui.MainActivity
 
 /** The warnings the service posts next to its own notification (channel [CHANNEL_WARNINGS]). */
 object PlatformNotifications {

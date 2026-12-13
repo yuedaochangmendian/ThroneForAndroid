@@ -29,7 +29,7 @@ import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.SagerConnection
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.ui.MainActivity
+import io.nekohasekai.sagernet.coui.MainActivity
 import io.nekohasekai.sagernet.ui.MessageStore
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import kotlinx.coroutines.CancellableContinuation
@@ -90,24 +90,7 @@ fun View.crossFadeFrom(other: View) {
 fun Fragment.snackbar(textId: Int) = snackbar(getString(textId))
 
 fun Fragment.snackbar(text: CharSequence): Snackbar {
-    // 1. the fragment's activity
-    (activity as? MainActivity)?.takeIf { it.window != null }?.let { host ->
-        try {
-            return host.snackbar(text)
-        } catch (e: Exception) {
-            Logs.w(e)
-        }
-    }
-    // 2. the foreground activity recorded by MessageStore
-    (MessageStore.getCurrentActivity() as? MainActivity)?.takeIf { it.window != null }
-        ?.let { host ->
-            try {
-                return host.snackbar(text)
-            } catch (e: Exception) {
-                Logs.w(e)
-            }
-        }
-    // 3. any activity's decor view (independent of MainActivity's layout)
+    // The Compose shell has no View snackbar host; use the decor view, falling back to a detached container.
     (activity ?: MessageStore.getCurrentActivity())?.window?.decorView
         ?.findViewById<View>(android.R.id.content)?.let { decorView ->
             try {
@@ -116,22 +99,11 @@ fun Fragment.snackbar(text: CharSequence): Snackbar {
                 Logs.w(e)
             }
         }
-    // Last resort: a detached container shows nothing but never crashes;
-    // background flows that must be seen use safeSnackbar (Toast fallback).
     return Snackbar.make(FrameLayout(app), text, Snackbar.LENGTH_LONG)
 }
 
 /** [snackbar] with a Toast fallback when no host is usable; never throws. */
 fun Fragment.safeSnackbar(text: CharSequence) {
-    val host = activity as? MainActivity ?: MessageStore.getCurrentActivity() as? MainActivity
-    if (host != null && host.window != null) {
-        try {
-            host.snackbar(text).show()
-            return
-        } catch (e: Exception) {
-            Logs.w(e)
-        }
-    }
     Toast.makeText(app, text, Toast.LENGTH_LONG).show()
 }
 
@@ -154,14 +126,13 @@ fun Fragment.startFilesForResult(
     } catch (_: ActivityNotFoundException) {
     } catch (_: SecurityException) {
     }
-    (requireActivity() as ThemedActivity).snackbar(getString(R.string.file_manager_missing)).show()
+    safeSnackbar(getString(R.string.file_manager_missing))
 }
 
 fun Fragment.needReload() {
     if (DataStore.serviceState.started) {
-        snackbar(getString(R.string.need_reload)).setAction(R.string.apply) {
-            SagerNet.reloadService()
-        }.show()
+        MessageStore.showMessage(getString(R.string.need_reload))
+        SagerNet.reloadService()
     }
 }
 
@@ -174,9 +145,8 @@ fun ThemedActivity.needReload() {
 }
 
 fun Fragment.needRestart() {
-    snackbar(R.string.need_restart).setAction(R.string.apply) {
-        triggerFullRestart(requireContext())
-    }.show()
+    MessageStore.showMessage(getString(R.string.need_restart))
+    triggerFullRestart(requireContext())
 }
 
 fun triggerFullRestart(ctx: Context) {

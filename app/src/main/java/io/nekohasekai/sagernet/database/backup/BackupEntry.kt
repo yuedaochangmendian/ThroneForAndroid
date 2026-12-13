@@ -5,7 +5,7 @@ import android.net.Uri
 import androidx.fragment.app.FragmentActivity
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ktx.Logs
-import io.nekohasekai.sagernet.ui.MainActivity
+import io.nekohasekai.sagernet.coui.MainActivity
 
 // Entry for a .thrbackup opened from outside (VIEW/SEND intents).
 object BackupEntry {
@@ -26,14 +26,11 @@ object BackupEntry {
         if (!backup) return false
         synchronized(this) { pending = uri }
         activity.runOnUiThread {
-            if (activity is MainActivity) {
-                activity.displayFragmentWithId(R.id.nav_tools)
-            } else {
-                activity.startActivity(
-                    Intent(activity, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(uri)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                )
-            }
+            // The Compose shell reads takePending() on the Backup page; just bring it to front.
+            activity.startActivity(
+                Intent(activity, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            )
         }
         return true
     }

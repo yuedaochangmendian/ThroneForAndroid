@@ -308,8 +308,7 @@ class MainActivity : ThemedActivity(),
 
     /** Opens one settings sub-screen, e.g. Settings › Routing, with the settings root below it. */
     fun openSettingsScreen(fragmentClass: String, title: CharSequence) {
-        displayFragment(SettingsFragment.forScreen(fragmentClass, title))
-        navigation.menu.findItem(R.id.nav_settings).isChecked = true
+        // The COUI shell owns settings navigation; the View settings host is deleted.
     }
 
     fun urlTest(): Int {
@@ -422,19 +421,15 @@ class MainActivity : ThemedActivity(),
                 displayFragment(ConfigurationFragment())
             }
 
-            R.id.nav_group -> displayFragment(GroupFragment())
-            R.id.nav_route -> displayFragment(RouteFragment())
-            R.id.nav_settings -> displayFragment(SettingsFragment())
-            R.id.nav_traffic -> displayFragment(DashboardFragment())
-            R.id.nav_tools -> displayFragment(ToolsFragment())
-            R.id.nav_logcat -> displayFragment(LogcatFragment())
-            R.id.nav_live_graphs -> displayFragment(LiveGraphsFragment())
+            // The COUI Compose shell owns these destinations now; the View shells are deleted.
+            R.id.nav_group, R.id.nav_route, R.id.nav_settings, R.id.nav_traffic,
+            R.id.nav_tools, R.id.nav_logcat, R.id.nav_live_graphs -> return false
             R.id.nav_faq -> {
                 launchCustomTab("https://throneproj.github.io")
                 return false
             }
 
-            R.id.nav_about -> displayFragment(AboutFragment())
+            R.id.nav_about -> return false
 
             else -> return false
         }
@@ -450,10 +445,7 @@ class MainActivity : ThemedActivity(),
     ) {
         DataStore.serviceState = state
         refreshConfigurationProfileState()
-        when (val fragment = currentMainFragment ?: supportFragmentManager.findFragmentById(R.id.fragment_holder)) {
-            is RouteFragment -> fragment.onServiceStateChanged()
-            is DashboardFragment -> fragment.onServiceStateChanged()
-        }
+        // Route/Dashboard View fragments are deleted; the COUI pages observe ServiceBridge instead.
 
         binding.fab.changeState(state, DataStore.serviceState, animate)
         binding.stats.changeState(state)
