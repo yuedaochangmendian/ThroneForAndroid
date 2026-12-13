@@ -722,4 +722,12 @@
         <item name="windowNoTitle">true</item>
     </style>
 
+
+    <!-- COUI-styled editor theme: COUI blue primary, rounded preference surfaces. -->
+    <style name="Theme.SagerNet.CouiEditor" parent="Theme.SagerNet">
+        <item name="colorPrimary">#3482FF</item>
+        <item name="colorPrimaryDark">#277AF7</item>
+        <item name="colorAccent">#3482FF</item>
+        <item name="colorControlActivated">#3482FF</item>
+    </style>
 </resources>

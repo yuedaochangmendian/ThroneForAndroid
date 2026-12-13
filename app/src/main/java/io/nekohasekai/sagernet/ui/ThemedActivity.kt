@@ -43,10 +43,17 @@ abstract class ThemedActivity : AppCompatActivity {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        if (!isDialog) {
-            Theme.apply(this)
-        } else {
-            Theme.applyDialog(this)
+        // A manifest-declared COUI editor theme wins over the runtime theme engine.
+        val manifestTheme = try {
+            packageManager.getActivityInfo(componentName, android.content.pm.PackageManager.GET_META_DATA).themeResource
+        } catch (_: Exception) { 0 }
+        val couiEditor = manifestTheme == R.style.Theme_SagerNet_CouiEditor
+        if (!couiEditor) {
+            if (!isDialog) {
+                Theme.apply(this)
+            } else {
+                Theme.applyDialog(this)
+            }
         }
         if (!isDialog) enableEdgeToEdge(statusBarStyle(), navigationBarStyle())
 

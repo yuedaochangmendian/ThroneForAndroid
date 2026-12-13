@@ -262,92 +262,120 @@
         <activity
             android:name="io.nekohasekai.sagernet.ui.json.JsonEditorActivity"
             android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.SocksSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.HttpSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.ShadowsocksSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.VMessSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.VlessSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.XrayVlessSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.TrojanSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.MieruSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.NaiveSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.HysteriaSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.SSHSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.WireGuardSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.TuicSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.SnellSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.AnyTLSSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.ShadowTLSSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.TrustTunnelSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.DnsttSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.MasterDnsSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.DirectSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.MasqueSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.OpenVpnSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.OpenConnectSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.ChainSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.AutoSelectorSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.AutoSelectorStatusActivity"
             android:configChanges="uiMode"
             android:parentActivityName="io.nekohasekai.sagernet.coui.MainActivity" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.CustomSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.GroupSettingsActivity"
-            android:configChanges="uiMode" />
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.AppListActivity"
             android:configChanges="uiMode" />

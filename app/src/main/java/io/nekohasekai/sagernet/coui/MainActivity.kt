@@ -30,6 +30,8 @@ import io.nekohasekai.sagernet.database.backup.BackupEntry
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.MessageStore
+import io.nekohasekai.sagernet.ui.profile.profileSettingsIntent
+import io.nekohasekai.sagernet.ui.profile.settingsActivityFor
 import io.nekohasekai.sagernet.ui.SubscribeFlows
 import io.nekohasekai.sagernet.ui.VpnAuthActivity
 import io.nekohasekai.sagernet.ui.VpnRequestActivity
@@ -94,6 +96,16 @@ class MainActivity : FragmentActivity() {
     private fun AppShell() {
         val nav = rememberNavController<Route>(Route.Home)
         pendingNav = nav
+        if (pendingPickType) {
+            val types = listOf("shadowsocks","vmess","vless","trojan","hysteria","tuic","anytls","shadowtls","ssh","naive","mieru","snell","wireguard","trusttunnel","dnstt","masterdns","direct","masque","openvpn","openconnect","socks","http","xrayvless","chain","autoselector","custom")
+            CouiChoiceDialog(
+                show = true,
+                title = getString(R.string.add_profile),
+                items = types,
+                onPick = { i -> pendingPickType = false; nav.push(Route.ProfileEdit(0L, types[i])) },
+                onDismiss = { pendingPickType = false },
+            )
+        }
         if (pendingAddSubscription) {
             AddSubscriptionDialog(
                 onDismiss = { pendingAddSubscription = false },
@@ -151,6 +163,12 @@ class MainActivity : FragmentActivity() {
                         },
                         onStartRequest = { startFromUi() },
                     )
+                }
+                entry<Route.ProfileEdit> { route ->
+                    androidx.compose.runtime.LaunchedEffect(route) {
+                        openProfileEditor(route.profileId, route.type)
+                        nav.pop()
+                    }
                 }
                 entry<Route.Profiles> {
                     ProfilesPage(
@@ -348,6 +366,25 @@ class MainActivity : FragmentActivity() {
             else -> { /* fragment rows handled by their own pages */ }
         }
     }
+
+    /** Opens the upstream protocol editor (COUI-themed) for a profile, or the type picker for a new one. */
+    private fun openProfileEditor(profileId: Long, type: String) {
+        if (profileId > 0) {
+            val entity = io.nekohasekai.sagernet.database.ProfileManager.getProfile(profileId) ?: return
+            startActivity(
+                entity.profileSettingsIntent(this, false)
+            )
+        } else if (type.isNotEmpty()) {
+            DataStore.editingId = 0L
+            DataStore.editingGroup = io.nekohasekai.sagernet.database.GroupRepo.currentId()
+            val cls = settingsActivityFor(type)
+            startActivity(android.content.Intent(this, cls))
+        } else {
+            pendingPickType = true
+        }
+    }
+
+    private var pendingPickType by androidx.compose.runtime.mutableStateOf(false)
 
     /** Opens the Sora JSON editor on a configuration-store key (custom_inbound / dns_object). */
     private fun openJsonEditor(key: String) {
