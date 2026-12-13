@@ -134,6 +134,13 @@ class MainActivity : FragmentActivity() {
                 onConfirm = { url -> pendingImportUrl = false; SubscribeFlows.importText(this@MainActivity, url) },
             )
         }
+        val pe = pendingProtocolEdit
+        if (pe != null) {
+            androidx.compose.runtime.LaunchedEffect(pe) {
+                pendingProtocolEdit = null
+                nav.push(Route.ProtocolEditCompose(pe.first, pe.second))
+            }
+        }
         if (pendingPickType) {
             val types = listOf("shadowsocks","vmess","vless","trojan","hysteria","tuic","anytls","shadowtls","ssh","naive","mieru","snell","wireguard","trusttunnel","dnstt","masterdns","direct","masque","openvpn","openconnect","socks","http","xrayvless","chain","autoselector","custom")
             CouiChoiceDialog(
@@ -199,6 +206,14 @@ class MainActivity : FragmentActivity() {
                             )
                         },
                         onStartRequest = { startFromUi() },
+                    )
+                }
+                entry<Route.ProtocolEditCompose> { route ->
+                    ProtocolEditorPage(
+                        profileId = route.profileId,
+                        type = route.type,
+                        onBack = { nav.pop() },
+                        onSaved = { nav.pop() },
                     )
                 }
                 entry<Route.ProfileEdit> { route ->
@@ -447,6 +462,13 @@ class MainActivity : FragmentActivity() {
 
     /** Opens the upstream protocol editor (COUI-themed) for a profile, or the type picker for a new one. */
     private fun openProfileEditor(profileId: Long, type: String) {
+        val effectiveType = if (profileId > 0) {
+            io.nekohasekai.sagernet.database.ProfileManager.getProfile(profileId)?.type ?: type
+        } else type
+        if (effectiveType in ProtocolBindings.SUPPORTED) {
+            pendingProtocolEdit = Pair(profileId, effectiveType)
+            return
+        }
         if (profileId > 0) {
             val entity = io.nekohasekai.sagernet.database.ProfileManager.getProfile(profileId) ?: return
             startActivity(
@@ -463,6 +485,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private var pendingPickType by androidx.compose.runtime.mutableStateOf(false)
+    private var pendingProtocolEdit by androidx.compose.runtime.mutableStateOf<Pair<Long, String>?>(null)
 
     /** Opens the Sora JSON editor on a configuration-store key (custom_inbound / dns_object). */
     private fun openJsonEditor(key: String) {

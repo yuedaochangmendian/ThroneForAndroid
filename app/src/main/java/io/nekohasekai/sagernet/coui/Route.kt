@@ -13,6 +13,7 @@ sealed interface Route : NavKey {
     @Serializable data object Groups : Route
     @Serializable data class GroupEdit(val groupId: Long = 0L) : Route
     @Serializable data class ProfileEdit(val profileId: Long = 0L, val type: String = "") : Route
+    @Serializable data class ProtocolEditCompose(val profileId: Long = 0L, val type: String = "") : Route
     @Serializable data object Scanner : Route
     @Serializable data class ProfileSelect(val purpose: String = "switch") : Route
 
