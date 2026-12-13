@@ -329,6 +329,10 @@
     <string name="webdav_test">Test connection</string>
     <string name="webdav_test_success">Connection successful</string>
     <string name="webdav_test_failed" formatted="false">Connection failed: %s</string>
+    <string name="webdav_testing">Testing connection…</string>
+    <string name="webdav_refresh">Refresh list</string>
+    <string name="webdav_restore_all">All contents (%s)</string>
+    <string name="webdav_restore_complete">Backup restored from WebDAV.</string>
     <string name="backup_to_webdav">Back up to WebDAV</string>
     <string name="restore_from_webdav">Restore from WebDAV</string>
     <string name="webdav_backup_failed">Backup to WebDAV failed: %s</string>
@@ -3653,4 +3657,8 @@
     <string name="import_file">Import from file</string>
     <string name="search_hint">Search profiles and settings</string>
     <string name="chain_hops">Hops (profile ids, comma separated)</string>
+    <string name="menu_home">Home</string>
+    <string name="shell_group_network">Network</string>
+    <string name="shell_upload">Upload</string>
+    <string name="shell_download">Download</string>
 </resources>

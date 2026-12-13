@@ -1,3 +1,14 @@
+#### 2.1.1-coui.3
+
+* Settings semantics aligned with the upstream screens: a row-type registry drives multi-select (JSON string sets, notification actions capped at three), DNS server lists, the URL-test dialog (url + concurrency + timeout), JSON editors and numeric validation, with dependency gating
+* The `persistent="false"` rows now write the settings the core reads: LAN access, private-range bypass, and the sign-encoded auto-update intervals and API ports (negative keeps the magnitude while off). They previously wrote keys nothing read
+* Restored the dead action rows (default private ranges / tun addresses, current routing profile) and the notification / profile-list settings that had no COUI entry
+* Per-app proxy rewritten in Compose + COUI (search, system apps, proxy/bypass mode, clipboard import/export, auto-select) and reachable from TUN settings
+* Group editor, routing profile + full-field rule editor, protocol editor menu actions (remove / move / shortcut / edit as JSON) and WebDAV settings (config, test, cloud backup restore) are Compose + COUI; no View editor is launched
+* Fixed the settings XML parser merging a category into the following toggle section, which hid the rule editor's whole Match category and the group editor's advanced rows
+* Profile and routing-profile rows gained an edit action; the selected row previously did nothing
+* UI structure: four tabs (Home / Profiles / Subscriptions / Settings) in a floating COUI capsule driven by a pager, Mishka-style home card flow, grouped settings with the global search, subscriptions listing all groups in two sections, and a side rail with two-column home on wide screens
+* Pruned duplicate and unreachable settings entries and four unreferenced menus; no new UI library was added
 #### 2.1.1-coui.2
 
 * Protocol editors rewritten in Compose + COUI for all concrete outbound types (27), reusing the upstream PreferenceBinding definitions and Validate; Shadowsocks and VMess save paths verified on emulator

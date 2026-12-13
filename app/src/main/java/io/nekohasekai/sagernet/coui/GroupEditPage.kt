@@ -1,0 +1,839 @@
+package io.nekohasekai.sagernet.coui
+
+import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.preference.PreferenceDataStore
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.TextButton
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Delete
+import io.github.suqi8.coui.kmp.icon.extended.More
+import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import io.github.suqi8.coui.kmp.preference.ListPreferenceEntry
+import io.github.suqi8.coui.kmp.preference.MultiSelectListPreference
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.GroupRepo
+import io.nekohasekai.sagernet.database.ProfileManager
+import io.nekohasekai.sagernet.database.ProxyGroup
+import io.nekohasekai.sagernet.database.RouteManager
+import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.database.SendHwid
+import io.nekohasekai.sagernet.database.SubHttpVersion
+import io.nekohasekai.sagernet.database.SubTlsVersion
+import io.nekohasekai.sagernet.database.SubUserInfo
+import io.nekohasekai.sagernet.database.SubscriptionOptions
+import io.nekohasekai.sagernet.group.CountryRules
+import io.nekohasekai.sagernet.group.DeviceDetails
+import io.nekohasekai.sagernet.group.RequestIdentity
+import io.nekohasekai.sagernet.group.SubscriptionClient
+import io.nekohasekai.sagernet.group.SubscriptionNameFilter
+import io.nekohasekai.sagernet.group.SubscriptionScheduler
+import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private const val TYPE_BASIC = 0
+private const val TYPE_SUBSCRIPTION = 1
+private const val AUTO_SELECTOR = "autoselector"
+
+private const val KEY_TYPE = "groupType"
+private const val KEY_FRONT = "groupFrontProxyId"
+private const val KEY_LANDING = "groupLandingProxyId"
+private const val KEY_AUTO_CLEAR = "groupAutoClearUnavailable"
+private const val KEY_ROUTE = "groupRouteId"
+private const val KEY_SKIP_AUTO_UPDATE = "groupSkipAutoUpdate"
+private const val KEY_IMPORT_ROUTE = "groupImportSubRoute"
+private const val KEY_HIDE_CARD = "groupSubHideCard"
+private const val KEY_ADVANCED_TOGGLE = "groupAdvancedToggle"
+private const val KEY_USER_AGENT = "groupSubUserAgent"
+private const val KEY_TLS_VERSION = "groupSubTlsVersion"
+private const val KEY_HTTP_VERSION = "groupSubHttpVersion"
+private const val KEY_UPDATE_INTERVAL = "groupSubUpdateInterval"
+private const val KEY_SERVER_INTERVAL = "groupSubServerInterval"
+private const val KEY_SEND_HWID = "groupSubSendHwid"
+private const val KEY_HWID = "groupSubHwid"
+private const val KEY_HWID_OS = "groupSubHwidOs"
+private const val KEY_HWID_OS_VERSION = "groupSubHwidOsVersion"
+private const val KEY_HWID_MODEL = "groupSubHwidModel"
+private const val KEY_KEEP_WORKING = "groupSubKeepWorking"
+private const val KEY_REMOVE_DUPLICATES = "groupSubRemoveDuplicates"
+private const val KEY_REMOVE_INSECURE = "groupSubRemoveInsecure"
+private const val KEY_REMOVE_INVALID = "groupSubRemoveInvalid"
+private const val KEY_URL_TEST = "groupSubUrlTest"
+private const val KEY_REMOVE_UNAVAILABLE = "groupSubRemoveUnavailable"
+private const val KEY_SORT_BY_LATENCY = "groupSubSortByLatency"
+private const val KEY_NAME_FILTER = "groupSubNameInclude"
+private const val KEY_NAME_EXCLUDE = "groupSubNameExclude"
+private const val KEY_TYPE_EXCLUDE = "groupSubTypeExclude"
+private const val KEY_COUNTRY_FILTER = "groupSubCountryFilter"
+
+private val HWID_KEYS = listOf(KEY_HWID, KEY_HWID_OS, KEY_HWID_OS_VERSION, KEY_HWID_MODEL)
+private val OPTION_TEXT_KEYS = listOf(KEY_USER_AGENT) + HWID_KEYS
+private val OPTION_BOOL_KEYS = listOf(
+    KEY_KEEP_WORKING, KEY_REMOVE_DUPLICATES, KEY_REMOVE_INSECURE, KEY_REMOVE_INVALID, KEY_URL_TEST,
+    KEY_REMOVE_UNAVAILABLE, KEY_SORT_BY_LATENCY,
+)
+private val OPTION_MENU_KEYS = listOf(KEY_TLS_VERSION, KEY_HTTP_VERSION, KEY_SERVER_INTERVAL)
+
+/** The resolved global subscription identity, shown as the Advanced placeholders and the "Keep default" state. */
+private class GroupDefaults(
+    val userAgent: String = "",
+    val device: DeviceDetails = DeviceDetails("", "", "", ""),
+    val sendHwid: Boolean = false,
+    val tlsVersion: SubTlsVersion = SubTlsVersion.AUTO,
+    val httpVersion: SubHttpVersion = SubHttpVersion.AUTO,
+    val autoUpdate: Int = 0,
+    val respectServerInterval: Boolean = false,
+    val serverIntervalHours: Int = 0,
+)
+
+private class ProfileChoice(val id: Long, val label: String, val autoSelector: Boolean)
+
+/** Everything a settings row needs, created once per composition so lazy rows always read the current state. */
+private class GroupRowContext(
+    val context: Context,
+    val store: PreferenceDataStore,
+    val revision: Int,
+    val editingId: Long,
+    val summaries: Map<String, String>,
+    val menuEntries: Map<String, Pair<List<String>, List<String>>>,
+    val routeLabel: String,
+    val routeTip: String,
+    val noneLabel: String,
+    val proxyLabels: Map<Long, String>,
+    val advanced: Boolean,
+    val advancedSetCount: Int,
+    val advancedHide: String,
+    val advancedShow: String,
+    val typeExcludeIds: List<String>,
+    val typeExcludeLabels: List<String>,
+    val excludeEmpty: String,
+    val typeExcludeTip: String,
+    val okLabel: String,
+    val cancelLabel: String,
+    val enabled: (SettingRow) -> Boolean,
+    val onText: (SettingRow) -> Unit,
+    val onMenu: (SettingRow) -> Unit,
+    val onProxy: (String) -> Unit,
+    val onRoute: () -> Unit,
+    val onAdvanced: () -> Unit,
+    val onSwitch: (String, Boolean) -> Unit,
+    val onStringSet: (String, Set<String>) -> Unit,
+)
+
+/**
+ * The Compose + COUI group editor: the rows of `group_preferences.xml` bound to [DataStore.profileCacheStore] while
+ * editing, saved with the upstream DialogEditGroup / DialogEditGroupAdvanced semantics (URL reset, route only when
+ * changed, the options through the same mapping). Replaces the View [io.nekohasekai.sagernet.ui.GroupSettingsActivity]
+ * for every COUI entry point.
+ */
+@Composable
+fun GroupEditPage(
+    groupId: Long,
+    onBack: () -> Unit,
+    onSaved: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val store = DataStore.profileCacheStore
+    val editingId = groupId
+
+    var revision by remember { mutableIntStateOf(0) }
+    var loaded by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var advanced by remember { mutableStateOf(false) }
+    var defaults by remember { mutableStateOf(GroupDefaults()) }
+    var routeChoices by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var initialRoute by remember { mutableStateOf("-1") }
+    var proxyLabels by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
+    var groupCount by remember { mutableIntStateOf(0) }
+    var unknownTypes by remember { mutableStateOf<List<String>>(emptyList()) }
+    var loadedFront by remember { mutableLongStateOf(-1L) }
+    var loadedLanding by remember { mutableLongStateOf(-1L) }
+
+    var textRow by remember { mutableStateOf<SettingRow?>(null) }
+    var menuRow by remember { mutableStateOf<SettingRow?>(null) }
+    var proxyPick by remember { mutableStateOf<String?>(null) }
+    var proxyChoices by remember { mutableStateOf<List<ProfileChoice>>(emptyList()) }
+    var routePick by remember { mutableStateOf(false) }
+    var deleteSummary by remember { mutableStateOf<String?>(null) }
+    var discardAsk by remember { mutableStateOf(false) }
+
+    val sections = remember { SettingsXml.parse(context, R.xml.group_preferences) }
+    val commonTitle = stringResource(R.string.grp_common)
+    val subscriptionTitle = stringResource(R.string.subscription)
+    val filterTitle = stringResource(R.string.grp_filter)
+    val advancedTitles = setOf(
+        stringResource(R.string.grp_request),
+        stringResource(R.string.grp_update),
+        stringResource(R.string.grp_after_each_update),
+    )
+
+    fun writeString(key: String, value: String) {
+        store.putString(key, value)
+        DataStore.dirty = true
+        revision++
+    }
+
+    fun writeBool(key: String, value: Boolean) {
+        store.putBoolean(key, value)
+        DataStore.dirty = true
+        revision++
+    }
+
+    fun writeStringSet(key: String, values: Set<String>) {
+        store.putStringSet(key, values.toMutableSet())
+        DataStore.dirty = true
+        revision++
+    }
+
+    /** dialog_edit_group.cpp accept + DialogEditGroupAdvanced::accept, behind one save. */
+    suspend fun save() {
+        if (saving) return
+        saving = true
+        try {
+            val group = if (editingId > 0) {
+                GroupRepo.get(editingId) ?: run {
+                    saving = false
+                    return
+                }
+            } else {
+                ProxyGroup()
+            }
+            val url = DataStore.subscriptionLink.trim()
+            // A basic group keeps no URL, even one typed before switching the type back.
+            val newUrl = if (DataStore.groupType == TYPE_SUBSCRIPTION) url else ""
+            // What the old URL's server said no longer applies.
+            if (group.url != newUrl) {
+                group.subMetadata = SubUserInfo()
+                group.subLastUpdate = 0L
+                group.info = ""
+            }
+            group.name = DataStore.groupName.trim()
+            group.autoClearUnavailable = store.getBoolean(KEY_AUTO_CLEAR, false)
+            group.url = newUrl
+            group.skipAutoUpdate = store.getBoolean(KEY_SKIP_AUTO_UPDATE, false)
+            val options = optionsFromCache(store, unknownTypes)
+            // New filters apply to an existing subscription right away.
+            val refreshNeeded = editingId > 0 && newUrl.isNotEmpty() && !group.archive &&
+                !group.subOptions.sameFilters(options)
+            group.subOptions = options
+            proxyId(store, KEY_FRONT).let { if (it != loadedFront) group.frontProxyId = it }
+            proxyId(store, KEY_LANDING).let { if (it != loadedLanding) group.landingProxyId = it }
+            val pickedRoute = store.getString(KEY_ROUTE, initialRoute) ?: initialRoute
+            if (pickedRoute != initialRoute) group.routeId = pickedRoute.toLongOrNull()?.takeIf { it > 0 } ?: -1L
+            group.importSubRoute = newUrl.isNotEmpty() && store.getBoolean(KEY_IMPORT_ROUTE, false)
+            if (editingId > 0) GroupRepo.save(group) else GroupRepo.add(group)
+            SubscriptionScheduler.schedule()
+            if (refreshNeeded) SubscriptionClient.refreshGroup(editingId, true)
+            withContext(Dispatchers.Main) {
+                DataStore.dirty = false
+                saving = false
+                onSaved()
+            }
+        } catch (e: Exception) {
+            Logs.w(e)
+            withContext(Dispatchers.Main) {
+                saving = false
+                error = e.message ?: e.toString()
+            }
+        }
+    }
+
+    val requestBack: () -> Unit = {
+        if (loaded && DataStore.dirty) discardAsk = true else onBack()
+    }
+    BackHandler(enabled = loaded) { requestBack() }
+
+    LaunchedEffect(groupId) {
+        runOnDefaultDispatcher {
+            val group = if (editingId > 0) {
+                GroupRepo.get(editingId) ?: run {
+                    withContext(Dispatchers.Main) { onBack() }
+                    return@runOnDefaultDispatcher
+                }
+            } else {
+                ProxyGroup()
+            }
+            // dialog_edit_group.cpp: "Global (current)", every usable routing profile, this subscription's own marked.
+            val choices = ArrayList<Pair<String, String>>()
+            choices += "-1" to context.getString(R.string.grp_route_profile_default, RouteManager.current().name)
+            for (route in RouteManager.usable()) {
+                val name = route.name.ifBlank { "#" + route.id }
+                val owned = editingId > 0 && route.source_gid == editingId
+                choices += route.id.toString() to if (owned) {
+                    context.getString(R.string.grp_route_profile_from_subscription, name)
+                } else {
+                    name
+                }
+            }
+            routeChoices = choices
+            initialRoute = group.routeId.toString().takeIf { id -> choices.any { it.first == id } } ?: "-1"
+            // Stored type ids this build does not know are kept until unticked.
+            unknownTypes = group.subOptions.typeExclude.filter { id ->
+                SubscriptionNameFilter.PROTOCOLS.none { it.id == id }
+            }
+            writeToCache(store, group, initialRoute)
+            loadedFront = proxyId(store, KEY_FRONT)
+            loadedLanding = proxyId(store, KEY_LANDING)
+            val labels = HashMap<Long, String>()
+            for (key in listOf(KEY_FRONT, KEY_LANDING)) {
+                val id = proxyId(store, key)
+                if (id > 0) proxyLabel(id)?.let { labels[id] = it }
+            }
+            proxyLabels = labels
+            groupCount = GroupRepo.ids().size
+            val identity = RequestIdentity.resolve(null)
+            defaults = GroupDefaults(
+                userAgent = identity.userAgent,
+                device = identity.device,
+                sendHwid = identity.sendHwid,
+                tlsVersion = identity.tlsVersion,
+                httpVersion = identity.httpVersion,
+                autoUpdate = DataStore.subAutoUpdate,
+                respectServerInterval = DataStore.subRespectServerInterval,
+                serverIntervalHours = group.subInfo.serverInterval,
+            )
+            DataStore.dirty = false
+            withContext(Dispatchers.Main) {
+                loaded = true
+                revision++
+            }
+        }
+    }
+
+    // ---- derived row state -------------------------------------------------------------------------
+
+    val hwidMode = SendHwid.of(store.getString(KEY_SEND_HWID, SendHwid.KEEP_DEFAULT.value.toString())?.toIntOrNull() ?: SendHwid.KEEP_DEFAULT.value)
+    val hwidSent = hwidMode == SendHwid.ON || (hwidMode == SendHwid.KEEP_DEFAULT && defaults.sendHwid)
+    val subscription = store.getString(KEY_TYPE, "0")?.toIntOrNull() == TYPE_SUBSCRIPTION
+
+    val naLabel = stringResource(R.string.grp_not_available)
+    val offLabel = stringResource(R.string.off)
+    val onLabel = stringResource(R.string.on)
+    val includeEmpty = stringResource(R.string.grp_filter_include_empty)
+    val excludeEmpty = stringResource(R.string.grp_filter_exclude_empty)
+    val typeExcludeTip = stringResource(R.string.grp_filter_type_exclude_tip)
+    val okLabel = stringResource(android.R.string.ok)
+    val cancelLabel = stringResource(android.R.string.cancel)
+
+    val keepInterval = if (defaults.autoUpdate >= SubscriptionScheduler.MIN_INTERVAL_MINUTES) {
+        context.getString(R.string.grp_keep_default_state, context.getString(R.string.auto_update_interval_sum, defaults.autoUpdate))
+    } else {
+        context.getString(R.string.grp_keep_default_state, offLabel)
+    }
+
+    val summaries: Map<String, String> = run {
+        fun text(key: String) = store.getString(key, null).orEmpty()
+        buildMap {
+            put(KEY_USER_AGENT, text(KEY_USER_AGENT).ifEmpty { defaults.userAgent.ifEmpty { naLabel } })
+            put(KEY_HWID, text(KEY_HWID).ifEmpty { defaults.device.hwid.ifEmpty { naLabel } })
+            put(KEY_HWID_OS, text(KEY_HWID_OS).ifEmpty { defaults.device.os.ifEmpty { naLabel } })
+            put(KEY_HWID_OS_VERSION, text(KEY_HWID_OS_VERSION).ifEmpty { defaults.device.osVersion.ifEmpty { naLabel } })
+            put(KEY_HWID_MODEL, text(KEY_HWID_MODEL).ifEmpty { defaults.device.model.ifEmpty { naLabel } })
+            val minutes = text(KEY_UPDATE_INTERVAL).trim().toIntOrNull() ?: 0
+            put(
+                KEY_UPDATE_INTERVAL,
+                if (minutes > 0) context.getString(R.string.auto_update_interval_sum, minutes) else keepInterval,
+            )
+            put(KEY_NAME_FILTER, text(KEY_NAME_FILTER).ifEmpty { includeEmpty })
+            put(KEY_NAME_EXCLUDE, text(KEY_NAME_EXCLUDE).ifEmpty { excludeEmpty })
+        }
+    }
+
+    // The override menus mirror the View editor's dynamic entries: "Keep default (<resolved>)" first.
+    val tlsNames = listOf(
+        stringResource(R.string.sub_version_auto),
+        stringResource(R.string.sub_tls_12),
+        stringResource(R.string.sub_tls_13),
+    )
+    val httpNames = listOf(stringResource(R.string.sub_version_auto), stringResource(R.string.sub_http_11))
+    val serverNames = listOf(
+        stringResource(R.string.grp_server_interval_use),
+        stringResource(R.string.grp_server_interval_ignore),
+    )
+    val globalOn = defaults.autoUpdate >= SubscriptionScheduler.MIN_INTERVAL_MINUTES
+    val serverResolved = if (globalOn && defaults.respectServerInterval) 0 else 1
+    val sendNames = listOf(onLabel, offLabel)
+    val menuEntries: Map<String, Pair<List<String>, List<String>>> = mapOf(
+        KEY_TLS_VERSION to (
+            listOf(stringResource(R.string.grp_keep_default_state, tlsNames.getOrElse(defaults.tlsVersion.value) { tlsNames[0] })) +
+                tlsNames to listOf("0", "1", "2", "3")
+            ),
+        KEY_HTTP_VERSION to (
+            listOf(stringResource(R.string.grp_keep_default_state, httpNames.getOrElse(defaults.httpVersion.value) { httpNames[0] })) +
+                httpNames to listOf("0", "1", "2")
+            ),
+        KEY_SERVER_INTERVAL to (
+            listOf(stringResource(R.string.grp_keep_default_state, serverNames[serverResolved])) +
+                serverNames to listOf("0", "1", "2")
+            ),
+        KEY_SEND_HWID to (
+            listOf(stringResource(R.string.grp_keep_default_state, sendNames[if (defaults.sendHwid) 0 else 1])) +
+                sendNames to listOf("0", "1", "2")
+            ),
+    )
+
+    val routeValue = store.getString(KEY_ROUTE, initialRoute) ?: initialRoute
+    val routeLabel = routeChoices.firstOrNull { it.first == routeValue }?.second ?: routeValue
+    val advancedSetCount = OPTION_TEXT_KEYS.count { !store.getString(it, null).isNullOrBlank() } +
+        OPTION_BOOL_KEYS.count { store.getBoolean(it, false) } +
+        OPTION_MENU_KEYS.count { (store.getString(it, null)?.toIntOrNull() ?: 0) > 0 } +
+        (if ((store.getString(KEY_UPDATE_INTERVAL, null)?.trim()?.toIntOrNull() ?: 0) > 0) 1 else 0) +
+        (if (hwidMode != SendHwid.KEEP_DEFAULT) 1 else 0)
+
+    val protocolIds = SubscriptionNameFilter.PROTOCOLS.map { it.id } + unknownTypes
+    val protocolLabels = SubscriptionNameFilter.PROTOCOLS.map { context.getString(it.label) } + unknownTypes
+
+    val enabledFor: (SettingRow) -> Boolean = { row ->
+        when {
+            row.key == KEY_TYPE -> editingId == 0L
+            row.key in HWID_KEYS -> hwidSent
+            row.dependency != null -> store.getBoolean(row.dependency.orEmpty(), false)
+            else -> true
+        }
+    }
+
+    val rowContext = GroupRowContext(
+        context = context,
+        store = store,
+        revision = revision,
+        editingId = editingId,
+        summaries = summaries,
+        menuEntries = menuEntries,
+        routeLabel = routeLabel,
+        routeTip = stringResource(R.string.grp_route_profile_tip),
+        noneLabel = stringResource(R.string.grp_none),
+        proxyLabels = proxyLabels,
+        advanced = advanced,
+        advancedSetCount = advancedSetCount,
+        advancedHide = stringResource(R.string.grp_advanced_hide),
+        advancedShow = stringResource(R.string.grp_advanced_show),
+        typeExcludeIds = protocolIds,
+        typeExcludeLabels = protocolLabels,
+        excludeEmpty = excludeEmpty,
+        typeExcludeTip = typeExcludeTip,
+        okLabel = okLabel,
+        cancelLabel = cancelLabel,
+        enabled = enabledFor,
+        onText = { textRow = it },
+        onMenu = { menuRow = it },
+        onProxy = { key ->
+            runOnDefaultDispatcher {
+                val groups = GroupRepo.all().associateBy { it.id }
+                val choices = SagerDatabase.proxyDao.getAll().mapNotNull { profile ->
+                    val group = groups[profile.groupId] ?: return@mapNotNull null
+                    ProfileChoice(
+                        profile.id,
+                        "[" + group.displayName() + "] " + profile.displayName(),
+                        profile.type == AUTO_SELECTOR,
+                    )
+                }.sortedBy { it.label }
+                withContext(Dispatchers.Main) {
+                    proxyChoices = choices
+                    proxyPick = key
+                }
+            }
+        },
+        onRoute = { routePick = true },
+        onAdvanced = { advanced = !advanced },
+        onSwitch = { key, value -> writeBool(key, value) },
+        onStringSet = { key, values -> writeStringSet(key, values) },
+    )
+
+    CouiPage(
+        title = if (editingId > 0) stringResource(R.string.grp_edit_group) else stringResource(R.string.grp_new_group),
+        subtitle = if (editingId > 0) ProxyGroup(name = DataStore.groupName).displayName() else "",
+        modifier = modifier,
+        onBack = requestBack,
+        topBarStyle = CouiTopBarStyle.Small,
+        wide = isWideWindow(),
+        actions = {
+            val colors = COUITheme.colorScheme
+            val canDelete = editingId > 0 && groupCount > 1
+            if (canDelete) {
+                IconButton(onClick = {
+                    runOnDefaultDispatcher {
+                        val name = ProxyGroup(name = DataStore.groupName.trim()).displayName()
+                        val warning = GroupRepo.hopWarning(ProfileManager.memberIds(editingId), editingId)
+                        withContext(Dispatchers.Main) { deleteSummary = name + warning }
+                    }
+                }) {
+                    Icon(
+                        imageVector = COUIIcons.Delete,
+                        contentDescription = stringResource(R.string.delete),
+                        tint = colors.labelPrimary,
+                    )
+                }
+            }
+            IconButton(onClick = { discardAsk = true }) {
+                Icon(
+                    imageVector = COUIIcons.More,
+                    contentDescription = null,
+                    tint = colors.labelPrimary,
+                )
+            }
+            TextButton(text = stringResource(R.string.save), onClick = {
+                if (loaded) runOnDefaultDispatcher { save() }
+            })
+        },
+        overlays = {
+            val msg = error
+            if (msg != null) {
+                CouiConfirmDialog(
+                    show = true,
+                    title = stringResource(R.string.grp_edit_group),
+                    summary = msg,
+                    confirmText = okLabel,
+                    cancelText = cancelLabel,
+                    onConfirm = { error = null },
+                    onDismiss = { error = null },
+                )
+            }
+            if (discardAsk) {
+                CouiChoiceDialog(
+                    show = true,
+                    title = stringResource(R.string.unsaved_changes_prompt),
+                    items = listOf(stringResource(R.string.save), stringResource(R.string.discard)),
+                    onPick = { i ->
+                        discardAsk = false
+                        if (i == 0) {
+                            if (loaded) runOnDefaultDispatcher { save() }
+                        } else {
+                            DataStore.dirty = false
+                            onBack()
+                        }
+                    },
+                    onDismiss = { discardAsk = false },
+                )
+            }
+            val text = textRow
+            if (text != null) {
+                val key = text.key.orEmpty()
+                CouiTextInputDialog(
+                    title = text.title,
+                    initial = store.getString(key, null) ?: text.defaultValue ?: "",
+                    summary = text.dialogMessage ?: text.summary,
+                    onDismiss = { textRow = null },
+                    onSave = { value ->
+                        writeString(key, value)
+                        textRow = null
+                    },
+                )
+            }
+            val menu = menuRow
+            if (menu != null) {
+                val values = menu.entryValues.ifEmpty { menu.entries }
+                CouiChoiceDialog(
+                    show = true,
+                    title = menu.title,
+                    items = menu.entries.ifEmpty { values },
+                    onPick = { i ->
+                        menu.key?.let { key -> values.getOrNull(i)?.let { writeString(key, it) } }
+                        menuRow = null
+                    },
+                    onDismiss = { menuRow = null },
+                )
+            }
+            val pick = proxyPick
+            if (pick != null) {
+                val title = sections.firstNotNullOfOrNull { section ->
+                    section.rows.firstOrNull { it.key == pick }?.title
+                } ?: stringResource(R.string.route_profile)
+                CouiChoiceDialog(
+                    show = true,
+                    title = title,
+                    items = listOf(stringResource(R.string.grp_none)) + proxyChoices.map { it.label },
+                    onPick = { i ->
+                        if (i == 0) {
+                            writeString(pick, "-1")
+                        } else {
+                            val choice = proxyChoices.getOrNull(i - 1)
+                            if (choice != null) {
+                                if (choice.autoSelector) {
+                                    Toast.makeText(context, R.string.grp_no_auto_selector, Toast.LENGTH_LONG).show()
+                                } else {
+                                    writeString(pick, choice.id.toString())
+                                    proxyLabels = proxyLabels + (choice.id to choice.label)
+                                }
+                            }
+                        }
+                        proxyPick = null
+                    },
+                    onDismiss = { proxyPick = null },
+                )
+            }
+            if (routePick) {
+                CouiChoiceDialog(
+                    show = true,
+                    title = stringResource(R.string.grp_route_profile),
+                    items = routeChoices.map { it.second },
+                    onPick = { i ->
+                        routeChoices.getOrNull(i)?.let { writeString(KEY_ROUTE, it.first) }
+                        routePick = false
+                    },
+                    onDismiss = { routePick = false },
+                )
+            }
+            val summary = deleteSummary
+            if (summary != null) {
+                CouiConfirmDialog(
+                    show = true,
+                    title = stringResource(R.string.confirm_remove_group),
+                    summary = summary,
+                    confirmText = stringResource(R.string.delete),
+                    cancelText = cancelLabel,
+                    destructive = true,
+                    onConfirm = {
+                        deleteSummary = null
+                        runOnDefaultDispatcher {
+                            GroupRepo.delete(editingId)
+                            SubscriptionScheduler.schedule()
+                            withContext(Dispatchers.Main) {
+                                DataStore.dirty = false
+                                onBack()
+                            }
+                        }
+                    },
+                    onDismiss = { deleteSummary = null },
+                )
+            }
+        },
+    ) {
+        if (!loaded) {
+            item(key = "loading") { BasicComponent(title = "…") }
+            return@CouiPage
+        }
+
+        fun sectionRows(prefix: String, section: SettingSection?) {
+            if (section == null) return
+            if (section.title != null) item(key = "cat-$prefix") { PreferenceCategory(title = section.title) }
+            item(key = "card-$prefix") {
+                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                    CardListGroup {
+                        section.rows.forEachIndexed { index, row ->
+                            item(key = "row-$prefix-$index-${row.key}") { GroupRow(row, rowContext) }
+                        }
+                    }
+                }
+            }
+        }
+
+        val common = sections.firstOrNull { it.title == commonTitle } ?: sections.firstOrNull()
+        val subscriptionSection = sections.firstOrNull { it.title == subscriptionTitle }
+        val filterSection = sections.firstOrNull { it.title == filterTitle }
+        val advancedSections = sections.filter { it.title in advancedTitles }
+        val known = setOf(commonTitle, subscriptionTitle, filterTitle) + advancedTitles
+
+        sectionRows("common", common)
+        if (subscription) {
+            sectionRows("subscription", subscriptionSection)
+            if (advanced) advancedSections.forEachIndexed { i, section -> sectionRows("advanced-$i", section) }
+            sectionRows("filter", filterSection)
+        }
+        // Safety net: anything the titles above did not match is still shown, never lost.
+        sections.filter { it.title !in known }.forEachIndexed { i, section -> sectionRows("other-$i", section) }
+    }
+}
+
+/**
+ * One row of the group editor: the View editor's special rows (front/landing pickers, routing, the Advanced toggle,
+ * the dynamic override menus, the protocol multi-select) and everything else through [StoreSettingRow].
+ */
+@Composable
+private fun GroupRow(row: SettingRow, ctx: GroupRowContext) {
+    val key = row.key ?: return
+    val enabled = ctx.enabled(row)
+    when (key) {
+        KEY_FRONT, KEY_LANDING -> {
+            val id = remember(ctx.revision, key) { proxyId(ctx.store, key) }
+            val label = if (id <= 0) {
+                ctx.noneLabel
+            } else {
+                ctx.proxyLabels[id] ?: ctx.context.getString(R.string.grp_missing_profile, id)
+            }
+            BasicComponent(title = row.title, summary = label, onClick = { ctx.onProxy(key) })
+        }
+        KEY_ROUTE -> BasicComponent(
+            title = row.title,
+            summary = ctx.routeLabel + "\n" + ctx.routeTip,
+            onClick = ctx.onRoute,
+        )
+        KEY_ADVANCED_TOGGLE -> ArrowPreference(
+            title = if (ctx.advancedSetCount > 0) {
+                ctx.context.getString(R.string.grp_advanced_count, ctx.advancedSetCount)
+            } else {
+                ctx.context.getString(R.string.grp_advanced)
+            },
+            summary = if (ctx.advanced) ctx.advancedHide else ctx.advancedShow,
+            onClick = ctx.onAdvanced,
+        )
+        KEY_TYPE_EXCLUDE -> {
+            val chosen = remember(ctx.revision) {
+                ctx.store.getStringSet(KEY_TYPE_EXCLUDE, null) ?: emptySet()
+            }
+            val selected = ctx.typeExcludeIds.indices.filter { ctx.typeExcludeIds[it] in chosen }.toSet()
+            val summary = ctx.typeExcludeIds.indices
+                .filter { it in selected }
+                .joinToString(", ") { ctx.typeExcludeLabels[it] }
+            MultiSelectListPreference(
+                entries = remember(ctx.revision) {
+                    ctx.typeExcludeLabels.map { ListPreferenceEntry(text = it) }
+                },
+                selectedIndices = selected,
+                onSelectedIndicesChange = { set ->
+                    ctx.onStringSet(
+                        KEY_TYPE_EXCLUDE,
+                        ctx.typeExcludeIds.filterIndexed { i, _ -> i in set }.toSet(),
+                    )
+                },
+                title = row.title,
+                summary = summary.ifEmpty { ctx.excludeEmpty } + "\n" + ctx.typeExcludeTip,
+                confirmButtonText = ctx.okLabel,
+                cancelButtonText = ctx.cancelLabel,
+                enabled = enabled,
+            )
+        }
+        else -> {
+            val effective = effectiveRow(row, ctx)
+            StoreSettingRow(
+                row = effective,
+                store = ctx.store,
+                revision = ctx.revision.toLong(),
+                enabled = enabled,
+                summaryOverride = ctx.summaries[key],
+                onClick = {
+                    if (effective.kind == SettingRow.Kind.MENU) ctx.onMenu(effective) else ctx.onText(effective)
+                },
+                onCheckedChange = { value -> ctx.onSwitch(key, value) },
+            )
+        }
+    }
+}
+
+/** The row as the editor shows it: dynamic menu entries, and the URL row rendered as a text row. */
+private fun effectiveRow(row: SettingRow, ctx: GroupRowContext): SettingRow {
+    val key = row.key ?: return row
+    ctx.menuEntries[key]?.let { (entries, values) -> return row.copy(entries = entries, entryValues = values) }
+    if (key == "subscriptionLink") return row.copy(kind = SettingRow.Kind.TEXT)
+    return row
+}
+
+// ------------------------------------------------------------------------------------------------ load / save
+
+/** DialogEditGroup's writeToCache: the group's stored fields into the cache store, with the View encodings. */
+private fun writeToCache(store: PreferenceDataStore, group: ProxyGroup, initialRoute: String) {
+    DataStore.groupName = group.name
+    DataStore.groupType = if (group.isSubscription) TYPE_SUBSCRIPTION else TYPE_BASIC
+    DataStore.subscriptionLink = group.url
+    store.putString(KEY_FRONT, group.frontProxyId.coerceAtLeast(-1L).toString())
+    store.putString(KEY_LANDING, group.landingProxyId.coerceAtLeast(-1L).toString())
+    store.putBoolean(KEY_AUTO_CLEAR, group.autoClearUnavailable)
+    store.putString(KEY_ROUTE, initialRoute)
+    store.putBoolean(KEY_SKIP_AUTO_UPDATE, group.skipAutoUpdate)
+    store.putBoolean(KEY_IMPORT_ROUTE, group.importSubRoute)
+    store.putBoolean(KEY_HIDE_CARD, group.subOptions.hideCard)
+    val options = group.subOptions
+    store.putString(KEY_USER_AGENT, options.userAgent)
+    store.putString(KEY_TLS_VERSION, overrideIndex(options.tlsVersion?.value))
+    store.putString(KEY_HTTP_VERSION, overrideIndex(options.httpVersion?.value))
+    store.putString(KEY_UPDATE_INTERVAL, options.updateInterval.takeIf { it > 0 }?.toString().orEmpty())
+    store.putString(
+        KEY_SERVER_INTERVAL,
+        when (options.respectServerInterval) {
+            null -> "0"
+            true -> "1"
+            false -> "2"
+        },
+    )
+    store.putString(KEY_SEND_HWID, options.sendHwid.value.toString())
+    store.putString(KEY_HWID, options.hwid)
+    store.putString(KEY_HWID_OS, options.hwidOs)
+    store.putString(KEY_HWID_OS_VERSION, options.hwidOsVersion)
+    store.putString(KEY_HWID_MODEL, options.hwidModel)
+    store.putBoolean(KEY_KEEP_WORKING, options.keepWorking)
+    store.putBoolean(KEY_REMOVE_DUPLICATES, options.removeDuplicates)
+    store.putBoolean(KEY_REMOVE_INSECURE, options.removeInsecure)
+    store.putBoolean(KEY_REMOVE_INVALID, options.removeInvalid)
+    store.putBoolean(KEY_URL_TEST, options.urlTest)
+    store.putBoolean(KEY_REMOVE_UNAVAILABLE, options.removeUnavailable)
+    store.putBoolean(KEY_SORT_BY_LATENCY, options.sortByLatency)
+    store.putString(KEY_NAME_FILTER, options.nameFilter)
+    store.putString(KEY_NAME_EXCLUDE, options.nameExclude)
+    store.putStringSet(KEY_TYPE_EXCLUDE, options.typeExclude.toMutableSet())
+    store.putString(KEY_COUNTRY_FILTER, options.countryFilter)
+}
+
+/** overrideIndex: index 0 keeps the default, the enum values follow. */
+private fun overrideIndex(value: Int?): String = (if (value == null) 0 else value + 1).toString()
+
+/**
+ * DialogEditGroupAdvanced::accept: the strings trimmed, disabled fields kept, the interval as entered; the ticked
+ * types in the desktop's order, then the unknown ones; the country rules normalized.
+ */
+private fun optionsFromCache(store: PreferenceDataStore, unknownTypes: List<String>): SubscriptionOptions {
+    fun text(key: String) = store.getString(key, null).orEmpty().trim()
+    fun flag(key: String) = store.getBoolean(key, false)
+    fun overrideAt(key: String): Int? = store.getString(key, null)?.toIntOrNull()?.takeIf { it > 0 }?.minus(1)
+    val minutes = text(KEY_UPDATE_INTERVAL).toIntOrNull() ?: 0
+    val ticked = store.getStringSet(KEY_TYPE_EXCLUDE, null) ?: emptySet()
+    return SubscriptionOptions(
+        userAgent = text(KEY_USER_AGENT),
+        tlsVersion = overrideAt(KEY_TLS_VERSION)?.let(SubTlsVersion::of),
+        httpVersion = overrideAt(KEY_HTTP_VERSION)?.let(SubHttpVersion::of),
+        sendHwid = SendHwid.of(
+            store.getString(KEY_SEND_HWID, null)?.toIntOrNull() ?: SendHwid.KEEP_DEFAULT.value,
+        ),
+        hwid = text(KEY_HWID),
+        hwidOs = text(KEY_HWID_OS),
+        hwidOsVersion = text(KEY_HWID_OS_VERSION),
+        hwidModel = text(KEY_HWID_MODEL),
+        updateInterval = if (minutes > 0) minutes else 0,
+        respectServerInterval = overrideAt(KEY_SERVER_INTERVAL)?.let { it == 0 },
+        keepWorking = flag(KEY_KEEP_WORKING),
+        removeDuplicates = flag(KEY_REMOVE_DUPLICATES),
+        removeInsecure = flag(KEY_REMOVE_INSECURE),
+        removeInvalid = flag(KEY_REMOVE_INVALID),
+        urlTest = flag(KEY_URL_TEST),
+        removeUnavailable = flag(KEY_REMOVE_UNAVAILABLE),
+        sortByLatency = flag(KEY_SORT_BY_LATENCY),
+        nameFilter = text(KEY_NAME_FILTER),
+        nameExclude = text(KEY_NAME_EXCLUDE),
+        typeExclude = (SubscriptionNameFilter.PROTOCOLS.map { it.id } + unknownTypes).filter { it in ticked },
+        countryFilter = CountryRules.normalize(text(KEY_COUNTRY_FILTER)),
+        hideCard = flag(KEY_HIDE_CARD),
+    )
+}
+
+private fun proxyId(store: PreferenceDataStore, key: String): Long =
+    store.getString(key, null)?.toLongOrNull()?.takeIf { it > 0 } ?: -1L
+
+/** get_proxy_name: "[group] name"; null when the profile or its group is gone. */
+private fun proxyLabel(id: Long): String? {
+    val profile = ProfileManager.getProfile(id) ?: return null
+    val group = GroupRepo.get(profile.groupId) ?: return null
+    return "[" + group.displayName() + "] " + profile.displayName()
+}

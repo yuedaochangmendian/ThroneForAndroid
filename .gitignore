@@ -21,3 +21,6 @@ local.properties
 
 # python bytecode
 __pycache__/
+
+# Local emulator verification artifacts (screenshots / UI dumps / driver)
+verify/

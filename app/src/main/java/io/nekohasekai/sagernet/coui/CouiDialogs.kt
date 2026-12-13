@@ -10,14 +10,14 @@ import io.github.suqi8.coui.kmp.layout.ListDialogItem
 import io.github.suqi8.coui.kmp.overlay.OverlayDialog
 import io.github.suqi8.coui.kmp.overlay.OverlayListDialog
 
-/** A message dialog with cancel / confirm capsule buttons, blurred with the page backdrop. */
+/** A message dialog with cancel / confirm capsule buttons, blurred with the page backdrop. No cancel button when [cancelText] is null. */
 @Composable
 fun CouiConfirmDialog(
     show: Boolean,
     title: String,
     summary: String? = null,
     confirmText: String,
-    cancelText: String,
+    cancelText: String? = null,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     destructive: Boolean = false,
@@ -32,15 +32,16 @@ fun CouiConfirmDialog(
         summary = summary,
         onDismissRequest = onDismiss,
     ) {
+        val negative = cancelText?.let { DialogButtonBarAction(text = it, onClick = onDismiss) }
         if (destructive) {
             DialogButtonBar(
-                negative = DialogButtonBarAction(text = cancelText, onClick = onDismiss),
+                negative = negative,
                 positive = null,
                 neutral = DialogButtonBarAction(text = confirmText, onClick = onConfirm),
             )
         } else {
             DialogButtonBar(
-                negative = DialogButtonBarAction(text = cancelText, onClick = onDismiss),
+                negative = negative,
                 positive = DialogButtonBarAction(text = confirmText, recommended = true, onClick = onConfirm),
             )
         }

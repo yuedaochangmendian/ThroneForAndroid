@@ -28,6 +28,8 @@ import io.github.suqi8.coui.kmp.basic.BasicComponent
 fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     CouiAppearance.install()
+    SettingsRevision.install()
+    val revision by SettingsRevision.version.collectAsStateWithLifecycle()
     val night by CouiAppearance.night.collectAsStateWithLifecycle()
     val monet by CouiAppearance.monet.collectAsStateWithLifecycle()
     val blur by CouiAppearance.blur.collectAsStateWithLifecycle()
@@ -41,6 +43,13 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     )
     val languageEntries = remember { context.resources.getStringArray(R.array.language_entries).toList() }
     val languageValues = remember { context.resources.getStringArray(R.array.language_values).toList() }
+    // The profile-list and notification settings the View appearance screen held: the core reads these keys,
+    // so they stay editable here rather than being stuck at their defaults.
+    val extraSections = remember {
+        SettingsXml.parse(context, R.xml.settings_appearance)
+            .map { section -> section.copy(rows = section.rows.filter { it.key in APPEARANCE_KEYS }) }
+            .filter { it.rows.isNotEmpty() }
+    }
     val languageIndex = languageValues.indexOf(DataStore.appLanguage).coerceAtLeast(0)
     var pickNight by remember { mutableStateOf(false) }
     var pickLanguage by remember { mutableStateOf(false) }
@@ -113,6 +122,68 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     }
                 }
             }
+        }
+
+        // The profile-list and notification settings the View appearance screen held: the core reads these keys,
+        // so they stay editable here rather than being stuck at their defaults.
+        extraSections.forEachIndexed { si, section ->
+            if (section.title != null) {
+                item(key = "extra-cat-$si") { PreferenceCategory(title = section.title) }
+            }
+            item(key = "extra-card-$si") {
+                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                    CardListGroup {
+                        section.rows.forEachIndexed { ri, row ->
+                            item(key = "extra-$si-$ri-${row.key}") {
+                                AppearanceRow(row, revision) { openNotificationSettings(context) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The appearance keys this page owns beyond the COUI theme controls. */
+private val APPEARANCE_KEYS = setOf(
+    "alwaysShowAddress", "compactProfileRows", "compactGroupCards", "show_config_security",
+    "showDirectSpeed", "showGroupInNotification", "notificationActions", "notificationPermission",
+)
+
+@Composable
+private fun AppearanceRow(row: SettingRow, revision: Long, onPermission: () -> Unit) {
+    when (row.kind) {
+        SettingRow.Kind.SWITCH -> {
+            val checked = remember(revision, row.key) {
+                SettingValues.boolValue(row.key ?: "", row.defaultValue == "true")
+            }
+            SwitchPreference(
+                checked = checked,
+                onCheckedChange = { row.key?.let { key -> SettingValues.setBool(key, it) } },
+                title = row.title,
+                summary = row.summary,
+            )
+        }
+        SettingRow.Kind.MULTI -> SettingMultiRow(row = row, enabled = true, revision = revision)
+        else -> BasicComponent(title = row.title, summary = row.summary, onClick = onPermission)
+    }
+}
+
+/** The app's notification settings, falling back to its details page (the View screen's two candidates). */
+private fun openNotificationSettings(context: android.content.Context) {
+    val details = android.content.Intent(
+        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        android.net.Uri.fromParts("package", context.packageName, null),
+    )
+    val notifications = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+    for (candidate in listOf(notifications, details)) {
+        try {
+            context.startActivity(candidate.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        } catch (_: android.content.ActivityNotFoundException) {
+        } catch (_: SecurityException) {
         }
     }
 }

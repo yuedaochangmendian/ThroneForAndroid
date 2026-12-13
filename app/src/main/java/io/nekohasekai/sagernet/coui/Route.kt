@@ -14,6 +14,9 @@ sealed interface Route : NavKey {
     @Serializable data class GroupEdit(val groupId: Long = 0L) : Route
     @Serializable data class ProfileEdit(val profileId: Long = 0L, val type: String = "") : Route
     @Serializable data class ProtocolEditCompose(val profileId: Long = 0L, val type: String = "") : Route
+
+    /** The whole-JSON editor of a type with no typed editor (tailscale, unknown types). */
+    @Serializable data class RawJsonEdit(val profileId: Long = 0L, val type: String = "") : Route
     @Serializable data object Scanner : Route
     @Serializable data class ProfileSelect(val purpose: String = "switch") : Route
 
@@ -47,5 +50,6 @@ sealed interface Route : NavKey {
     @Serializable data object RouteProfiles : Route
     @Serializable data class RouteEdit(val routeId: Long = 0L) : Route
     @Serializable data class RouteRuleEdit(val routeId: Long = 0L, val ruleIndex: Int = -1) : Route
+    @Serializable data class RuleAppPicker(val selected: List<String> = emptyList()) : Route
     @Serializable data object PerApp : Route
 }

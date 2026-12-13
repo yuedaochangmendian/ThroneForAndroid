@@ -11,21 +11,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.SagerNet
-import io.nekohasekai.sagernet.database.DataStore
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
-import io.github.suqi8.coui.kmp.preference.InputPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.DataStore
 
 /**
  * A settings sub-screen rendered from its upstream preference XML: every row keeps its key, title, summary,
- * entries and default, bound to the configuration store. Action rows (always-on VPN, battery, background
- * restrictions, the JSON editors, the WARP entry) dispatch to the same handlers the View screens used.
+ * entries and default, bound to the configuration store through the [SettingValues] registry. Action rows
+ * (always-on VPN, battery, background restrictions, the JSON editors, the WARP entry) dispatch to the same
+ * handlers the View screens used.
  */
 @Composable
 fun XmlSettingsPage(
@@ -41,6 +40,10 @@ fun XmlSettingsPage(
     val sections = remember(xmlRes) { SettingsXml.parse(context, xmlRes) }
     var textEdit by remember { mutableStateOf<SettingRow?>(null) }
     var menuPick by remember { mutableStateOf<SettingRow?>(null) }
+    var dnsEdit by remember { mutableStateOf<SettingRow?>(null) }
+    var jsonEdit by remember { mutableStateOf<SettingRow?>(null) }
+    var urlTestEdit by remember { mutableStateOf<SettingRow?>(null) }
+    var colorEdit by remember { mutableStateOf<SettingRow?>(null) }
 
     CouiPage(
         title = title,
@@ -62,18 +65,59 @@ fun XmlSettingsPage(
                     onDismiss = { menuPick = null },
                 )
             }
-            val row = textEdit
-            if (row != null) {
-                TextEditDialog(
-                    row = row,
+            val text = textEdit
+            if (text != null) {
+                SettingTextDialog(
+                    row = text,
+                    numeric = text.kind == SettingRow.Kind.NUMBER || VirtualSettings.handles(text.key),
                     onDismiss = { textEdit = null },
                     onSave = { value ->
-                        row.key?.let { key ->
-                            if (row.kind == SettingRow.Kind.LIST_TEXT) SettingValues.setListText(key, value)
+                        val key = text.key
+                        if (key != null) {
+                            if (VirtualSettings.handles(key)) VirtualSettings.setText(key, value)
                             else SettingValues.setRaw(key, value)
                         }
                         textEdit = null
                     },
+                )
+            }
+            val dns = dnsEdit
+            if (dns != null) {
+                SettingDnsDialog(
+                    row = dns,
+                    onDismiss = { dnsEdit = null },
+                    onSave = { value -> dns.key?.let { SettingValues.setRaw(it, value) }; dnsEdit = null },
+                )
+            }
+            val json = jsonEdit
+            if (json != null) {
+                SettingJsonDialog(
+                    row = json,
+                    onDismiss = { jsonEdit = null },
+                    onSave = { value -> json.key?.let { SettingValues.setRaw(it, value) }; jsonEdit = null },
+                )
+            }
+            val url = urlTestEdit
+            if (url != null) {
+                SettingUrlTestDialog(
+                    row = url,
+                    onDismiss = { urlTestEdit = null },
+                    onSave = { value, concurrent, timeout ->
+                        url.key?.let { SettingValues.setRaw(it, value) }
+                        DataStore.testConcurrent = concurrent
+                        DataStore.urlTestTimeoutMs = timeout
+                        urlTestEdit = null
+                    },
+                )
+            }
+            val color = colorEdit
+            if (color != null) {
+                CouiConfirmDialog(
+                    show = true, title = color.title,
+                    summary = stringResource(R.string.theme),
+                    confirmText = stringResource(android.R.string.ok),
+                    cancelText = stringResource(android.R.string.cancel),
+                    onConfirm = { colorEdit = null }, onDismiss = { colorEdit = null },
                 )
             }
         },
@@ -87,7 +131,18 @@ fun XmlSettingsPage(
                     CardListGroup {
                         section.rows.forEachIndexed { rowIndex, row ->
                             item(key = "r-$sectionIndex-$rowIndex-${row.key}") {
-                                SettingRowView(row, revision, onAction = { onAction(row) }, onEdit = { textEdit = row }, onMenu = { menuPick = row })
+                                SettingRowView(
+                                    row = row,
+                                    revision = revision,
+                                    disabled = settingDisabled(row),
+                                    onAction = { onAction(row) },
+                                    onEdit = { textEdit = row },
+                                    onMenu = { menuPick = row },
+                                    onDns = { dnsEdit = row },
+                                    onJson = { jsonEdit = row },
+                                    onUrlTest = { urlTestEdit = row },
+                                    onColor = { colorEdit = row },
+                                )
                             }
                         }
                     }
@@ -101,20 +156,43 @@ fun XmlSettingsPage(
 private fun SettingRowView(
     row: SettingRow,
     revision: Long,
+    disabled: Boolean,
     onAction: () -> Unit,
     onEdit: () -> Unit,
     onMenu: () -> Unit,
+    onDns: () -> Unit,
+    onJson: () -> Unit,
+    onUrlTest: () -> Unit,
+    onColor: () -> Unit,
 ) {
-    val context = LocalContext.current
     when (row.kind) {
         SettingRow.Kind.SWITCH -> {
             val default = row.defaultValue == "true"
-            val checked = remember(revision, row.key) { SettingValues.boolValue(row.key ?: "", default) }
+            val virtual = VirtualSettings.handles(row.key)
+            val checked = remember(revision, row.key) {
+                if (virtual) VirtualSettings.bool(row.key!!) else SettingValues.boolValue(row.key ?: "", default)
+            }
+            // Apps VPN mode is a page, not a bare toggle: the View switch opened the app list, which owns the
+            // on/off and mode controls. Rendering it as a switch here left the per-app page unreachable.
+            if (row.key in SWITCH_OPENS_PAGE) {
+                ArrowPreference(
+                    title = row.title,
+                    summary = row.summary,
+                    enabled = !disabled,
+                    onClick = onAction,
+                )
+                return
+            }
             SwitchPreference(
                 checked = checked,
-                onCheckedChange = { row.key?.let { key -> SettingValues.setBool(key, it) } },
+                onCheckedChange = { on ->
+                    row.key?.let { key ->
+                        if (virtual) VirtualSettings.setBool(key, on) else SettingValues.setBool(key, on)
+                    }
+                },
                 title = row.title,
                 summary = row.summary,
+                enabled = !disabled,
             )
         }
         SettingRow.Kind.MENU -> {
@@ -122,80 +200,69 @@ private fun SettingRowView(
             BasicComponent(
                 title = row.title,
                 summary = value ?: row.summary,
+                enabled = !disabled,
                 onClick = onMenu,
             )
         }
-        SettingRow.Kind.TEXT, SettingRow.Kind.LIST_TEXT, SettingRow.Kind.DNS_SERVER -> {
+        SettingRow.Kind.TEXT, SettingRow.Kind.LIST_TEXT, SettingRow.Kind.NUMBER -> {
+            val virtual = VirtualSettings.handles(row.key)
             val value = remember(revision, row.key) {
-                if (row.kind == SettingRow.Kind.LIST_TEXT) SettingValues.listTextValue(row)
-                else SettingValues.textValue(row)
+                when {
+                    virtual -> VirtualSettings.text(row.key!!)
+                    row.kind == SettingRow.Kind.LIST_TEXT -> SettingValues.listTextValue(row)
+                    else -> SettingValues.textValue(row)
+                }
             }
             BasicComponent(
                 title = row.title,
                 summary = value.ifEmpty { row.summary ?: "" },
+                enabled = !disabled && (!virtual || VirtualSettings.enabled(row.key!!)),
                 onClick = onEdit,
             )
         }
-        SettingRow.Kind.MULTI -> {
-            val selected = remember(revision, row.key) {
-                (DataStore.configurationStore.getStringSet(row.key ?: "", mutableSetOf()) ?: mutableSetOf()).toSet()
-            }
-            val summary = row.entries.filterIndexed { i, _ ->
-                row.entryValues.getOrNull(i) in selected
-            }.joinToString(", ")
-            BasicComponent(title = row.title, summary = summary.ifEmpty { row.summary ?: "" }, onClick = onEdit)
+        SettingRow.Kind.URL_TEST -> {
+            val value = remember(revision, row.key) { SettingValues.textValue(row) }
+            BasicComponent(
+                title = row.title,
+                summary = value.ifEmpty { row.summary ?: "" },
+                enabled = !disabled,
+                onClick = onUrlTest,
+            )
         }
+        SettingRow.Kind.DNS_SERVER -> {
+            val value = remember(revision, row.key) { SettingValues.textValue(row) }
+            BasicComponent(
+                title = row.title,
+                summary = value.ifEmpty { row.summary ?: "" },
+                enabled = !disabled,
+                onClick = onDns,
+            )
+        }
+        SettingRow.Kind.MULTI -> SettingMultiRow(row = row, enabled = !disabled, revision = revision)
         SettingRow.Kind.JSON -> {
-            BasicComponent(title = row.title, summary = row.summary, onClick = onAction)
+            val value = remember(revision, row.key) { SettingValues.textValue(row) }
+            BasicComponent(
+                title = row.title,
+                summary = value.ifEmpty { row.summary ?: "" },
+                enabled = !disabled,
+                onClick = onJson,
+            )
+        }
+        SettingRow.Kind.COLOR -> {
+            val hex = remember(revision, row.key) { SettingValues.textValue(row) }
+            BasicComponent(
+                title = row.title,
+                summary = hex.ifEmpty { row.summary ?: "" },
+                enabled = !disabled,
+                onClick = onColor,
+            )
         }
         SettingRow.Kind.ACTION -> {
-            ArrowPreference(title = row.title, summary = row.summary, onClick = onAction)
+            ArrowPreference(title = row.title, summary = row.summary, enabled = !disabled, onClick = onAction)
         }
         SettingRow.Kind.CATEGORY -> { /* headers are sections */ }
     }
 }
 
-/** The text / list-text editor dialog (the EditTextPreference's dialog, COUI-styled). */
-@Composable
-private fun TextEditDialog(
-    row: SettingRow,
-    onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
-) {
-    var value by remember(row.key) {
-        mutableStateOf(
-            if (row.kind == SettingRow.Kind.LIST_TEXT) SettingValues.listTextValue(row)
-            else SettingValues.textValue(row)
-        )
-    }
-    val blur = panelBlur(io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults::dialog)
-    io.github.suqi8.coui.kmp.overlay.OverlayDialog(
-        show = true,
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: io.github.suqi8.coui.kmp.layout.DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
-        title = row.title,
-        summary = row.dialogMessage ?: row.summary,
-        onDismissRequest = onDismiss,
-        customContent = {
-            androidx.compose.foundation.layout.Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) {
-                InputPreference(
-                    value = value,
-                    onValueChange = { value = it },
-                    title = row.title,
-                )
-            }
-        },
-    ) {
-        io.github.suqi8.coui.kmp.layout.DialogButtonBar(
-            negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
-                text = stringResource(android.R.string.cancel), onClick = onDismiss,
-            ),
-            positive = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
-                text = stringResource(android.R.string.ok), recommended = true, onClick = { onSave(value) },
-            ),
-        )
-    }
-}
+/** Switch rows that also navigate when turned on, as the View screens did. */
+private val SWITCH_OPENS_PAGE = setOf("proxyApps")

@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.coui
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -11,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
@@ -23,11 +26,12 @@ import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
-import io.github.suqi8.coui.kmp.basic.FloatingActionButton
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.TabRow
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
+import io.github.suqi8.coui.kmp.icon.extended.Edit
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
@@ -36,18 +40,19 @@ import kotlinx.coroutines.launch
 /**
  * The profiles page: group tabs over the member list, the running profile marked, tap to switch,
  * the subscription card on top when the group is one. Selection writes through the same
- * [ServiceBridge.switchProfile] the notification's switch action uses.
+ * [ServiceBridge.switchProfile] the notification's switch action uses. Used as the 配置 tab
+ * (`onBack == null`) and as a pushed page.
  */
 @Composable
 fun ProfilesPage(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     onEdit: (ProxyEntity) -> Unit,
     onAdd: () -> Unit,
-    onGroups: () -> Unit,
     onImportClipboard: () -> Unit,
     onImportUrl: () -> Unit,
     onImportFile: () -> Unit,
     onScan: () -> Unit,
+    bottomInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -71,8 +76,8 @@ fun ProfilesPage(
         modifier = modifier,
         onBack = onBack,
         wide = isWideWindow(),
-        floatingActionButton = {
-            FloatingActionButton(onClick = onAdd) {
+        actions = {
+            IconButton(onClick = onAdd) {
                 Icon(imageVector = COUIIcons.Add, contentDescription = stringResource(R.string.add_profile))
             }
         },
@@ -109,16 +114,9 @@ fun ProfilesPage(
             }
         }
 
-        item(key = "groups-entry") {
+        item(key = "imports") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
-                    item(key = "groups") {
-                        ArrowPreference(
-                            title = stringResource(R.string.menu_group),
-                            summary = group?.displayName() ?: "",
-                            onClick = onGroups,
-                        )
-                    }
                     item(key = "import-clipboard") {
                         BasicComponent(title = stringResource(R.string.import_clipboard), onClick = onImportClipboard)
                     }
@@ -172,6 +170,16 @@ fun ProfilesPage(
                                         if (profile.id != selectedId) ServiceBridge.switchProfile(profile.id)
                                     },
                                     summary = profileSummary(context, profile, profile.id == runningId),
+                                    // The radio selects; this edits. Without it the selected profile's row did
+                                    // nothing and the protocol editor was unreachable from the list.
+                                    endActions = {
+                                        IconButton(onClick = { onEdit(profile) }) {
+                                            Icon(
+                                                imageVector = COUIIcons.Edit,
+                                                contentDescription = stringResource(R.string.edit),
+                                            )
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -179,6 +187,8 @@ fun ProfilesPage(
                 }
             }
         }
+
+        item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
     }
 }
 

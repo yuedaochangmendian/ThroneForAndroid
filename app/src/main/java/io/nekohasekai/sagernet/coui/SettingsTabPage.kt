@@ -1,0 +1,163 @@
+package io.nekohasekai.sagernet.coui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.TopAppBarSearchBar
+import io.github.suqi8.coui.kmp.basic.rememberTopAppBarSearchState
+import io.github.suqi8.coui.kmp.basic.topAppBarSearchContent
+import io.github.suqi8.coui.kmp.basic.topAppBarSearchResults
+import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.SagerDatabase
+
+/**
+ * The 设置 tab: the settings entries in two groups — 网络 (inbound / TUN / routing / DNS / presets /
+ * core) and 通用 (general / appearance / testing / backup / about / check for updates). The global
+ * search over profiles and settings lives here.
+ */
+@Composable
+fun SettingsTabPage(
+    onSettings: (SettingsTarget) -> Unit,
+    onOpenProfiles: () -> Unit,
+    bottomInset: Dp = 0.dp,
+    modifier: Modifier = Modifier,
+) {
+    val dataVersion = rememberDataVersion()
+
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val searchState = rememberTopAppBarSearchState(active = searching)
+
+    val networkItems = listOf(
+        stringResource(R.string.settings_inbound) to SettingsTarget.Inbound,
+        stringResource(R.string.settings_tun) to SettingsTarget.Tun,
+        stringResource(R.string.settings_routing) to SettingsTarget.Routing,
+        stringResource(R.string.settings_dns) to SettingsTarget.Dns,
+        stringResource(R.string.settings_presets) to SettingsTarget.Presets,
+        stringResource(R.string.settings_core) to SettingsTarget.Core,
+    )
+    val generalItems = listOf(
+        stringResource(R.string.settings_general) to SettingsTarget.General,
+        stringResource(R.string.settings_appearance) to SettingsTarget.Appearance,
+        stringResource(R.string.settings_testing) to SettingsTarget.Testing,
+        stringResource(R.string.settings_backup) to SettingsTarget.Backup,
+        stringResource(R.string.menu_about) to SettingsTarget.About,
+        stringResource(R.string.update_check) to SettingsTarget.Update,
+    )
+    val allItems = networkItems + generalItems
+
+    val results: List<Pair<String, SettingsTarget?>> = remember(query, dataVersion) {
+        if (query.isBlank()) emptyList()
+        else {
+            val q = query.trim().lowercase()
+            val profiles = runCatching {
+                SagerDatabase.proxyDao.getAll()
+                    .filter { it.displayName().lowercase().contains(q) }
+                    .map { it.displayName() to null }
+            }.getOrDefault(emptyList())
+            val settings = allItems.filter { it.first.lowercase().contains(q) }
+                .map { it.first to it.second as SettingsTarget? }
+            profiles + settings
+        }
+    }
+
+    CouiPageScaffold(
+        title = stringResource(R.string.settings),
+        modifier = modifier,
+        topBarStyle = CouiTopBarStyle.SettingsHome,
+        wide = isWideWindow(),
+        topBarSearchState = searchState,
+        topBarBottomContent = {
+            TopAppBarSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                expanded = searching,
+                onExpandedChange = { searching = it; if (!it) query = "" },
+                cancelText = stringResource(android.R.string.cancel),
+                label = stringResource(R.string.search_hint),
+            )
+        },
+    ) { scope ->
+        Box(Modifier.fillMaxSize()) {
+            if (searchState.isContentVisible) {
+                LazyColumn(
+                    modifier = Modifier.couiPageScroll(scope).topAppBarSearchContent(searchState),
+                    contentPadding = scope.contentPadding,
+                ) {
+                    item(key = "cat-network") {
+                        PreferenceCategory(title = stringResource(R.string.shell_group_network))
+                    }
+                    item(key = "network") {
+                        SettingsCard(items = networkItems, onSettings = onSettings)
+                    }
+                    item(key = "cat-general") {
+                        PreferenceCategory(title = stringResource(R.string.settings_general))
+                    }
+                    item(key = "general") {
+                        SettingsCard(items = generalItems, onSettings = onSettings)
+                    }
+                    item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
+                }
+            }
+            if (searchState.isResultsVisible) {
+                LazyColumn(
+                    modifier = Modifier.couiPageScroll(scope).topAppBarSearchResults(searchState),
+                    contentPadding = scope.contentPadding,
+                ) {
+                    items(results.size) { i ->
+                        val (label, target) = results[i]
+                        Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+                            CardListGroup {
+                                item(key = "res-$i") {
+                                    ArrowPreference(
+                                        title = label,
+                                        onClick = {
+                                            searching = false
+                                            query = ""
+                                            if (target != null) onSettings(target) else onOpenProfiles()
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    item(key = "search-tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    items: List<Pair<String, SettingsTarget>>,
+    onSettings: (SettingsTarget) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(modifier = modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        CardListGroup {
+            items.forEachIndexed { index, (label, target) ->
+                item(key = "setting-$index") {
+                    ArrowPreference(title = label, onClick = { onSettings(target) })
+                }
+            }
+        }
+    }
+}

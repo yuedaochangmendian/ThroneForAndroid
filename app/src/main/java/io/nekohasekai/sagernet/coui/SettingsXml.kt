@@ -25,12 +25,21 @@ data class SettingRow(
     val fragment: String? = null,
     val dialogMessage: String? = null,
     val dependency: String? = null,
+    val jsonRequireObject: Boolean = false,
+    val jsonAllowEmpty: Boolean = false,
+    /** A multi-select's `@array` default, resolved; the core falls back to the same list when nothing is stored. */
+    val defaultValues: List<String> = emptyList(),
 ) {
-    enum class Kind { SWITCH, MENU, TEXT, LIST_TEXT, ACTION, MULTI, JSON, DNS_SERVER, CATEGORY }
+    enum class Kind {
+        SWITCH, MENU, TEXT, LIST_TEXT, NUMBER, ACTION, MULTI, JSON, DNS_SERVER, URL_TEST, COLOR, CATEGORY
+    }
 }
 
 /** A settings screen: category headers and their rows, in XML order. */
 data class SettingSection(val title: String?, val rows: List<SettingRow>)
+
+/** Rows that stand between categories and must not be merged into the preceding one. */
+private val SECTION_BREAK_KEYS = setOf("advancedToggle", "groupAdvancedToggle")
 
 object SettingsXml {
 
@@ -62,7 +71,16 @@ object SettingsXml {
                     name == "PreferenceScreen" -> { /* root */ }
                     else -> {
                         val row = parseRow(context, parser, name)
-                        if (row != null) currentRows += row
+                        if (row != null) {
+                            // A bare Preference between categories (the rule editor's advancedToggle) starts its
+                            // own section: left in the previous one, a renderer that treats a toggle section
+                            // specially would swallow that category's rows with it.
+                            if (row.key != null && row.key in SECTION_BREAK_KEYS) {
+                                flush()
+                                currentTitle = null
+                            }
+                            currentRows += row
+                        }
                     }
                 }
             }
@@ -83,14 +101,18 @@ object SettingsXml {
         val fragment = attrRaw(parser, "fragment")
         val dialogMessage = attr(context, parser, "dialogMessage")
         val dependency = attrRaw(parser, "dependency")
+        val jsonRequireObject = attrRaw(parser, "jsonRequireObject") == "true"
+        val jsonAllowEmpty = attrRaw(parser, "jsonAllowEmpty") == "true"
 
         val kind = when {
             tag == "SwitchPreference" || tag.endsWith("SwitchPreference") -> SettingRow.Kind.SWITCH
+            tag.endsWith("UrlTestPreference") -> SettingRow.Kind.URL_TEST
             tag.endsWith("SimpleMenuPreference") || tag.endsWith("LongClickListPreference") ||
-                tag.endsWith("MTUPreference") || tag.endsWith("UrlTestPreference") -> SettingRow.Kind.MENU
-            tag.endsWith("ColorPickerPreference") -> SettingRow.Kind.ACTION
+                tag.endsWith("MTUPreference") -> SettingRow.Kind.MENU
+            tag.endsWith("ColorPickerPreference") -> SettingRow.Kind.COLOR
             tag == "MultiSelectListPreference" -> SettingRow.Kind.MULTI
-            tag.endsWith("StringListPreference") -> SettingRow.Kind.LIST_TEXT
+            tag.endsWith("StringLinesPreference") || tag.endsWith("StringListPreference") ->
+                SettingRow.Kind.LIST_TEXT
             tag.endsWith("DnsServerPreference") -> SettingRow.Kind.DNS_SERVER
             tag.endsWith("EditConfigPreference") -> SettingRow.Kind.JSON
             tag.endsWith("WarpEntryPreference") -> SettingRow.Kind.ACTION
@@ -98,7 +120,11 @@ object SettingsXml {
             tag == "Preference" -> SettingRow.Kind.ACTION
             else -> SettingRow.Kind.ACTION
         }
-        return SettingRow(key, kind, title, summary, entries, entryValues, defaultValue, persistent, fragment, dialogMessage, dependency)
+        return SettingRow(
+            key, kind, title, summary, entries, entryValues, defaultValue, persistent, fragment,
+            dialogMessage, dependency, jsonRequireObject, jsonAllowEmpty,
+            defaultValues = attrArray(context, parser, "defaultValue"),
+        )
     }
 
     private fun attrRaw(parser: XmlPullParser, name: String): String? =
@@ -146,6 +172,21 @@ object SettingValues {
 
     fun setRaw(key: String, value: String) = DataStore.configurationStore.putString(key, value)
 
+    /**
+     * A string-set setting (JSON array in the store), used by notification actions and group filters. An absent row
+     * reads the XML's `@array` default, which is what the core falls back to — showing an empty selection instead
+     * would misreport the effective value.
+     */
+    fun stringSetValue(row: SettingRow, default: List<String> = emptyList()): Set<String> {
+        val key = row.key ?: return emptySet()
+        val stored = DataStore.configurationStore.getStringList(key)
+        if (stored != null) return stored.toSet()
+        return (row.defaultValues.ifEmpty { default }).toSet()
+    }
+
+    fun setStringSet(key: String, values: Set<String>) =
+        DataStore.configurationStore.putStringSet(key, values.toMutableSet())
+
     /** The menu's selected index for its stored value; -1 when the value is not among the entries. */
     fun menuIndex(row: SettingRow): Int {
         val value = rawValue(row.key ?: return -1, row.defaultValue) ?: ""
@@ -186,4 +227,37 @@ object SettingsRevision {
             }
         })
     }
+}
+
+/**
+ * [SettingValues] against an arbitrary store: the routing-rule editor binds its rows to
+ * [DataStore.profileCacheStore] with the same keys and defaults the View editor used, and its [SettingRow]s come
+ * from the same XML. Additive: the configuration-store helpers above are unchanged.
+ */
+object StoreValues {
+
+    fun text(store: PreferenceDataStore, key: String, default: String? = null): String =
+        store.getString(key, default) ?: default ?: ""
+
+    fun bool(store: PreferenceDataStore, key: String, default: Boolean = false): Boolean =
+        store.getBoolean(key, default)
+
+    fun putText(store: PreferenceDataStore, key: String, value: String) = store.putString(key, value)
+
+    fun putBool(store: PreferenceDataStore, key: String, value: Boolean) = store.putBoolean(key, value)
+
+    /** The menu's selected index for the value in [store]; -1 when it is not among the entries. */
+    fun menuIndex(store: PreferenceDataStore, row: SettingRow): Int {
+        val value = text(store, row.key.orEmpty(), row.defaultValue)
+        return row.entryValues.ifEmpty { row.entries }.indexOf(value)
+    }
+
+    fun menuSummary(store: PreferenceDataStore, row: SettingRow): String {
+        val index = menuIndex(store, row)
+        return if (index >= 0) row.entries.getOrNull(index) ?: "" else text(store, row.key.orEmpty(), row.defaultValue)
+    }
+
+    /** A newline-separated list value (the store's list format for `List<String>` bindings). */
+    fun lines(store: PreferenceDataStore, key: String): List<String> =
+        text(store, key).lines().map { it.trim() }.filter { it.isNotEmpty() }
 }

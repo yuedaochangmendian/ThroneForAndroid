@@ -276,6 +276,10 @@
     <string name="webdav_test">测试连接</string>
     <string name="webdav_test_success">连接成功</string>
     <string name="webdav_test_failed">连接失败: %s</string>
+    <string name="webdav_testing">正在测试连接…</string>
+    <string name="webdav_refresh">刷新列表</string>
+    <string name="webdav_restore_all">全部内容（%s）</string>
+    <string name="webdav_restore_complete">已从 WebDAV 恢复备份。</string>
     <string name="backup_to_webdav">备份到 WebDAV</string>
     <string name="restore_from_webdav">从 WebDAV 恢复</string>
     <string name="webdav_backup_failed">备份到 WebDAV 失败：%s</string>
@@ -3402,4 +3406,8 @@
     <string name="import_file">从文件导入</string>
     <string name="search_hint">搜索配置与设置</string>
     <string name="chain_hops">链跳（配置 id，逗号分隔）</string>
+    <string name="menu_home">首页</string>
+    <string name="shell_group_network">网络</string>
+    <string name="shell_upload">上传</string>
+    <string name="shell_download">下载</string>
 </resources>

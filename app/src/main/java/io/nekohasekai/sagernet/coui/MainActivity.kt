@@ -30,8 +30,6 @@ import io.nekohasekai.sagernet.database.backup.BackupEntry
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.MessageStore
-import io.nekohasekai.sagernet.ui.profile.profileSettingsIntent
-import io.nekohasekai.sagernet.ui.profile.settingsActivityFor
 import io.nekohasekai.sagernet.ui.SubscribeFlows
 import io.nekohasekai.sagernet.ui.VpnAuthActivity
 import io.nekohasekai.sagernet.ui.VpnRequestActivity
@@ -141,6 +139,13 @@ class MainActivity : FragmentActivity() {
                 nav.push(Route.ProtocolEditCompose(pe.first, pe.second))
             }
         }
+        val re = pendingRawJsonEdit
+        if (re != null) {
+            androidx.compose.runtime.LaunchedEffect(re) {
+                pendingRawJsonEdit = null
+                nav.push(Route.RawJsonEdit(re.first, re.second))
+            }
+        }
         if (pendingPickType) {
             val types = listOf("shadowsocks","vmess","vless","trojan","hysteria","tuic","anytls","shadowtls","ssh","naive","mieru","snell","wireguard","trusttunnel","dnstt","masterdns","direct","masque","openvpn","openconnect","socks","http","xrayvless","chain","autoselector","custom")
             CouiChoiceDialog(
@@ -169,9 +174,8 @@ class MainActivity : FragmentActivity() {
         }
             NavDisplay(navController = nav) {
                 entry<Route.Home> {
-                    HomePage(
-                        onProfiles = { nav.push(Route.Profiles) },
-                        onGroups = { nav.push(Route.Groups) },
+                    MainShell(
+                        onStartRequest = { startFromUi() },
                         onTools = { target ->
                             nav.push(
                                 when (target) {
@@ -202,14 +206,33 @@ class MainActivity : FragmentActivity() {
                                     SettingsTarget.Backup -> Route.Backup
                                     SettingsTarget.WebDav -> Route.WebDav
                                     SettingsTarget.About -> Route.About
+                                    SettingsTarget.Update -> Route.Update
                                 }
                             )
                         },
-                        onStartRequest = { startFromUi() },
+                        onEditProfile = { profile -> nav.push(Route.ProfileEdit(profile.id, profile.type)) },
+                        onAddProfile = { pendingPickType = true },
+                        onImportClipboard = {
+                            val clip = SagerNet.clipboard.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()
+                            if (!clip.isNullOrBlank()) SubscribeFlows.importText(this@MainActivity, clip)
+                        },
+                        onImportUrl = { pendingImportUrl = true },
+                        onImportFile = { importFile.launch(arrayOf("*/*")) },
+                        onScan = { nav.push(Route.Scanner) },
+                        onEditGroup = { groupId -> nav.push(Route.GroupEdit(groupId)) },
+                        onAddSubscription = { pendingAddSubscription = true },
                     )
                 }
                 entry<Route.ProtocolEditCompose> { route ->
                     ProtocolEditorPage(
+                        profileId = route.profileId,
+                        type = route.type,
+                        onBack = { nav.pop() },
+                        onSaved = { nav.pop() },
+                    )
+                }
+                entry<Route.RawJsonEdit> { route ->
+                    RawJsonEditorPage(
                         profileId = route.profileId,
                         type = route.type,
                         onBack = { nav.pop() },
@@ -227,7 +250,6 @@ class MainActivity : FragmentActivity() {
                         onBack = { nav.pop() },
                         onEdit = { nav.push(Route.ProfileEdit(it.id, it.type)) },
                         onAdd = { pendingPickType = true },
-                        onGroups = { nav.push(Route.Groups) },
                         onImportClipboard = {
                             val clip = SagerNet.clipboard.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()
                             if (!clip.isNullOrBlank()) SubscribeFlows.importText(this@MainActivity, clip)
@@ -247,6 +269,13 @@ class MainActivity : FragmentActivity() {
                         onAddSubscription = { pendingAddSubscription = true },
                     )
                 }
+                entry<Route.GroupEdit> { route ->
+                    GroupEditPage(
+                        groupId = route.groupId,
+                        onBack = { nav.pop() },
+                        onSaved = { nav.pop() },
+                    )
+                }
                 entry<Route.Graphs> { GraphsPage(onBack = { nav.pop() }) }
                 entry<Route.Logs> { LogsPage(onBack = { nav.pop() }) }
                 entry<Route.Dashboard> { DashboardPage(onBack = { nav.pop() }) }
@@ -260,17 +289,35 @@ class MainActivity : FragmentActivity() {
                     )
                 }
                 entry<Route.RouteEdit> { route ->
-                    androidx.compose.runtime.LaunchedEffect(route) {
-                        startActivity(android.content.Intent(this@MainActivity, io.nekohasekai.sagernet.ui.route.RouteProfileActivity::class.java).putExtra(io.nekohasekai.sagernet.ui.route.RouteProfileActivity.EXTRA_PROFILE_ID, route.routeId))
-                        nav.pop()
-                    }
+                    RouteEditPage(
+                        routeId = route.routeId,
+                        onBack = { nav.pop() },
+                        onSaved = { nav.pop() },
+                        onEditRule = { index -> nav.push(Route.RouteRuleEdit(route.routeId, index)) },
+                    )
                 }
-                entry<Route.PerApp> {
-                    androidx.compose.runtime.LaunchedEffect(Unit) {
-                        startActivity(android.content.Intent(this@MainActivity, io.nekohasekai.sagernet.ui.AppManagerActivity::class.java))
-                        nav.pop()
-                    }
+                entry<Route.RouteRuleEdit> { route ->
+                    RouteRuleEditPage(
+                        routeId = route.routeId,
+                        ruleIndex = route.ruleIndex,
+                        onBack = { nav.pop() },
+                        onSaved = { nav.pop() },
+                        onPickApps = { selected -> nav.push(Route.RuleAppPicker(selected)) },
+                    )
                 }
+                entry<Route.RuleAppPicker> { route ->
+                    AppPickerPage(
+                        selected = route.selected,
+                        onBack = { nav.pop() },
+                        onDone = { values ->
+                            DataStore.profileCacheStore.putString("package_name", values.joinToString("\n"))
+                            DataStore.dirty = true
+                            RouteDrafts.bump()
+                            nav.pop()
+                        },
+                    )
+                }
+                entry<Route.PerApp> { PerAppPage(onBack = { nav.pop() }) }
                 entry<Route.General> {
                     XmlSettingsPage(stringResource(R.string.settings_general), R.xml.settings_general, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
                 }
@@ -316,12 +363,7 @@ class MainActivity : FragmentActivity() {
                         onWebDav = { nav.push(Route.WebDav) },
                     )
                 }
-                entry<Route.WebDav> {
-                    androidx.compose.runtime.LaunchedEffect(Unit) {
-                        startActivity(android.content.Intent(this@MainActivity, io.nekohasekai.sagernet.ui.WebDAVSettingsActivity::class.java))
-                        nav.pop()
-                    }
-                }
+                entry<Route.WebDav> { WebDavPage(onBack = { nav.pop() }) }
                 entry<Route.About> { AboutPage(onBack = { nav.pop() }) }
             }
         }
@@ -450,52 +492,50 @@ class MainActivity : FragmentActivity() {
                 this, io.nekohasekai.sagernet.utils.BatteryOptimizations.actionIntent(this)
             )
             "backgroundRestrictions" -> io.nekohasekai.sagernet.utils.OemBackground.open(this)
+            "proxyApps" -> {
+                DataStore.proxyApps = true
+                nav.push(Route.PerApp)
+            }
             "settingsWarp" -> nav.push(Route.Warp)
             "dnsAdvanced" -> nav.push(Route.DnsAdvanced)
             "xrayGeoAssets" -> nav.push(Route.XrayGeo)
             "routeProfiles" -> nav.push(Route.RouteProfiles)
-            "settingsBackup" -> nav.push(Route.Backup)
-            "custom_inbound", "dns_object" -> openJsonEditor(row.key ?: return)
+            "currentRouteProfile" -> nav.push(Route.RouteProfiles)
+            "tunRestoreRanges" -> {
+                io.nekohasekai.sagernet.database.SettingsRegistry.VPN_PRIVATE_RANGES.write(
+                    DataStore.configurationStore,
+                    io.nekohasekai.sagernet.database.SettingsRegistry.DEFAULT_PRIVATE_RANGES,
+                )
+                SagerNet.reloadService()
+            }
+            "tunRestoreAddresses" -> {
+                val registry = io.nekohasekai.sagernet.database.SettingsRegistry
+                registry.VPN_TUN_IPV4_CIDR.write(DataStore.configurationStore, registry.VPN_TUN_IPV4_CIDR.default)
+                registry.VPN_TUN_IPV6_CIDR.write(DataStore.configurationStore, registry.VPN_TUN_IPV6_CIDR.default)
+                SagerNet.reloadService()
+            }
             else -> { /* fragment rows handled by their own pages */ }
         }
     }
 
-    /** Opens the upstream protocol editor (COUI-themed) for a profile, or the type picker for a new one. */
+    /**
+     * Opens the COUI protocol editor for a supported type, the whole-JSON editor for a type this build cannot model
+     * (tailscale, unknown types), or the type picker for a new profile. The View editors are never launched.
+     */
     private fun openProfileEditor(profileId: Long, type: String) {
         val effectiveType = if (profileId > 0) {
             io.nekohasekai.sagernet.database.ProfileManager.getProfile(profileId)?.type ?: type
         } else type
-        if (effectiveType in ProtocolBindings.SUPPORTED) {
-            pendingProtocolEdit = Pair(profileId, effectiveType)
-            return
-        }
-        if (profileId > 0) {
-            val entity = io.nekohasekai.sagernet.database.ProfileManager.getProfile(profileId) ?: return
-            startActivity(
-                entity.profileSettingsIntent(this, false)
-            )
-        } else if (type.isNotEmpty()) {
-            DataStore.editingId = 0L
-            DataStore.editingGroup = io.nekohasekai.sagernet.database.GroupRepo.currentId()
-            val cls = settingsActivityFor(type)
-            startActivity(android.content.Intent(this, cls))
-        } else {
-            pendingPickType = true
+        when {
+            effectiveType.isEmpty() -> pendingPickType = true
+            effectiveType in ProtocolBindings.SUPPORTED -> pendingProtocolEdit = Pair(profileId, effectiveType)
+            else -> pendingRawJsonEdit = Pair(profileId, effectiveType)
         }
     }
 
     private var pendingPickType by androidx.compose.runtime.mutableStateOf(false)
     private var pendingProtocolEdit by androidx.compose.runtime.mutableStateOf<Pair<Long, String>?>(null)
-
-    /** Opens the Sora JSON editor on a configuration-store key (custom_inbound / dns_object). */
-    private fun openJsonEditor(key: String) {
-        startActivity(
-            io.nekohasekai.sagernet.ui.json.JsonEditorActivity.intent(
-                this, key, useConfigStore = true,
-                title = getString(R.string.json_editor),
-            )
-        )
-    }
+    private var pendingRawJsonEdit by androidx.compose.runtime.mutableStateOf<Pair<Long, String>?>(null)
 
     companion object {
         const val EXTRA_IMPORT_TEXTS = "importTexts"

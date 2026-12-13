@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.RouteManager
@@ -23,6 +24,7 @@ import io.github.suqi8.coui.kmp.basic.FloatingActionButton
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
+import io.github.suqi8.coui.kmp.icon.extended.Edit
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
@@ -41,9 +43,10 @@ fun RouteProfilesPage(
 ) {
     val context = LocalContext.current
     val dataVersion = rememberDataVersion()
+    val draftsRevision by RouteDrafts.revision.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val profiles = remember(dataVersion) { RouteManager.usable() }
-    val currentId = remember(dataVersion) { DataStore.currentRouteId }
+    val profiles = remember(dataVersion, draftsRevision) { RouteManager.usable() }
+    val currentId = remember(dataVersion, draftsRevision) { DataStore.currentRouteId }
     var deleteTarget by remember { mutableStateOf<RouteProfile?>(null) }
 
     CouiPage(
@@ -90,6 +93,16 @@ fun RouteProfilesPage(
                                     }
                                 },
                                 summary = androidx.compose.ui.res.pluralStringResource(R.plurals.route_item_rules, profile.rules.size, profile.rules.size),
+                                // The radio switches the active profile; this opens the editor. Without it the
+                                // current profile's row did nothing and its rules could not be edited.
+                                endActions = {
+                                    io.github.suqi8.coui.kmp.basic.IconButton(onClick = { onEdit(profile.id) }) {
+                                        Icon(
+                                            imageVector = COUIIcons.Edit,
+                                            contentDescription = stringResource(R.string.edit),
+                                        )
+                                    }
+                                },
                             )
                         }
                     }
