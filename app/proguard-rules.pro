@@ -44,3 +44,14 @@
 -dontwarn org.openjsse.javax.net.ssl.SSLSocket
 -dontwarn org.openjsse.net.ssl.OpenJSSE
 -dontwarn java.beans.PropertyVetoException
+
+# COUI (Compose Multiplatform library) + kotlinx serialization for coui-nav routes
+-keep class io.github.suqi8.coui.kmp.** { *; }
+-dontwarn io.github.suqi8.coui.kmp.**
+-keepclassmembers class io.nekohasekai.sagernet.coui.Route$* {
+    *** Companion;
+}
+-keepclasseswithmembers class io.nekohasekai.sagernet.coui.Route$* {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class io.nekohasekai.sagernet.coui.**$$serializer { *; }
