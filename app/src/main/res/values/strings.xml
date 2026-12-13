@@ -3652,4 +3652,5 @@
     <string name="import_url">Import from URL</string>
     <string name="import_file">Import from file</string>
     <string name="search_hint">Search profiles and settings</string>
+    <string name="chain_hops">Hops (profile ids, comma separated)</string>
 </resources>

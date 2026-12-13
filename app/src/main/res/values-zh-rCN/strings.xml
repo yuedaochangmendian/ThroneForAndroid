@@ -3401,4 +3401,5 @@
     <string name="import_url">从 URL 导入</string>
     <string name="import_file">从文件导入</string>
     <string name="search_hint">搜索配置与设置</string>
+    <string name="chain_hops">链跳（配置 id，逗号分隔）</string>
 </resources>

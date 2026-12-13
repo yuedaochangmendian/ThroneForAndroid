@@ -70,6 +70,7 @@ fun ProtocolEditorPage(
             }
             outbound = ob
             pbm.writeToCacheAll(ob)
+            ProtocolBindings.writeUnbound(type, ob)
             if (type == "shadowsocks") {
                 DataStore.profileCacheStore.putString(
                     "plugin",
@@ -96,6 +97,7 @@ fun ProtocolEditorPage(
                 val ob = outbound ?: return@TextButton
                 runOnDefaultDispatcher {
                     pbm.fromCacheAll(ob)
+                    ProtocolBindings.readUnbound(type, ob)
                     val issues = ArrayList<Issue>()
                     try {
                         ob.validate(issues, SettingsMapper.buildContext())

@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.coui
 
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.types.*
 import io.nekohasekai.sagernet.ui.profile.DialBlock
@@ -21,6 +22,7 @@ object ProtocolBindings {
     val SUPPORTED = setOf(
         "shadowsocks", "socks", "http", "vmess", "vless", "trojan", "tuic", "hysteria", "masque",
         "shadowtls", "ssh", "naive", "snell", "trusttunnel", "openvpn", "openconnect", "direct", "wireguard",
+        "anytls", "dnstt", "masterdns", "mieru", "autoselector", "custom", "xrayvless", "chain",
     )
 
     fun create(type: String): Outbound? = when (type) {
@@ -42,6 +44,14 @@ object ProtocolBindings {
         "openconnect" -> OpenConnect()
         "direct" -> Direct()
         "wireguard" -> WireGuard()
+        "anytls" -> AnyTls()
+        "dnstt" -> Dnstt()
+        "masterdns" -> MasterDns()
+        "mieru" -> Mieru()
+        "autoselector" -> AutoSelector().apply { gids = arrayListOf(DataStore.editingGroup) }
+        "custom" -> Custom().apply { subtype = Custom.CUSTOM_OUTBOUND }
+        "chain" -> Chain()
+        "xrayvless" -> XrayVless()
         else -> null
     }
 
@@ -152,6 +162,113 @@ object ProtocolBindings {
                 )) pbm.text(f)
                 pbm.bool("random_trailers"); pbm.bool("disable_cookies")
             }
+            "anytls" -> {
+                pbm.text("name"); pbm.text("server"); pbm.int("serverPort"); pbm.text("password")
+                pbm.text("idle_session_check_interval"); pbm.text("idle_session_timeout")
+                pbm.int("min_idle_session"); pbm.text("client_metadata")
+                TlsBlock.bind(pbm)
+            }
+            "dnstt" -> {
+                pbm.text("name"); pbm.text("server"); pbm.int("serverPort"); pbm.text("domain")
+                pbm.text("public_key"); pbm.text("record_type"); pbm.text("mode")
+                pbm.int("client_id_size"); pbm.int("max_qname_len"); pbm.int("rps")
+                pbm.text("resolvers.lines")
+            }
+            "masterdns" -> {
+                pbm.text("name"); pbm.text("domains"); pbm.text("mode"); pbm.text("encryption_method")
+                pbm.text("encryption_key"); pbm.text("resolvers.lines"); pbm.text("balancing_strategy")
+                for (key in listOf("concurrency", "udp_concurrency", "tcp_concurrency", "dot_concurrency", "doh_concurrency")) pbm.int(key)
+                pbm.text("upload_compression"); pbm.text("download_compression"); pbm.bool("base64_response")
+                pbm.text("mtu_test_timeout"); pbm.bool("mtu_auto_remove_low")
+            }
+            "mieru" -> {
+                pbm.text("name"); pbm.text("server"); pbm.int("serverPort"); pbm.text("username")
+                pbm.text("password"); pbm.text("multiplexing"); pbm.text("traffic_pattern")
+                pbm.int("mtu"); pbm.text("server_ports"); pbm.text("port_bindings")
+            }
+            "autoselector" -> {
+                pbm.text("name"); pbm.text("nameFilter"); pbm.bool("balance"); pbm.text("countryFilter")
+                pbm.bool("interruptOnSwitch"); pbm.text("strategy"); pbm.bool("passive")
+                pbm.text("balanceMode"); pbm.text("testURL"); pbm.text("connectivityURL")
+                for (f in listOf("buildLimit", "expected", "intervalSec", "toleranceMs", "maxRTTms")) pbm.int(f)
+            }
+            "custom" -> {
+                pbm.text("name"); pbm.text("subtype"); pbm.text("config", io.nekohasekai.sagernet.Key.SERVER_CONFIG)
+            }
+            "chain" -> {
+                pbm.text("name")
+            }
+            "xrayvless" -> {
+                pbm.text("name"); pbm.text("server"); pbm.int("serverPort"); pbm.text("uuid")
+                pbm.text("encryption"); pbm.text("flow")
+                TlsBlock.bind(pbm, prefix = "streamSetting.tlsSettings")
+            }
+        }
+    }
+
+    /** Extra cache writes/reads the View editor did outside its bindings (unbound hooks). */
+    fun writeUnbound(type: String, ob: Outbound) {
+        val store = DataStore.profileCacheStore
+        when (type) {
+            "anytls" -> (ob as AnyTls).client_metadata = (ob as AnyTls).client_metadata
+            "mieru" -> {
+                val m = ob as Mieru
+                val ports = io.nekohasekai.sagernet.validation.Validation.items(m.server_ports, io.nekohasekai.sagernet.validation.Validation.Split.Comma) +
+                    io.nekohasekai.sagernet.validation.Validation.items(m.port_bindings, io.nekohasekai.sagernet.validation.Validation.Split.Comma)
+                store.putString("mieruPorts", ports.joinToString(","))
+                if (m.mtu == 0) store.putString("mtu", "")
+            }
+            "masterdns" -> {
+                val m = ob as MasterDns
+                store.putString("mode", m.mode.ifEmpty { "socks5" })
+                store.putString("encryption_method", m.encryption_method.ifEmpty { "xor" })
+            }
+            "chain" -> store.putString("chainProxyIds", (ob as Chain).list.joinToString(","))
+            "autoselector" -> {
+                val a = ob as AutoSelector
+                store.putStringSet("gids", a.gids.mapTo(LinkedHashSet()) { it.toString() })
+                val array = io.nekohasekai.sagernet.outbound.json.JsonArray()
+                for (t in a.tiers) array.add(io.nekohasekai.sagernet.outbound.json.jsonObjectOf("gid" to t.gid, "name_filter" to t.nameFilter))
+                store.putString("tiers", io.nekohasekai.sagernet.outbound.json.jsonObjectOf("tiers" to array).toCompact())
+            }
+            else -> {}
+        }
+    }
+
+    fun readUnbound(type: String, ob: Outbound) {
+        val store = DataStore.profileCacheStore
+        when (type) {
+            "anytls" -> (ob as AnyTls).client_metadata = ob.client_metadata.trim()
+            "mieru" -> {
+                val m = ob as Mieru
+                val ranges = ArrayList<String>(); val bindings = ArrayList<String>()
+                for (item in io.nekohasekai.sagernet.validation.Validation.items(store.getString("mieruPorts").orEmpty(), io.nekohasekai.sagernet.validation.Validation.Split.Comma)) {
+                    val (port, protocol) = io.nekohasekai.sagernet.outbound.types.mieruSplitBinding(item)
+                    if (protocol.isEmpty() && port.contains('-')) ranges.add(port)
+                    else bindings.add(if (protocol.isEmpty()) port else "$port/$protocol")
+                }
+                m.server_ports = ranges.joinToString(",")
+                m.port_bindings = bindings.joinToString(",")
+            }
+            "masterdns" -> (ob as MasterDns).mtu_test_timeout = ob.mtu_test_timeout.trim()
+            "dnstt" -> {
+                val d = ob as Dnstt
+                d.domain = d.domain.trim(); d.public_key = d.public_key.trim()
+            }
+            "chain" -> (ob as Chain).list = ArrayList(
+                store.getString("chainProxyIds").orEmpty().split(",").mapNotNull { it.trim().toLongOrNull() }
+            )
+            "autoselector" -> {
+                val a = ob as AutoSelector
+                val checked = (store.getStringSet("gids", mutableSetOf()) ?: mutableSetOf()).mapNotNull { it.toLongOrNull() }
+                a.gids = ArrayList(checked)
+                val parsed = AutoSelector()
+                parsed.parseFromJson(io.nekohasekai.sagernet.outbound.json.JsonInput.parseObject(store.getString("tiers").orEmpty()))
+                a.tiers = parsed.tiers
+                a.nameFilter = a.nameFilter.trim(); a.countryFilter = a.countryFilter.trim()
+                a.testURL = a.testURL.trim(); a.connectivityURL = a.connectivityURL.trim()
+            }
+            else -> {}
         }
     }
 
@@ -173,6 +290,14 @@ object ProtocolBindings {
         "openconnect" -> io.nekohasekai.sagernet.R.xml.openconnect_preferences
         "direct" -> io.nekohasekai.sagernet.R.xml.direct_preferences
         "wireguard" -> io.nekohasekai.sagernet.R.xml.wireguard_preferences
+        "anytls" -> io.nekohasekai.sagernet.R.xml.anytls_preferences
+        "dnstt" -> io.nekohasekai.sagernet.R.xml.dnstt_preferences
+        "masterdns" -> io.nekohasekai.sagernet.R.xml.masterdns_preferences
+        "mieru" -> io.nekohasekai.sagernet.R.xml.mieru_preferences
+        "autoselector" -> io.nekohasekai.sagernet.R.xml.autoselector_preferences
+        "custom" -> io.nekohasekai.sagernet.R.xml.custom_preferences
+        "chain" -> io.nekohasekai.sagernet.R.xml.chain_preferences
+        "xrayvless" -> io.nekohasekai.sagernet.R.xml.xray_vless_preferences
         else -> 0
     }
 }
