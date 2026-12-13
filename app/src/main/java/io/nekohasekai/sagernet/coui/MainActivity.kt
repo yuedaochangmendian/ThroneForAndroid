@@ -9,6 +9,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
@@ -86,10 +88,28 @@ class MainActivity : FragmentActivity() {
     /** The nav controller of the current composition, for the activity-level flows (first start, imports). */
     private var pendingNav: io.github.suqi8.coui.kmp.nav.core.NavController? = null
 
+    private var pendingAddSubscription by androidx.compose.runtime.mutableStateOf(false)
+
     @Composable
     private fun AppShell() {
         val nav = rememberNavController<Route>(Route.Home)
         pendingNav = nav
+        if (pendingAddSubscription) {
+            AddSubscriptionDialog(
+                onDismiss = { pendingAddSubscription = false },
+                onConfirm = { url, name, autoUpdate ->
+                    pendingAddSubscription = false
+                    runOnDefaultDispatcher {
+                        try {
+                            val gid = io.nekohasekai.sagernet.group.SubscriptionClient.subscribeUrl(url, name, autoUpdate)
+                            if (gid > 0) io.nekohasekai.sagernet.database.GroupRepo.setCurrent(gid)
+                        } catch (e: Exception) {
+                            io.nekohasekai.sagernet.ktx.Logs.w(e)
+                        }
+                    }
+                },
+            )
+        }
         Scaffold(contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)) { _ ->
             NavDisplay(navController = nav) {
                 entry<Route.Home> {
@@ -132,8 +152,21 @@ class MainActivity : FragmentActivity() {
                         onStartRequest = { startFromUi() },
                     )
                 }
-                entry<Route.Profiles> { PlaceholderPage(stringResource(R.string.menu_configuration), onBack = { nav.pop() }) }
-                entry<Route.Groups> { PlaceholderPage(stringResource(R.string.menu_group), onBack = { nav.pop() }) }
+                entry<Route.Profiles> {
+                    ProfilesPage(
+                        onBack = { nav.pop() },
+                        onEdit = { nav.push(Route.ProfileEdit(it.id, it.type)) },
+                        onAdd = { nav.push(Route.ProfileEdit(0L, "")) },
+                        onGroups = { nav.push(Route.Groups) },
+                    )
+                }
+                entry<Route.Groups> {
+                    GroupsPage(
+                        onBack = { nav.pop() },
+                        onEditGroup = { nav.push(Route.GroupEdit(it)) },
+                        onAddSubscription = { pendingAddSubscription = true },
+                    )
+                }
                 entry<Route.Graphs> { PlaceholderPage(stringResource(R.string.live_graphs), onBack = { nav.pop() }) }
                 entry<Route.Logs> { PlaceholderPage(stringResource(R.string.menu_log), onBack = { nav.pop() }) }
                 entry<Route.Dashboard> { PlaceholderPage(stringResource(R.string.menu_dashboard), onBack = { nav.pop() }) }

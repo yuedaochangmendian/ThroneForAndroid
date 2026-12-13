@@ -216,6 +216,8 @@ fun CouiPage(
     topBarBottomContent: @Composable () -> Unit = {},
     snackbarHostState: SnackbarHostState? = null,
     listState: LazyListState = rememberLazyListState(),
+    floatingActionButton: @Composable () -> Unit = {},
+    floatingActionButtonPosition: FabPosition = FabPosition.End,
     overlays: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
@@ -229,6 +231,8 @@ fun CouiPage(
         actions = actions,
         topBarBottomContent = topBarBottomContent,
         snackbarHostState = snackbarHostState,
+        floatingActionButton = floatingActionButton,
+        floatingActionButtonPosition = floatingActionButtonPosition,
     ) { scope ->
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
