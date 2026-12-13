@@ -1,0 +1,23 @@
+name: Build ThroneCore AAR artifact
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-aar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Build ThroneCore AAR
+        uses: ./.github/actions/throne-core
+      - name: Upload AAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ThroneCore-aar
+          path: app/libs/ThroneCore.aar
+          if-no-files-found: error
+          retention-days: 30
