@@ -2,8 +2,6 @@ package io.nekohasekai.sagernet.coui
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,15 +26,13 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.outbound.json.JsonInput
-import io.nekohasekai.sagernet.ui.json.JsonEditorActivity
-import io.nekohasekai.sagernet.ui.json.JsonRelaxations
 import io.nekohasekai.sagernet.ui.json.ProfileJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
  * The editor of a profile whose type this build has no typed editor for (tailscale, a type ported later, a
- * hand-written config): its stored JSON is edited whole in [JsonEditorActivity] and saved verbatim, the way the
+ * hand-written config): its stored JSON is edited whole in [JsonEditPage] and saved verbatim, the way the
  * desktop's custom / unknown-type profiles keep their text.
  *
  * Unlike [ProtocolEditorPage] it never runs the type's Validate (there is no model to run it on) — only a JSON object
@@ -48,6 +44,7 @@ fun RawJsonEditorPage(
     type: String,
     onBack: () -> Unit,
     onSaved: () -> Unit,
+    onEditJson: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -59,28 +56,10 @@ fun RawJsonEditorPage(
     var confirmDiscard by remember { mutableStateOf(false) }
     val invalidJson = stringResource(R.string.raw_json_invalid)
 
-    /** [JsonEditorActivity] writes the key back formatted on Apply; a changed text is what the page saves. */
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        val edited = DataStore.profileCacheStore.getString(PROFILE_RAW_JSON_KEY) ?: return@rememberLauncherForActivityResult
-        if (edited != text) {
-            text = edited
-            DataStore.dirty = true
-        }
-    }
-
+    /** [JsonEditPage] writes the key back formatted on save; a changed text is what the page saves. */
     fun openEditor() {
         DataStore.profileCacheStore.putString(PROFILE_RAW_JSON_KEY, text)
-        launcher.launch(
-            JsonEditorActivity.intent(
-                context,
-                PROFILE_RAW_JSON_KEY,
-                // The type is outside the schema; every key is a warning at most (ProfileSettingsActivity's custom page).
-                relaxations = JsonRelaxations(unknownKeysAsWarnings = true),
-                title = context.getString(R.string.edit_as_json),
-            )
-        )
+        onEditJson(DataStore.dirty)
     }
 
     fun save() {
@@ -90,33 +69,14 @@ fun RawJsonEditorPage(
             Toast.makeText(context, invalidJson, Toast.LENGTH_SHORT).show()
             return
         }
-        val tag = obj.string("tag").ifEmpty { name }
-        val compact = obj.toCompact()
         runOnDefaultDispatcher {
             try {
-                if (profileId == 0L) {
-                    val ob = RawJsonOutbound(type, obj).apply { name = tag }
-                    val created = ProfileManager.createProfile(DataStore.editingGroup, ob)
-                    ProfileManager.postUpdate(created.id)
-                } else {
-                    val e = entity ?: return@runOnDefaultDispatcher
-                    // The stored test results describe the old server (DialogEditProfile::accept); the type has no
-                    // model here, so the two JSON objects are compared directly.
-                    val before = JsonInput.parseObjectOrNull(e.outboundJson)
-                    if (before?.string("server").orEmpty() != obj.string("server") ||
-                        (before?.int("server_port") ?: 0) != obj.int("server_port")
-                    ) {
-                        ProfileManager.clearTestResults(listOf(e.id))
-                    }
-                    e.name = tag
-                    e.outboundJson = compact
-                    ProfileManager.updateOutbound(e)
-                }
+                saveRawJsonProfile(profileId, type, entity, name, obj)
                 DataStore.dirty = false
                 withContext(Dispatchers.Main) { onSaved() }
             } catch (e: Exception) {
                 Logs.w(e)
-                error = e.message ?: e.toString()
+                withContext(Dispatchers.Main) { error = e.message ?: e.toString() }
             }
         }
     }
@@ -127,6 +87,9 @@ fun RawJsonEditorPage(
     BackHandler(enabled = loaded) { requestBack() }
 
     LaunchedEffect(profileId, type) {
+        // The JSON editor saved for a profile that is not stored yet: its text comes back here, and this page's
+        // own Save writes it (the create is not done from the editor, so there is no second profile).
+        val pending = JsonEditResult.take(profileId)
         runOnDefaultDispatcher {
             try {
                 if (profileId > 0) {
@@ -139,20 +102,20 @@ fun RawJsonEditorPage(
                     entity = e
                     DataStore.editingId = profileId
                     DataStore.editingGroup = e.groupId
-                    val raw = e.outboundJson.takeIf { it.isNotBlank() } ?: "{}"
+                    val raw = pending?.text ?: e.outboundJson.takeIf { it.isNotBlank() } ?: "{}"
                     text = JsonInput.parseObjectOrNull(raw)?.let { ProfileJson.text(it) } ?: raw
                     name = e.name ?: JsonInput.parseObjectOrNull(raw)?.string("tag").orEmpty()
                 } else {
                     DataStore.editingId = 0L
                     DataStore.editingGroup = GroupRepo.currentId()
-                    text = "{}"
+                    text = pending?.text ?: "{}"
                 }
                 DataStore.profileCacheStore.putString(PROFILE_RAW_JSON_KEY, text)
-                DataStore.dirty = false
+                DataStore.dirty = pending?.dirty == true
                 loaded = true
             } catch (e: Exception) {
                 Logs.w(e)
-                error = e.message ?: e.toString()
+                withContext(Dispatchers.Main) { error = e.message ?: e.toString() }
             }
         }
     }

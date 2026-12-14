@@ -1,38 +1,83 @@
 package io.nekohasekai.sagernet.coui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.aidl.LiveStatsBatch
-import io.nekohasekai.sagernet.bg.LiveStatsRecorder
+import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.aidl.LiveStatsBatch
+import io.nekohasekai.sagernet.bg.LiveStatsRecorder
 import kotlinx.coroutines.delay
 
 /**
  * Live traffic graphs: the running core's up/down rate sparklines from LiveStatsRecorder, plus the
- * session totals. Canvas-drawn (COUI has no chart component).
+ * session totals. Canvas-drawn (COUI has no chart component). The home tab embeds the same
+ * [GraphsContent] in a fixed-height card and this page is the detail view.
  */
 @Composable
 fun GraphsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val speed = rememberSpeed()
+
+    CouiPage(
+        title = stringResource(R.string.live_graphs),
+        modifier = modifier,
+        onBack = onBack,
+        wide = isWideWindow(),
+    ) {
+        item(key = "cat-rate") { PreferenceCategory(title = stringResource(R.string.live_graphs)) }
+        item(key = "chart") {
+            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                GraphsContent(
+                    compact = false,
+                    modifier = Modifier.fillMaxWidth().height(260.dp).padding(16.dp),
+                )
+            }
+        }
+        item(key = "totals") {
+            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                CardListGroup {
+                    item(key = "totals-row") {
+                        BasicComponent(
+                            title = "Σ ↑ ${formatBytes(speed.txTotal)}",
+                            summary = "Σ ↓ ${formatBytes(speed.rxTotal)}",
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The live sparkline with the current rates on top: the home card ([compact] = true) and the graphs
+ * page share it. The caller bounds the height through [modifier]; the chart fills what the header
+ * leaves over.
+ */
+@Composable
+fun GraphsContent(compact: Boolean = false, modifier: Modifier = Modifier) {
     val speed = rememberSpeed()
     var series by remember { mutableStateOf<List<Pair<Float, Float>>>(emptyList()) }
 
@@ -54,31 +99,34 @@ fun GraphsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 
-    CouiPage(
-        title = stringResource(R.string.live_graphs),
-        modifier = modifier,
-        onBack = onBack,
-        wide = isWideWindow(),
-    ) {
-        item(key = "cat-rate") { PreferenceCategory(title = stringResource(R.string.live_graphs)) }
-        item(key = "rate") {
-            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                CardListGroup {
-                    item(key = "now") {
-                        io.github.suqi8.coui.kmp.basic.BasicComponent(
-                            title = "↑ ${formatRate(speed.txRateProxy)}   ↓ ${formatRate(speed.rxRateProxy)}",
-                            summary = "Σ ↑ ${formatBytes(speed.txTotal)}   ↓ ${formatBytes(speed.rxTotal)}",
-                        )
-                    }
-                    item(key = "chart") {
-                        Sparkline(
-                            points = series,
-                            modifier = Modifier.fillMaxWidth().height(160.dp).padding(16.dp),
-                        )
-                    }
-                }
+    val colors = COUITheme.colorScheme
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "↑ ${formatRate(speed.txRateProxy)}",
+                fontSize = if (compact) 13.sp else 15.sp,
+                color = colors.labelPrimary,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = "↓ ${formatRate(speed.rxRateProxy)}",
+                fontSize = if (compact) 13.sp else 15.sp,
+                color = colors.labelPrimary,
+                maxLines = 1,
+            )
+            Spacer(Modifier.weight(1f))
+            if (!compact) {
+                Text(
+                    text = "Σ ↑ ${formatBytes(speed.txTotal)}  ↓ ${formatBytes(speed.rxTotal)}",
+                    fontSize = 12.sp,
+                    color = colors.labelSecondary,
+                    maxLines = 1,
+                )
             }
         }
+        Spacer(Modifier.height(8.dp))
+        Sparkline(points = series, modifier = Modifier.fillMaxWidth().weight(1f))
     }
 }
 

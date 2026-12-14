@@ -1,3 +1,12 @@
+#### 2.1.1-coui.4
+
+* Fixed the crash when editing a profile as JSON: the raw-JSON path ran its serialization on an unguarded GlobalScope coroutine, so an unparsable stored outbound threw and killed the process. It is guarded now, and the editor is a Compose in-page multi-line JSON view with schema validation and save-anyway, replacing the View activity jump
+* The connection control is a floating capsule above the tab bar on every tab: switch, current profile and latency; tapping outside the switch URL-tests the selected profile (or the running connection when connected), so latency works without connecting first
+* Home shows the live graphs directly in a 200dp card (tap for the detail page); the status and upload/download cards and the Disconnect row are gone, and the tools grid is 日志 / 仪表盘 / 诊断
+* 配置 and 订阅 move their list actions into the top-right ＋ menu (imports, scan, update subscription, test all / add subscription, new group, update all); the group editor keeps only Delete and Save, with a save/discard/cancel prompt on back
+* The rule editor opens a rule-set picker listing the bundled catalog with search and an update action when empty, instead of a plain text field
+* List settings accept newlines: the dialogs use a multi-line COUI TextField, and LIST_TEXT rows save through the string-list path so the values round-trip
+* Profile rows refresh their latency when a test session reports results (:bg writes the DAO without bumping the Compose data version)
 #### 2.1.1-coui.3
 
 * Settings semantics aligned with the upstream screens: a row-type registry drives multi-select (JSON string sets, notification actions capped at three), DNS server lists, the URL-test dialog (url + concurrency + timeout), JSON editors and numeric validation, with dependency gating

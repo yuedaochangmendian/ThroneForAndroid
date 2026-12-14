@@ -229,6 +229,9 @@ class MainActivity : FragmentActivity() {
                         type = route.type,
                         onBack = { nav.pop() },
                         onSaved = { nav.pop() },
+                        onEditJson = { dirty ->
+                            nav.push(Route.JsonEdit(route.profileId, route.type, dirty = dirty))
+                        },
                     )
                 }
                 entry<Route.RawJsonEdit> { route ->
@@ -237,6 +240,19 @@ class MainActivity : FragmentActivity() {
                         type = route.type,
                         onBack = { nav.pop() },
                         onSaved = { nav.pop() },
+                        onEditJson = { dirty ->
+                            nav.push(Route.JsonEdit(route.profileId, route.type, fromRaw = true, dirty = dirty))
+                        },
+                    )
+                }
+                entry<Route.JsonEdit> { route ->
+                    JsonEditPage(
+                        profileId = route.profileId,
+                        type = route.type,
+                        fromRaw = route.fromRaw,
+                        onBack = { nav.pop() },
+                        onSaved = { nav.pop() },
+                        entryDirty = route.dirty,
                     )
                 }
                 entry<Route.ProfileEdit> { route ->

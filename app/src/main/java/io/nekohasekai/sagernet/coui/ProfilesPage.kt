@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.coui
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -11,11 +12,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.bg.test.TestSpec
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -23,7 +26,7 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
-import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.nekohasekai.sagernet.ui.test.TestSessionClient
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -58,18 +61,23 @@ fun ProfilesPage(
     val context = LocalContext.current
     val dataVersion = rememberDataVersion()
     val scope = rememberCoroutineScope()
+    // :bg writes latency straight to the DAO without bumping the data version, so a finished test would leave the
+    // rows stale. Re-read whenever the test session's state changes.
+    val testState by io.nekohasekai.sagernet.ui.test.TestSessionClient.state.collectAsStateWithLifecycle()
+    val revision = dataVersion + testState.hashCode()
 
     val groups = remember(dataVersion) { GroupRepo.all() }
     var groupIndex by remember {
         mutableIntStateOf(groups.indexOfFirst { it.id == GroupRepo.currentId() }.coerceAtLeast(0))
     }
     val group = groups.getOrNull(groupIndex)
-    val profiles = remember(dataVersion, group?.id) {
+    val profiles = remember(revision, group?.id) {
         group?.let { SagerDatabase.proxyDao.getByGroup(it.id) } ?: emptyList()
     }
-    val selectedId = remember(dataVersion) { DataStore.selectedProxy }
-    val runningId = remember(dataVersion) { ProfileManager.runningProfileId() }
+    val selectedId = remember(revision) { DataStore.selectedProxy }
+    val runningId = remember(revision) { ProfileManager.runningProfileId() }
     var deleteTarget by remember { mutableStateOf<ProxyEntity?>(null) }
+    var addMenu by remember { mutableStateOf(false) }
 
     CouiPage(
         title = stringResource(R.string.menu_configuration),
@@ -77,11 +85,58 @@ fun ProfilesPage(
         onBack = onBack,
         wide = isWideWindow(),
         actions = {
-            IconButton(onClick = onAdd) {
+            IconButton(onClick = { addMenu = true }) {
                 Icon(imageVector = COUIIcons.Add, contentDescription = stringResource(R.string.add_profile))
             }
         },
         overlays = {
+            if (addMenu) {
+                val items = ArrayList<String>()
+                val summaries = ArrayList<String?>()
+                val callbacks = ArrayList<() -> Unit>()
+                // The button used to be the protocol picker; keep that reachable now that it is a menu.
+                items.add(stringResource(R.string.add_profile))
+                summaries.add(null)
+                callbacks.add(onAdd)
+                items.add(stringResource(R.string.import_clipboard))
+                summaries.add(null)
+                callbacks.add(onImportClipboard)
+                items.add(stringResource(R.string.import_url))
+                summaries.add(null)
+                callbacks.add(onImportUrl)
+                items.add(stringResource(R.string.import_file))
+                summaries.add(null)
+                callbacks.add(onImportFile)
+                items.add(stringResource(R.string.add_profile_methods_scan_qr_code))
+                summaries.add(null)
+                callbacks.add(onScan)
+                if (group != null && group.isSubscription) {
+                    items.add(stringResource(R.string.grp_update_subscription))
+                    summaries.add(group.url)
+                    callbacks.add { SubscriptionClient.refreshGroup(group.id, true) }
+                }
+                if (group != null) {
+                    items.add(stringResource(R.string.grp_test_all))
+                    summaries.add(null)
+                    callbacks.add {
+                        val started = TestSessionClient.startGroup(TestSpec.KIND_URL, group.id)
+                        if (!started) {
+                            Toast.makeText(context, R.string.profiles_test_busy, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                CouiChoiceDialog(
+                    show = true,
+                    title = group?.displayName() ?: stringResource(R.string.menu_configuration),
+                    items = items,
+                    summaries = summaries,
+                    onPick = { i ->
+                        addMenu = false
+                        callbacks.getOrNull(i)?.invoke()
+                    },
+                    onDismiss = { addMenu = false },
+                )
+            }
             val target = deleteTarget
             if (target != null) {
                 CouiConfirmDialog(
@@ -111,34 +166,6 @@ fun ProfilesPage(
                     },
                     modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
                 )
-            }
-        }
-
-        item(key = "imports") {
-            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                CardListGroup {
-                    item(key = "import-clipboard") {
-                        BasicComponent(title = stringResource(R.string.import_clipboard), onClick = onImportClipboard)
-                    }
-                    item(key = "import-url") {
-                        BasicComponent(title = stringResource(R.string.import_url), onClick = onImportUrl)
-                    }
-                    item(key = "import-file") {
-                        BasicComponent(title = stringResource(R.string.import_file), onClick = onImportFile)
-                    }
-                    item(key = "scan") {
-                        BasicComponent(title = stringResource(R.string.add_profile_methods_scan_qr_code), onClick = onScan)
-                    }
-                    if (group != null && group.url.isNotEmpty()) {
-                        item(key = "sub-update") {
-                            ArrowPreference(
-                                title = stringResource(R.string.group_update),
-                                summary = group.url,
-                                onClick = { SubscriptionClient.refreshGroup(group.id, true) },
-                            )
-                        }
-                    }
-                }
             }
         }
 

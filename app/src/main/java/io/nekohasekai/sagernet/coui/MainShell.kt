@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -87,7 +89,9 @@ fun MainShell(
 
     val backdrop = rememberPageBackdrop()
     val materialBackdrop = rememberMaterialBackdropProvider(backdrop)
-    val bottomInset = if (wide) 0.dp else 96.dp
+    // The pages' tail spacer: the phone bar is 56dp tall between 16dp outside paddings, and the
+    // start capsule floats 8dp above it; wide windows only carry the capsule (56dp + 16dp gap).
+    val bottomInset = if (wide) 88.dp else 160.dp
 
     CompositionLocalProvider(
         LocalPageBackdrop provides backdrop,
@@ -113,7 +117,6 @@ fun MainShell(
                     ) { page ->
                         when (ShellTab.entries[page]) {
                             ShellTab.Home -> HomeTabPage(
-                                onStartRequest = onStartRequest,
                                 onTools = onTools,
                                 bottomInset = bottomInset,
                             )
@@ -157,6 +160,28 @@ fun MainShell(
                         )
                     }
                 }
+                // The bar is 56dp between 16dp outside paddings; 96dp clears it with an 8dp gap.
+                StartCapsule(
+                    onStartRequest = onStartRequest,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 96.dp),
+                )
+            } else {
+                // Wide: the capsule floats over the content's bottom, centred on the content column
+                // (the rail takes the left 92dp).
+                StartCapsule(
+                    onStartRequest = onStartRequest,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 16.dp)
+                        .widthIn(max = 480.dp)
+                        .offset(x = 46.dp),
+                )
             }
         }
     }

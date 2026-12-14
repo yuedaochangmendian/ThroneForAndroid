@@ -1008,6 +1008,7 @@
     <string name="profiles_sort_type">类型</string>
     <string name="profiles_sort_upload">上传速度</string>
     <string name="profiles_tab_archived">%1$s · 归档</string>
+    <string name="grp_test_all">测试全部</string>
     <string name="profiles_test">测试</string>
     <string name="profiles_test_busy">上次测试未完全结束，请稍候。</string>
     <string name="profiles_test_ip">IP 与国家测试</string>

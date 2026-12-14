@@ -25,7 +25,6 @@ import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Delete
-import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.ListPreferenceEntry
 import io.github.suqi8.coui.kmp.preference.MultiSelectListPreference
@@ -489,13 +488,6 @@ fun GroupEditPage(
                     )
                 }
             }
-            IconButton(onClick = { discardAsk = true }) {
-                Icon(
-                    imageVector = COUIIcons.More,
-                    contentDescription = null,
-                    tint = colors.labelPrimary,
-                )
-            }
             TextButton(text = stringResource(R.string.save), onClick = {
                 if (loaded) runOnDefaultDispatcher { save() }
             })
@@ -517,14 +509,21 @@ fun GroupEditPage(
                 CouiChoiceDialog(
                     show = true,
                     title = stringResource(R.string.unsaved_changes_prompt),
-                    items = listOf(stringResource(R.string.save), stringResource(R.string.discard)),
+                    items = listOf(
+                        stringResource(R.string.save),
+                        stringResource(R.string.discard),
+                        cancelLabel,
+                    ),
                     onPick = { i ->
                         discardAsk = false
-                        if (i == 0) {
-                            if (loaded) runOnDefaultDispatcher { save() }
-                        } else {
-                            DataStore.dirty = false
-                            onBack()
+                        when (i) {
+                            0 -> if (loaded) runOnDefaultDispatcher { save() }
+                            1 -> {
+                                DataStore.dirty = false
+                                onBack()
+                            }
+                            // Cancel: stay in the editor with the edits untouched.
+                            else -> Unit
                         }
                     },
                     onDismiss = { discardAsk = false },

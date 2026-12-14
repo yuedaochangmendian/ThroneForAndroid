@@ -2,10 +2,9 @@ package io.nekohasekai.sagernet.coui
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -17,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
@@ -41,13 +41,13 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.json.JsonInput
-import io.nekohasekai.sagernet.ui.json.JsonEditorActivity
 import io.nekohasekai.sagernet.ui.json.ProfileJson
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.Severity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.matsuri.nb4a.proxy.PreferenceBindingManager
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** The dialogs the editor's actions open, one at a time. */
 private enum class EditorMenu { Actions, Delete, Move, Discard }
@@ -58,7 +58,7 @@ private enum class EditorMenu { Actions, Delete, Move, Discard }
  * ProfileManager. Validation runs the outbound's own Validate before save.
  *
  * The actions are ProfileSettingsActivity's menu: remove (with its hop warning), move to another group, pin a
- * launcher shortcut and edit the whole ExportToJson in [JsonEditorActivity]; back asks before dropping edits.
+ * launcher shortcut and edit the whole ExportToJson in [JsonEditPage]; back asks before dropping edits.
  */
 @Composable
 fun ProtocolEditorPage(
@@ -66,6 +66,7 @@ fun ProtocolEditorPage(
     type: String,
     onBack: () -> Unit,
     onSaved: () -> Unit,
+    onEditJson: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -74,12 +75,16 @@ fun ProtocolEditorPage(
     var entity by remember { mutableStateOf<ProxyEntity?>(null) }
     var outbound by remember { mutableStateOf<Outbound?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var invalidProfile by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<EditorMenu?>(null) }
     var rawJsonSynced by remember { mutableStateOf("") }
+    val disposed = remember { AtomicBoolean(false) }
     val pbm = remember(type) { PreferenceBindingManager().also { ProtocolBindings.bind(type, it) } }
     val sections = remember(type) { SettingsXml.parse(context, ProtocolBindings.xmlRes(type)) }
     val dataVersion = rememberDataVersion()
     val invalidJson = stringResource(R.string.raw_json_invalid)
+
+    DisposableEffect(Unit) { onDispose { disposed.set(true) } }
 
     /** The View editor's `init()`: the outbound into the cache, plus the rows no binding expresses. */
     suspend fun cacheOutbound(ob: Outbound) {
@@ -95,8 +100,8 @@ fun ProtocolEditorPage(
         }
     }
 
-    /** The JSON edited while the page was open replaces the outbound and the rows reload from it. */
-    fun applyRawJson(text: String) {
+    /** The JSON edited in [JsonEditPage] replaces the outbound and the rows reload from it. */
+    fun applyRawJson(text: String, dirty: Boolean = true) {
         val fresh = ProtocolBindings.create(type)
         val obj = JsonInput.parseObjectOrNull(text)
         if (fresh == null || obj == null || obj.isEmpty() || !fresh.parseFromJson(obj)) {
@@ -107,38 +112,46 @@ fun ProtocolEditorPage(
         rawJsonSynced = text
         outbound = fresh
         runOnDefaultDispatcher {
-            cacheOutbound(fresh)
-            DataStore.dirty = true
-            revision++
+            try {
+                cacheOutbound(fresh)
+                DataStore.profileCacheStore.putString(PROFILE_RAW_JSON_KEY, text)
+                DataStore.dirty = dirty
+                revision++
+            } catch (e: Exception) {
+                Logs.w(e)
+                withContext(Dispatchers.Main) { error = e.message ?: e.toString() }
+            }
         }
     }
 
-    val rawJsonLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        val text = DataStore.profileCacheStore.getString(PROFILE_RAW_JSON_KEY) ?: return@rememberLauncherForActivityResult
-        if (text != rawJsonSynced) applyRawJson(text)
-    }
-
-    /** ProfileSettingsActivity.openRawJsonEditor: the pending edits go through the JSON, not just the stored profile. */
+    /**
+     * ProfileSettingsActivity.openRawJsonEditor: the pending edits go through the JSON, not just the stored profile.
+     * The page is off screen while [JsonEditPage] is open (the navigation disposes it), so the result comes back
+     * through [JsonEditResult] rather than a launcher.
+     */
     fun openRawJsonEditor() {
-        val ob = outbound ?: return
+        if (disposed.get()) return
+        val ob = outbound
+        val storedRaw = entity?.outboundJson
+        val dirty = DataStore.dirty
         runOnDefaultDispatcher {
-            pbm.fromCacheAll(ob)
-            ProtocolBindings.readUnbound(type, ob)
-            val text = ProfileJson.text(ob)
-            DataStore.profileCacheStore.putString(PROFILE_RAW_JSON_KEY, text)
-            rawJsonSynced = text
-            withContext(Dispatchers.Main) {
-                rawJsonLauncher.launch(
-                    JsonEditorActivity.intent(
-                        context,
-                        PROFILE_RAW_JSON_KEY,
-                        schemaRoots = ProfileJson.schemaRoots(ob),
-                        relaxations = ProfileJson.relaxations(ob),
-                        title = context.getString(R.string.edit_as_json),
-                    )
-                )
+            try {
+                val text = if (ob != null && !ob.invalid) {
+                    pbm.fromCacheAll(ob)
+                    ProtocolBindings.readUnbound(type, ob)
+                    ProfileJson.text(ob)
+                } else {
+                    // The stored JSON does not parse into the type: the text is all there is to fix.
+                    storedRaw.orEmpty().ifBlank { "{}" }
+                }
+                DataStore.profileCacheStore.putString(PROFILE_RAW_JSON_KEY, text)
+                rawJsonSynced = text
+                // The page may have been closed while the outbound was formatted: do not push from a dead page.
+                if (disposed.get()) return@runOnDefaultDispatcher
+                withContext(Dispatchers.Main) { onEditJson(dirty) }
+            } catch (e: Exception) {
+                Logs.w(e)
+                withContext(Dispatchers.Main) { error = e.message ?: e.toString() }
             }
         }
     }
@@ -169,6 +182,8 @@ fun ProtocolEditorPage(
     /** The save gate: field errors keep the editor open; a new profile is created, an existing one updated. */
     fun save() {
         val ob = outbound ?: return
+        // An InvalidOutbound has no fields to read back: nothing this editor could save.
+        if (ob.invalid) return
         runOnDefaultDispatcher {
             try {
                 pbm.fromCacheAll(ob)
@@ -211,6 +226,9 @@ fun ProtocolEditorPage(
     BackHandler(enabled = loaded) { requestBack() }
 
     LaunchedEffect(profileId, type) {
+        // Taken before the page is drawn: the JSON editor that opened this page saved here (it is disposed with
+        // this one by the navigation, so its result cannot be a callback).
+        val pending = JsonEditResult.take(profileId)
         runOnDefaultDispatcher {
             try {
                 val e = if (profileId > 0) ProfileManager.getProfile(profileId) else null
@@ -222,20 +240,45 @@ fun ProtocolEditorPage(
                 entity = e
                 DataStore.editingId = profileId
                 DataStore.editingGroup = e?.groupId ?: GroupRepo.currentId()
-                val ob = e?.outbound ?: ProtocolBindings.create(type) ?: return@runOnDefaultDispatcher
+                val stored = e?.outbound ?: ProtocolBindings.create(type) ?: return@runOnDefaultDispatcher
+                // The JSON edited in JsonEditPage replaces the stored outbound, as applyRawJson does.
+                val edited = pending?.let { result ->
+                    val fresh = ProtocolBindings.create(type)
+                    val obj = JsonInput.parseObjectOrNull(result.text)
+                    if (fresh != null && obj != null && obj.isNotEmpty() && fresh.parseFromJson(obj)) fresh else null
+                }
+                val ob = edited ?: stored
                 outbound = ob
+                if (ob.invalid) {
+                    // Unparsable stored JSON: there are no rows to edit and no outbound any action could save.
+                    // The JSON editor is the way out, offered by the dialog below.
+                    withContext(Dispatchers.Main) {
+                        invalidProfile = true
+                        loaded = false
+                    }
+                    return@runOnDefaultDispatcher
+                }
                 cacheOutbound(ob)
-                val text = ProfileJson.text(ob)
+                val text = if (edited != null) pending.text else ProfileJson.text(ob)
                 DataStore.profileCacheStore.putString(PROFILE_RAW_JSON_KEY, text)
                 rawJsonSynced = text
-                DataStore.dirty = false
+                // The JSON editor returns the text it started with on a cancel: the pending edits stay pending.
+                DataStore.dirty = pending?.dirty == true
                 loaded = true
                 revision++
             } catch (e: Exception) {
                 Logs.w(e)
-                error = e.message ?: e.toString()
+                withContext(Dispatchers.Main) { error = e.message ?: e.toString() }
             }
         }
+    }
+
+    // A page that stayed composed (no disposal) follows the JSON editor's saves instead of reloading.
+    val jsonEditRevision by JsonEditResult.revision.collectAsStateWithLifecycle()
+    LaunchedEffect(jsonEditRevision, loaded) {
+        if (!loaded) return@LaunchedEffect
+        val result = JsonEditResult.take(profileId) ?: return@LaunchedEffect
+        applyRawJson(result.text, result.dirty)
     }
 
     CouiPage(
@@ -247,7 +290,9 @@ fun ProtocolEditorPage(
         wide = isWideWindow(),
         actions = {
             val colors = COUITheme.colorScheme
-            val canDelete = profileId > 0 && loaded && ProfileManager.runningProfileId() != profileId
+            // Nothing here can act on an outbound that is not loaded (or is an InvalidOutbound).
+            val ready = loaded && outbound?.invalid != true
+            val canDelete = profileId > 0 && ready && ProfileManager.runningProfileId() != profileId
             if (canDelete) {
                 IconButton(onClick = { menu = EditorMenu.Delete }) {
                     Icon(
@@ -257,14 +302,14 @@ fun ProtocolEditorPage(
                     )
                 }
             }
-            IconButton(onClick = { menu = EditorMenu.Actions }) {
+            IconButton(onClick = { menu = EditorMenu.Actions }, enabled = ready) {
                 Icon(
                     imageVector = COUIIcons.More,
                     contentDescription = null,
                     tint = colors.labelPrimary,
                 )
             }
-            TextButton(text = stringResource(R.string.save), onClick = { save() })
+            TextButton(text = stringResource(R.string.save), onClick = { save() }, enabled = ready)
         },
         overlays = {
             val msg = error
@@ -277,6 +322,21 @@ fun ProtocolEditorPage(
                     cancelText = stringResource(android.R.string.cancel),
                     onConfirm = { error = null },
                     onDismiss = { error = null },
+                )
+            }
+            if (invalidProfile) {
+                // The stored JSON does not parse into this type: the JSON editor is the only way to fix it.
+                CouiConfirmDialog(
+                    show = true,
+                    title = stringResource(R.string.profile_config),
+                    summary = invalidJson,
+                    confirmText = stringResource(R.string.edit_as_json),
+                    cancelText = stringResource(android.R.string.cancel),
+                    onConfirm = {
+                        invalidProfile = false
+                        openRawJsonEditor()
+                    },
+                    onDismiss = { invalidProfile = false },
                 )
             }
             when (menu) {

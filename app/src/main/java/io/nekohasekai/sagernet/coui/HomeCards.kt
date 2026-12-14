@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.coui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,94 +17,47 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.GridView
 import io.github.suqi8.coui.kmp.icon.extended.Info
-import io.github.suqi8.coui.kmp.icon.extended.MindMap
 import io.github.suqi8.coui.kmp.icon.extended.Notes
-import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.aidl.SpeedDisplayData
-import io.nekohasekai.sagernet.bg.BaseService
 
-/** The home status card: the connection switch, the selected profile, and the start / stop action. */
+/**
+ * The home live-graph card: the same sparkline the graphs page draws, at a fixed height. Tapping it
+ * opens the full graphs page (the card is a preview, not a second chart implementation).
+ */
 @Composable
-fun HomeStatusCard(
-    state: BaseService.State,
-    profileName: String?,
-    groupName: String?,
-    onStartRequest: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
-        CardListGroup {
-            item(key = "conn-switch") {
-                SwitchPreference(
-                    checked = state.canStop,
-                    onCheckedChange = { on ->
-                        if (on) onStartRequest() else ServiceBridge.stop()
-                    },
-                    title = stringResource(stateLabel(state)),
-                    summary = profileName ?: groupName.orEmpty(),
-                )
-            }
-            item(key = "conn-action") {
-                BasicComponent(
-                    title = stringResource(if (state.canStop) R.string.disconnect else R.string.connect),
-                    onClick = { if (state.canStop) ServiceBridge.stop() else onStartRequest() },
-                )
-            }
-        }
+fun HomeGraphCard(onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    Card(
+        onClick = onOpen,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 12.dp)
+            .height(200.dp),
+    ) {
+        GraphsContent(compact = true, modifier = Modifier.fillMaxSize())
     }
 }
 
-/** The speed / traffic overview card: live rates and the session totals. */
-@Composable
-fun HomeSpeedCard(speed: SpeedDisplayData, modifier: Modifier = Modifier) {
-    Card(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
-        CardListGroup {
-            item(key = "speed-up") {
-                BasicComponent(
-                    title = stringResource(R.string.shell_upload),
-                    summary = "↑ ${formatRate(speed.txRateProxy)} · ${formatBytes(speed.txTotal)}",
-                )
-            }
-            item(key = "speed-down") {
-                BasicComponent(
-                    title = stringResource(R.string.shell_download),
-                    summary = "↓ ${formatRate(speed.rxRateProxy)} · ${formatBytes(speed.rxTotal)}",
-                )
-            }
-        }
-    }
-}
-
-/** The tools card: a 2x2 grid of the live graphs / logs / dashboard / diagnostics entries. */
+/** The tools card: the logs / dashboard / diagnostics entries in one row of three. */
 @Composable
 fun HomeToolsGrid(onTools: (ToolTarget) -> Unit, modifier: Modifier = Modifier) {
     val cells = listOf(
-        ToolCell(R.string.live_graphs, COUIIcons.MindMap, ToolTarget.Graphs),
         ToolCell(R.string.menu_log, COUIIcons.Notes, ToolTarget.Logs),
         ToolCell(R.string.menu_dashboard, COUIIcons.GridView, ToolTarget.Dashboard),
         ToolCell(R.string.settings_diagnostics, COUIIcons.Info, ToolTarget.Diagnostics),
     )
     Card(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
-        Column(Modifier.padding(8.dp)) {
-            cells.chunked(2).forEachIndexed { rowIndex, row ->
-                Row(Modifier.fillMaxWidth()) {
-                    row.forEach { cell ->
-                        ToolCellItem(cell = cell, modifier = Modifier.weight(1f), onClick = { onTools(cell.target) })
-                    }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
-                }
-                if (rowIndex == 0) Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth().padding(8.dp)) {
+            cells.forEach { cell ->
+                ToolCellItem(cell = cell, modifier = Modifier.weight(1f), onClick = { onTools(cell.target) })
             }
         }
     }
@@ -134,11 +88,4 @@ private fun ToolCellItem(cell: ToolCell, modifier: Modifier = Modifier, onClick:
             )
         }
     }
-}
-
-private fun stateLabel(state: BaseService.State): Int = when (state) {
-    BaseService.State.Connected -> R.string.vpn_connected
-    BaseService.State.Connecting -> R.string.connecting
-    BaseService.State.Stopping -> R.string.disconnect
-    else -> R.string.not_connected
 }

@@ -731,6 +731,7 @@ fun RouteRuleEditPage(
     var fragmentDelay by remember { mutableStateOf("") }
     var menuKey by remember { mutableStateOf<String?>(null) }
     var editRow by remember { mutableStateOf<SettingRow?>(null) }
+    var ruleSetPick by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
@@ -891,6 +892,8 @@ fun RouteRuleEditPage(
                 onPickApps(StoreValues.lines(store, "package_name"))
             })
             "network_type" -> null
+            // The rule-set row opens the catalog picker; manual names and URLs stay reachable from its "custom" row.
+            "rule_set" -> ({ ruleSetPick = true })
             in RULE_LIST_KEYS, "name", "override_address", "override_port", "tls_fragment_fallback_delay" ->
                 ({ editRow = row })
             "action", "outbound_id", "reject_method", "strategy", "network", "protocol", "ip_version", FRAGMENT_KEY ->
@@ -948,10 +951,23 @@ fun RouteRuleEditPage(
                     title = edit.title,
                     initial = store.getString(key).orEmpty(),
                     summary = edit.dialogMessage ?: edit.summary,
+                    // Every other list row is newline-separated: one line per value needs the multi-line field.
+                    multiline = key in RULE_LIST_KEYS,
                     onDismiss = { editRow = null },
                     onSave = { text ->
                         store.putString(key, normalizeListValue(key, text))
                         changed()
+                    },
+                )
+            }
+            if (ruleSetPick) {
+                RuleSetPickerDialog(
+                    initial = StoreValues.lines(store, "rule_set"),
+                    onDismiss = { ruleSetPick = false },
+                    onSave = { values ->
+                        store.putString("rule_set", normalizeListValue("rule_set", values.joinToString("\n")))
+                        changed()
+                        ruleSetPick = false
                     },
                 )
             }

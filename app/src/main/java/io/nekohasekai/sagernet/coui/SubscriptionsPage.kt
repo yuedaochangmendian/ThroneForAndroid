@@ -4,15 +4,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Add
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.nekohasekai.sagernet.R
@@ -39,11 +45,39 @@ fun SubscriptionsPage(
 
     val subscriptions = groups.filter { it.url.isNotEmpty() }
     val plainGroups = groups.filter { it.url.isEmpty() }
+    var addMenu by remember { mutableStateOf(false) }
 
     CouiPage(
         title = stringResource(R.string.subscriptions),
         modifier = modifier,
         wide = isWideWindow(),
+        actions = {
+            IconButton(onClick = { addMenu = true }) {
+                Icon(imageVector = COUIIcons.Add, contentDescription = stringResource(R.string.grp_add_subscription))
+            }
+        },
+        overlays = {
+            if (addMenu) {
+                CouiChoiceDialog(
+                    show = true,
+                    title = stringResource(R.string.subscriptions),
+                    items = listOf(
+                        stringResource(R.string.grp_add_subscription),
+                        stringResource(R.string.grp_new_group),
+                        stringResource(R.string.update_all_subscription),
+                    ),
+                    onPick = { i ->
+                        addMenu = false
+                        when (i) {
+                            0 -> onAddSubscription()
+                            1 -> onEditGroup(0L)
+                            2 -> SubscriptionClient.refreshAll(false)
+                        }
+                    },
+                    onDismiss = { addMenu = false },
+                )
+            }
+        },
     ) {
         item(key = "cat-sub") { PreferenceCategory(title = stringResource(R.string.subscriptions)) }
         item(key = "subs") {
@@ -74,20 +108,6 @@ fun SubscriptionsPage(
                             )
                         }
                     }
-                    if (subscriptions.isNotEmpty()) {
-                        item(key = "sub-update-all") {
-                            BasicComponent(
-                                title = stringResource(R.string.update_all_subscription),
-                                onClick = { SubscriptionClient.refreshAll(false) },
-                            )
-                        }
-                    }
-                    item(key = "sub-add") {
-                        ArrowPreference(
-                            title = stringResource(R.string.grp_add_subscription),
-                            onClick = onAddSubscription,
-                        )
-                    }
                 }
             }
         }
@@ -107,12 +127,6 @@ fun SubscriptionsPage(
                                 onClick = { onEditGroup(group.id) },
                             )
                         }
-                    }
-                    item(key = "g-new") {
-                        ArrowPreference(
-                            title = stringResource(R.string.grp_new_group),
-                            onClick = { onEditGroup(0L) },
-                        )
                     }
                 }
             }

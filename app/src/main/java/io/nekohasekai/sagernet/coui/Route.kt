@@ -17,6 +17,15 @@ sealed interface Route : NavKey {
 
     /** The whole-JSON editor of a type with no typed editor (tailscale, unknown types). */
     @Serializable data class RawJsonEdit(val profileId: Long = 0L, val type: String = "") : Route
+
+    /** The in-page JSON editor; [fromRaw] tells RawJsonEdit's path (the JSON is saved there) from a typed one. */
+    @Serializable data class JsonEdit(
+        val profileId: Long = 0L,
+        val type: String = "",
+        val fromRaw: Boolean = false,
+        /** The editor's unsaved-edits state when it was opened, handed back if the JSON is cancelled. */
+        val dirty: Boolean = false,
+    ) : Route
     @Serializable data object Scanner : Route
     @Serializable data class ProfileSelect(val purpose: String = "switch") : Route
 

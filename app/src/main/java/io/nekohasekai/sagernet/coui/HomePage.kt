@@ -10,37 +10,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.database.GroupRepo
-import io.nekohasekai.sagernet.database.ProfileManager
 
 /**
- * The 首页 tab: a Mishka-style card flow with no search bar — the connection card first, then the
- * speed / traffic overview, then the tools grid. On wide windows the cards lay out in two columns.
+ * The 首页 tab: the live-graph card (a fixed-height preview that opens the graphs page) and the tools
+ * row. The connection switch and the latency test live in the shell's floating start capsule, not
+ * here. On wide windows the cards lay out in two columns.
  */
 @Composable
 fun HomeTabPage(
-    onStartRequest: () -> Unit,
     onTools: (ToolTarget) -> Unit,
     bottomInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
-    val state = rememberServiceState()
-    val speed = rememberSpeed()
-    val dataVersion = rememberDataVersion()
-
-    val profileName = remember(dataVersion, state) {
-        runCatching { ProfileManager.getProfile(DataStore.selectedProxy)?.displayName() }.getOrNull()
-    }
-    val groupName = remember(dataVersion) { runCatching { GroupRepo.current().displayName() }.getOrNull() }
-
     val wide = isWideWindow()
     CouiPageScaffold(
         title = stringResource(R.string.app_name),
@@ -57,17 +44,12 @@ fun HomeTabPage(
                     .nestedScroll(scope.scrollBehavior.nestedScrollConnection),
             ) {
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                    HomeStatusCard(
-                        state = state,
-                        profileName = profileName,
-                        groupName = groupName,
-                        onStartRequest = onStartRequest,
-                    )
-                    HomeSpeedCard(speed = speed)
+                    HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) })
+                    Spacer(Modifier.height(bottomInset + 24.dp))
                 }
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                     HomeToolsGrid(onTools = onTools)
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(bottomInset + 24.dp))
                 }
             }
         } else {
@@ -75,15 +57,7 @@ fun HomeTabPage(
                 modifier = Modifier.couiPageScroll(scope),
                 contentPadding = scope.contentPadding,
             ) {
-                item(key = "status") {
-                    HomeStatusCard(
-                        state = state,
-                        profileName = profileName,
-                        groupName = groupName,
-                        onStartRequest = onStartRequest,
-                    )
-                }
-                item(key = "speed") { HomeSpeedCard(speed = speed) }
+                item(key = "graphs") { HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) }) }
                 item(key = "tools") { HomeToolsGrid(onTools = onTools) }
                 item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
             }

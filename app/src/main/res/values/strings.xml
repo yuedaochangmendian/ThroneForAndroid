@@ -1320,6 +1320,7 @@
     </plurals>
 
     <!-- profile row -->
+    <string name="grp_test_all">Test all</string>
     <string name="profiles_test">Test</string>
     <string name="profiles_move_up">Move up</string>
     <string name="profiles_move_down">Move down</string>

@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.coui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -15,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.preference.PreferenceDataStore
 import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.TextField
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
@@ -36,17 +38,47 @@ internal fun settingDisabled(row: SettingRow): Boolean {
     return !SettingValues.boolValue(dependency, false)
 }
 
+/**
+ * A multi-line editor for the dialogs below: the COUI [TextField] grown to [minLines] and scrolling past [maxLines].
+ * [InputPreference] is hard-wired to one line, so list/JSON/DNS editors cannot use it.
+ */
+@Composable
+internal fun CouiMultilineField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    minLines: Int = 3,
+    maxLines: Int = 8,
+) {
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        label = label,
+        singleLine = false,
+        minLines = minLines,
+        maxLines = maxLines,
+    )
+}
+
 /** Text/number editor with the registry's validator applied before commit. */
 @Composable
 internal fun SettingTextDialog(
     row: SettingRow,
     numeric: Boolean = false,
+    multiline: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
 ) {
     var value by remember(row.key) {
         mutableStateOf(
-            if (VirtualSettings.handles(row.key)) VirtualSettings.text(row.key!!) else SettingValues.textValue(row)
+            when {
+                VirtualSettings.handles(row.key) -> VirtualSettings.text(row.key!!)
+                // A string-list setting lives as a JSON array in the store; edit it one item per line.
+                row.kind == SettingRow.Kind.LIST_TEXT -> SettingValues.listTextValue(row)
+                else -> SettingValues.textValue(row)
+            }
         )
     }
     var error by remember { mutableStateOf<String?>(null) }
@@ -65,12 +97,16 @@ internal fun SettingTextDialog(
         onDismissRequest = onDismiss,
         customContent = {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                InputPreference(
-                    value = value,
-                    onValueChange = { value = it; error = null },
-                    title = row.title,
-                    keyboardOptions = keyboard,
-                )
+                if (multiline) {
+                    CouiMultilineField(value = value, onValueChange = { value = it; error = null }, label = row.title)
+                } else {
+                    InputPreference(
+                        value = value,
+                        onValueChange = { value = it; error = null },
+                        title = row.title,
+                        keyboardOptions = keyboard,
+                    )
+                }
             }
         },
     ) {
@@ -162,7 +198,7 @@ internal fun SettingDnsDialog(
         onDismissRequest = onDismiss,
         customContent = {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                InputPreference(value = value, onValueChange = { value = it }, title = row.title)
+                CouiMultilineField(value = value, onValueChange = { value = it }, label = row.title)
                 io.github.suqi8.coui.kmp.basic.Text(
                     text = hint,
                     style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.caption,
@@ -207,7 +243,13 @@ internal fun SettingJsonDialog(
         onDismissRequest = onDismiss,
         customContent = {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                InputPreference(value = value, onValueChange = { value = it; error = null }, title = row.title)
+                CouiMultilineField(
+                    value = value,
+                    onValueChange = { value = it; error = null },
+                    label = row.title,
+                    minLines = 4,
+                    maxLines = 10,
+                )
             }
         },
     ) {
@@ -340,12 +382,16 @@ internal fun StoreSettingRow(
     }
 }
 
-/** A text editor for a store-backed row, starting from [initial] (lists stay newline-separated). */
+/**
+ * A text editor for a store-backed row, starting from [initial] (lists stay newline-separated). Pass [multiline] for
+ * newline-separated list values: the single-line field would hide every line but the last.
+ */
 @Composable
 internal fun CouiTextInputDialog(
     title: String,
     initial: String,
     summary: String? = null,
+    multiline: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
 ) {
@@ -363,7 +409,11 @@ internal fun CouiTextInputDialog(
         onDismissRequest = onDismiss,
         customContent = {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                InputPreference(value = value, onValueChange = { value = it }, title = title)
+                if (multiline) {
+                    CouiMultilineField(value = value, onValueChange = { value = it }, label = title)
+                } else {
+                    InputPreference(value = value, onValueChange = { value = it }, title = title)
+                }
             }
         },
     ) {

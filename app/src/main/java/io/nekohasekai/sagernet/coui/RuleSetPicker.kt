@@ -1,0 +1,204 @@
+package io.nekohasekai.sagernet.coui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TextField
+import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
+import io.github.suqi8.coui.kmp.layout.DialogButtonBar
+import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
+import io.github.suqi8.coui.kmp.layout.DialogDefaults
+import io.github.suqi8.coui.kmp.overlay.OverlayDialog
+import io.github.suqi8.coui.kmp.preference.CheckboxPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.RouteManager
+import io.nekohasekai.sagernet.database.RouteRepo
+import io.nekohasekai.sagernet.route.RuleSetCatalog
+import io.nekohasekai.sagernet.route.RuleSets
+import io.nekohasekai.sagernet.ui.route.RuleSetLabels
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** How a picked entry is known: from the catalog, a rule-set URL, or a name the catalog does not list. */
+private enum class RuleSetKind { KNOWN, URL, UNKNOWN }
+
+/** One row of the picker: the stored entry, where it comes from, and how it is known. */
+private class RuleSetRow(val entry: String, val source: String, val kind: RuleSetKind)
+
+/**
+ * The `rule_set` editor: a multi-select over the bundled/refreshed rule-set catalog
+ * ([RouteManager.catalog]) with a search field, plus the rule's own entries (URLs and unknown names) on top so they
+ * stay selected and are flagged, as [io.nekohasekai.sagernet.ui.route.RuleSetPickerActivity] did. A "custom" row opens
+ * the multi-line editor for pasting names or .srs/.json URLs. The result is written by the caller through its
+ * newline-list normalizer.
+ */
+@Composable
+internal fun RuleSetPickerDialog(
+    initial: List<String>,
+    onDismiss: () -> Unit,
+    onSave: (List<String>) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var selected by remember {
+        mutableStateOf(initial.map { it.trim() }.filter { it.isNotEmpty() }.toCollection(LinkedHashSet()))
+    }
+    var query by remember { mutableStateOf("") }
+    var catalog by remember { mutableStateOf<RuleSetCatalog?>(null) }
+    var refreshing by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var custom by remember { mutableStateOf(false) }
+
+    // Parsing srslist.h is a few megabytes of text: never on the UI thread.
+    LaunchedEffect(Unit) {
+        catalog = withContext(Dispatchers.IO) { RouteManager.catalog() }
+    }
+
+    if (custom) {
+        CouiTextInputDialog(
+            title = stringResource(R.string.rule_set_picker_title),
+            initial = selected.joinToString("\n"),
+            summary = stringResource(R.string.one_per_line),
+            multiline = true,
+            onDismiss = { custom = false },
+            onSave = { text ->
+                selected = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.toCollection(LinkedHashSet())
+                custom = false
+            },
+        )
+        return
+    }
+
+    val blur = panelBlur(MaterialBlurDefaults::dialog)
+    val cancel = stringResource(android.R.string.cancel)
+    val ok = stringResource(android.R.string.ok)
+    val emptyText = stringResource(R.string.rule_set_catalog_empty)
+    // Reused label: the app has no generic "Custom" string of its own and the picker cannot add one (strings.xml is
+    // shared with in-flight work); this one reads "Custom" / "自定义" in both locales.
+    val customLabel = stringResource(R.string.mux_state_custom) + "…"
+    val rows = remember(catalog, query, selected) { pickerRows(catalog, query, selected) }
+    OverlayDialog(
+        show = true,
+        backgroundModifier = blur?.backgroundModifier ?: Modifier,
+        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
+        materialStroke = blur != null,
+        title = stringResource(R.string.rule_set_picker_title),
+        summary = stringResource(R.string.picker_selected, selected.size),
+        onDismissRequest = onDismiss,
+        customContent = {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                TextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.rule_set_search),
+                    singleLine = true,
+                )
+                val current = catalog
+                if (current == null) {
+                    Text("…", Modifier.padding(vertical = 12.dp))
+                } else if (current.size == 0) {
+                    // Nothing to pick from: offer the same repository download the View picker pointed at.
+                    Text(
+                        text = emptyText,
+                        style = COUITheme.textStyles.caption,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    val refreshError = error
+                    BasicComponent(
+                        title = stringResource(R.string.route_update_rule_sets),
+                        summary = when {
+                            refreshing -> stringResource(R.string.route_repo_running)
+                            refreshError != null -> stringResource(R.string.route_repo_failed, refreshError)
+                            else -> null
+                        },
+                        enabled = !refreshing,
+                        onClick = {
+                            if (!refreshing) {
+                                scope.launch {
+                                    refreshing = true
+                                    error = withContext(Dispatchers.IO) { RouteRepo.refresh() }
+                                    catalog = withContext(Dispatchers.IO) { RouteManager.catalog() }
+                                    refreshing = false
+                                }
+                            }
+                        },
+                    )
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                        items(rows, key = { "${it.kind}:${it.entry}" }) { row ->
+                            CheckboxPreference(
+                                title = if (row.kind == RuleSetKind.URL) RuleSetLabels.shortName(row.entry) else row.entry,
+                                summary = when (row.kind) {
+                                    RuleSetKind.KNOWN -> row.source
+                                    RuleSetKind.URL -> stringResource(R.string.rule_set_url_source, row.source)
+                                    RuleSetKind.UNKNOWN -> stringResource(R.string.rule_set_unknown)
+                                },
+                                checked = row.entry in selected,
+                                onCheckedChange = { checked ->
+                                    val next = LinkedHashSet(selected)
+                                    if (checked) next.add(row.entry) else next.remove(row.entry)
+                                    selected = next
+                                },
+                            )
+                        }
+                        item(key = "custom") {
+                            BasicComponent(
+                                title = customLabel,
+                                summary = stringResource(R.string.one_per_line),
+                                onClick = { custom = true },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) {
+        DialogButtonBar(
+            negative = DialogButtonBarAction(text = cancel, onClick = onDismiss),
+            positive = DialogButtonBarAction(
+                text = ok, recommended = true,
+                onClick = { onSave(selected.toList()); onDismiss() },
+            ),
+        )
+    }
+}
+
+/**
+ * The picker's rows: the selection's entries the catalog cannot speak for first (unknown names above URLs), then the
+ * catalog matches with the selected ones on top, exactly as the View picker rebuilt its list.
+ */
+private fun pickerRows(
+    catalog: RuleSetCatalog?,
+    query: String,
+    selected: Set<String>,
+): List<RuleSetRow> {
+    if (catalog == null) return emptyList()
+    val q = query.trim()
+    val extra = selected.filter { catalog.urlOf(it) == null }.map { entry ->
+        if (RuleSets.isUrl(entry)) RuleSetRow(entry, RuleSetLabels.source(entry), RuleSetKind.URL)
+        else RuleSetRow(entry, "", RuleSetKind.UNKNOWN)
+    }.sortedBy { if (it.kind == RuleSetKind.UNKNOWN) 0 else 1 }
+        .filter { q.isEmpty() || it.entry.contains(q, ignoreCase = true) }
+    val matches = catalog.search(q, Int.MAX_VALUE).map { (name, url) ->
+        RuleSetRow(name, RuleSetLabels.source(url), RuleSetKind.KNOWN)
+    }
+    val (picked, rest) = matches.partition { it.entry in selected }
+    return extra + picked + rest
+}

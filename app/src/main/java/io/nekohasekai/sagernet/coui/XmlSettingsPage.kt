@@ -70,12 +70,18 @@ fun XmlSettingsPage(
                 SettingTextDialog(
                     row = text,
                     numeric = text.kind == SettingRow.Kind.NUMBER || VirtualSettings.handles(text.key),
+                    multiline = text.kind == SettingRow.Kind.LIST_TEXT,
                     onDismiss = { textEdit = null },
                     onSave = { value ->
                         val key = text.key
                         if (key != null) {
-                            if (VirtualSettings.handles(key)) VirtualSettings.setText(key, value)
-                            else SettingValues.setRaw(key, value)
+                            when {
+                                VirtualSettings.handles(key) -> VirtualSettings.setText(key, value)
+                                // A list row lives as a JSON array in the store: writing it as a plain string would
+                                // never be read back by the getStringList consumers.
+                                text.kind == SettingRow.Kind.LIST_TEXT -> SettingValues.setListText(key, value)
+                                else -> SettingValues.setRaw(key, value)
+                            }
                         }
                         textEdit = null
                     },
