@@ -29,7 +29,6 @@ import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
-import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.ChipTabRow
@@ -37,14 +36,15 @@ import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.SwipeAction
 import io.github.suqi8.coui.kmp.basic.SwipeActionItem
+import io.github.suqi8.coui.kmp.basic.TagView
 import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
-import io.github.suqi8.coui.kmp.icon.extended.ChevronForward
+import io.github.suqi8.coui.kmp.icon.extended.Edit
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.nekohasekai.sagernet.ui.test.RowPhase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -221,8 +221,6 @@ fun ProfilesPage(
                                 val rowColor = COUITheme.colorScheme.cardBackground
                                 val swipeState = rememberSwipeActionItemState()
                                 val editLabel = stringResource(R.string.edit)
-                                val row = testState.rows[profile.id]
-                                val testing = row != null && row.phase != RowPhase.DONE
                                 SwipeActionItem(
                                     actions = listOf(
                                         SwipeAction(label = editLabel, color = COUITheme.colorScheme.primary),
@@ -235,34 +233,26 @@ fun ProfilesPage(
                                     onDelete = { deleteTarget = profile },
                                     deleteContentDescription = stringResource(R.string.delete),
                                 ) {
-                                    // The reference list's row: name over protocol · address, the latency
-                                    // capsule and a chevron on the end, the selected row outlined. Editing
-                                    // lives in the swipe menu; tapping the row switches, the pill re-tests.
-                                    BasicComponent(
-                                        modifier = Modifier
-                                            .background(rowColor)
-                                            .selectedNodeOutline(profile.id == selectedId),
-                                        title = if (profile.id == runningId) "▶ " + profile.displayName() else profile.displayName(),
-                                        summary = nodeSubtitle(profile),
+                                    RadioButtonPreference(
+                                        modifier = Modifier.background(rowColor),
+                                        title = profile.displayName(),
+                                        selected = profile.id == selectedId,
                                         onClick = {
                                             if (profile.id != selectedId) ServiceBridge.switchProfile(profile.id)
                                         },
+                                        summary = profileSummary(context, profile, profile.id == runningId),
+                                        // The protocol as the official tag beside the radio; long node names
+                                        // keep the row's ellipsis (the marquee runs on the home card).
+                                        startAction = {
+                                            TagView(text = profile.displayType())
+                                        },
                                         endActions = {
-                                            LatencyPill(
-                                                latency = if (row != null && row.phase == RowPhase.DONE) row.latency else profile.latency,
-                                                error = row?.error?.takeIf { it.isNotEmpty() } ?: profile.testError,
-                                                testing = testing,
-                                                onClick = {
-                                                    TestSessionClient.startProfiles(
-                                                        TestSpec.KIND_URL, listOf(profile.id), profile.groupId,
-                                                    )
-                                                },
-                                            )
-                                            Icon(
-                                                imageVector = COUIIcons.ChevronForward,
-                                                contentDescription = null,
-                                                tint = COUITheme.colorScheme.labelSecondary,
-                                            )
+                                            IconButton(onClick = { onEdit(profile) }) {
+                                                Icon(
+                                                    imageVector = COUIIcons.Edit,
+                                                    contentDescription = stringResource(R.string.edit),
+                                                )
+                                            }
                                         },
                                     )
                                 }
@@ -277,12 +267,18 @@ fun ProfilesPage(
     }
 }
 
-/** The row's second line: protocol · address (the reference list's subtitle; the latency lives in the pill). */
-private fun nodeSubtitle(profile: ProxyEntity): String {
+/** The row's second line: address · latency (the desktop's result line, condensed; the type is the tag). */
+private fun profileSummary(context: android.content.Context, profile: ProxyEntity, running: Boolean): String {
     val parts = ArrayList<String>()
-    val type = profile.displayType()
-    if (type.isNotEmpty()) parts += type
     val address = profile.displayAddress()
     if (address.isNotEmpty()) parts += address
+    val latency = profile.latency
+    when {
+        latency == ProxyEntity.LATENCY_CONNECT_ONLY -> parts += context.getString(R.string.test_connect_ok)
+        latency == ProxyEntity.LATENCY_INCONCLUSIVE -> parts += context.getString(R.string.test_unknown)
+        latency < 0 -> parts += context.getString(R.string.unavailable)
+        latency > 0 -> parts += "$latency ms"
+    }
+    if (running) parts += "▶"
     return parts.joinToString(" · ")
 }

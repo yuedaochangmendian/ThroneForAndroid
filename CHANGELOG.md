@@ -1,3 +1,7 @@
+#### 2.1.1-coui.11
+
+* The profiles node rows are back to the coui.8 layout: radio selection, the protocol as a tag beside it, the address · latency summary line and the inline edit button. The coui.9 reference-layout row (name over protocol · address, latency capsule, chevron, selected outline) is removed — the capsule and its outline helper are deleted, not left behind. The coui.10 test-chain fixes (stock https/10s/5-probe defaults with the one-time migration, home card reading the running connection's verdict) stay
+
 #### 2.1.1-coui.10
 
 * URL test chain investigation (device logs + controlled emulator runs): the probe box itself starts and dials fine — the failures were the probe URL and the budget, not the plumbing. The stock cleartext `http://www.gstatic.com/generate_204` probe is reset (EOF) on restricted networks, and the 5 s budget covers server DNS + dial + TLS + request together, cutting healthy-but-slow nodes off mid-handshake (the device log's 5.0 s direct-dial timeouts). Ten probes at once also starve a phone uplink
