@@ -87,6 +87,9 @@ fun GraphsContent(compact: Boolean = false, modifier: Modifier = Modifier) {
         var serial = 0L
         while (true) {
             val batch = ServiceBridge.liveStats(session, serial) ?: LiveStatsRecorder.batch(session, serial)
+            // A new service process (session changed) restarts the line; the same session's batch
+            // holds only the points after the last serial, so they append to the running window.
+            if (batch.session != session) series = emptyList()
             session = batch.session
             serial = batch.serial
             val points = ArrayList<Pair<Float, Float>>()
@@ -95,7 +98,7 @@ fun GraphsContent(compact: Boolean = false, modifier: Modifier = Modifier) {
                 val up = batch.values[i * LiveStatsBatch.FIELDS + LiveStatsBatch.PROXY_UP]
                 if (!down.isNaN() && !up.isNaN()) points += down to up
             }
-            series = points.takeLast(120)
+            if (points.isNotEmpty()) series = (series + points).takeLast(120)
             delay(1000)
         }
     }
