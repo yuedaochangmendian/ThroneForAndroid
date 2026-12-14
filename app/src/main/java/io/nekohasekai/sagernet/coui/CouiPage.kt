@@ -133,19 +133,26 @@ fun CouiPageScaffold(
     Scaffold(
         modifier = modifier,
         topBar = {
-            topBarContainer {
-                CouiPageTopBar(
-                    title = title,
-                    scrollBehavior = scrollBehavior,
-                    backdrop = backdrop,
-                    subtitle = subtitle,
-                    onBack = onBack,
-                    style = topBarStyle,
-                    wide = wide,
-                    actions = actions,
-                    searchState = topBarSearchState,
-                    bottomContent = topBarBottomContent,
-                )
+            // The bar sits above the page recording, so it may sample the page backdrop — but never an
+            // ambient one: inside the shell's pager the ambient backdrop records this very page.
+            CompositionLocalProvider(
+                LocalPageBackdrop provides backdrop,
+                LocalMaterialBackdrop provides materialBackdrop,
+            ) {
+                topBarContainer {
+                    CouiPageTopBar(
+                        title = title,
+                        scrollBehavior = scrollBehavior,
+                        backdrop = backdrop,
+                        subtitle = subtitle,
+                        onBack = onBack,
+                        style = topBarStyle,
+                        wide = wide,
+                        actions = actions,
+                        searchState = topBarSearchState,
+                        bottomContent = topBarBottomContent,
+                    )
+                }
             }
         },
         bottomBar = {
@@ -168,7 +175,14 @@ fun CouiPageScaffold(
             ) { floatingToolbar() }
         },
         floatingToolbarPosition = floatingToolbarPosition,
-        snackbarHost = { if (snackbarHostState != null) SnackbarHost(state = snackbarHostState) },
+        snackbarHost = {
+            if (snackbarHostState != null) {
+                CompositionLocalProvider(
+                    LocalPageBackdrop provides backdrop,
+                    LocalMaterialBackdrop provides materialBackdrop,
+                ) { SnackbarHost(state = snackbarHostState) }
+            }
+        },
     ) { innerPadding ->
         val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val padding = remember(innerPadding, navBottom) { PageContentPadding(innerPadding, navBottom) }
@@ -179,6 +193,11 @@ fun CouiPageScaffold(
             CompositionLocalProvider(
                 LocalPageBackdrop provides backdrop,
                 LocalPopupMaterialBlur provides popupBlur,
+                // Nothing inside the recording may sample it: a component that blurs the backdrop it is
+                // recorded into makes its render node draw itself, and hwui's prepareTreeImpl then recurses
+                // until the RenderThread stack overflows (a native SIGSEGV, no Java stack). The bars above are
+                // siblings of the recording, so they keep the provider; the page's own rows must not have it.
+                LocalMaterialBackdrop provides null,
             ) {
                 content(scope)
             }

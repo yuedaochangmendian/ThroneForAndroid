@@ -1,3 +1,9 @@
+#### 2.1.1-coui.7
+
+* Fixed the startup crash loop on devices with more than one subscription group: the profiles group tabs (ChipTabRow) sat inside the page's blur recording and sampled that same recording, so their render node drew itself and hwui's tree walk recursed until the RenderThread stack overflowed (native SIGSEGV, no Java stack). Nothing inside a recorded page may sample its backdrop any more — the page content gets no material-backdrop provider, and the top bar / snackbar get the page's own provider explicitly instead of inheriting the shell's
+* The diagnostics screen follows the real capture: a running capture shows the countdown with a progress bar and a Stop row, and leaving and re-entering the page keeps showing it (the old screen kept a local flag, so a second tap silently stopped the capture early — the 0.2 s / 6 s profiles). The result card offers sharing the zip
+* Fixed the notification accent colour (and Custom Tabs toolbar colour): the COUI themes set colorPrimary to a literal colour, and the attribute reader only handled resource references, so every connection logged Resources$NotFoundException and fell back to no colour
+
 #### 2.1.1-coui.6
 
 * The connection row is the official StatusSwitchingPreference: the state as the row title, latency as its summary, the selected node as a marquee line under it, the COUI rotating indicator while connecting/stopping, and the same circular start-stop button beside it; a finished connection plays the CompleteState success/failure animation under the card

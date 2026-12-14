@@ -3436,4 +3436,6 @@
     <string name="coui_about_license">许可证</string>
     <string name="coui_about_core">内核</string>
     <string name="coui_tab_cycle_hint">点按切换</string>
+    <string name="coui_diagnostics_stop">停止</string>
+    <string name="coui_diagnostics_share">分享性能数据</string>
 </resources>

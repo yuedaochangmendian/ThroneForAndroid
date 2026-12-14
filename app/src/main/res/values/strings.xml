@@ -3687,4 +3687,6 @@
     <string name="coui_about_license">License</string>
     <string name="coui_about_core">Core</string>
     <string name="coui_tab_cycle_hint">Tap to switch</string>
+    <string name="coui_diagnostics_stop">Stop</string>
+    <string name="coui_diagnostics_share">Share profile</string>
 </resources>

@@ -182,9 +182,14 @@ fun Context.getColorAttr(@AttrRes resId: Int): Int {
     // Transparent when the attribute is missing or unresolvable, instead of crashing
     return try {
         val typedValue = TypedValue()
-        if (theme.resolveAttribute(resId, typedValue, true)) {
+        if (!theme.resolveAttribute(resId, typedValue, true)) return 0
+        // A theme may set the attribute to a literal colour (the COUI themes do: colorPrimary=#3482FF).
+        // Then there is no resource id, and getColor(0) throws Resources$NotFoundException.
+        if (typedValue.type >= TypedValue.TYPE_FIRST_COLOR_INT && typedValue.type <= TypedValue.TYPE_LAST_COLOR_INT) {
+            typedValue.data
+        } else {
             ContextCompat.getColor(this, typedValue.resourceId)
-        } else 0
+        }
     } catch (e: Exception) {
         Logs.w(e)
         0
