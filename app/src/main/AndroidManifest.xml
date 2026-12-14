@@ -454,7 +454,7 @@
             android:name="io.nekohasekai.sagernet.ui.ScannerActivity"
             android:configChanges="uiMode"
             android:excludeFromRecents="true"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/add_profile_methods_scan_qr_code"
             android:launchMode="singleTask"
             android:parentActivityName="io.nekohasekai.sagernet.coui.MainActivity" />
@@ -466,12 +466,14 @@
             android:parentActivityName="io.nekohasekai.sagernet.coui.MainActivity" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.SwitchActivity"
+            android:exported="false"
             android:configChanges="uiMode"
             android:excludeFromRecents="true"
             android:launchMode="singleInstance"
             android:theme="@style/Theme.SagerNet.Dialog" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.VpnAuthActivity"
+            android:exported="false"
             android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:excludeFromRecents="true"
             android:launchMode="singleInstance"
@@ -479,6 +481,7 @@
         <activity
             android:name="io.nekohasekai.sagernet.update.UpdateActivity"
             android:configChanges="uiMode"
+            android:exported="false"
             android:launchMode="singleTop"
             android:theme="@style/Theme.SagerNet.Dialog" />
 

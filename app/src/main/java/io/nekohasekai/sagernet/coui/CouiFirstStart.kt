@@ -8,8 +8,10 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
@@ -17,10 +19,16 @@ import io.nekohasekai.sagernet.utils.BatteryOptimizations
 
 /**
  * The first start: the notification permission (13+), then the battery-optimization exemption, each asked once.
- * The Compose shell's version of FirstStartPrompts — same prompts and the same "shown" persistence, a Toast hint
- * instead of the View snackbar. Create it while the activity initialises.
+ * The prompts are COUI dialogs the shell composes from [prompt]; the system permission / exemption sheets stay
+ * system UI. Create it while the activity initialises.
  */
 class CouiFirstStart(private val activity: ComponentActivity, private val onOpenSettings: () -> Unit) {
+
+    /** The prompt to compose, or null while a system sheet is up or the flow is done. */
+    var prompt by mutableStateOf<Prompt?>(null)
+        private set
+
+    enum class Prompt { NOTIFICATION_RATIONALE, BATTERY }
 
     private val notificationPermission = activity.registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -54,18 +62,53 @@ class CouiFirstStart(private val activity: ComponentActivity, private val onOpen
             PackageManager.PERMISSION_GRANTED
         ) {
             if (activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
-                MaterialAlertDialogBuilder(activity)
-                    .setTitle(R.string.notification_permission)
-                    .setMessage(R.string.notification_permission_rationale)
-                    .setPositiveButton(R.string.wifi_permission_continue) { _, _ -> requestNotifications() }
-                    .setNegativeButton(R.string.not_now) { _, _ -> askBattery() }
-                    .setOnCancelListener { askBattery() }
-                    .show()
+                prompt = Prompt.NOTIFICATION_RATIONALE
             } else {
                 requestNotifications()
             }
         } else {
             askBattery()
+        }
+    }
+
+    /** The composed dialog's confirm. */
+    fun confirm() {
+        when (prompt) {
+            Prompt.NOTIFICATION_RATIONALE -> {
+                prompt = null
+                requestNotifications()
+            }
+            Prompt.BATTERY -> {
+                prompt = null
+                val intent = BatteryOptimizations.requestIntent(activity)
+                if (intent == null) {
+                    showLaterHint()
+                    return
+                }
+                try {
+                    batteryRequest.launch(intent)
+                } catch (_: ActivityNotFoundException) {
+                    showLaterHint()
+                } catch (_: SecurityException) {
+                    showLaterHint()
+                }
+            }
+            null -> Unit
+        }
+    }
+
+    /** The composed dialog's cancel / outside tap. */
+    fun dismiss() {
+        when (prompt) {
+            Prompt.NOTIFICATION_RATIONALE -> {
+                prompt = null
+                askBattery()
+            }
+            Prompt.BATTERY -> {
+                prompt = null
+                showLaterHint()
+            }
+            null -> Unit
         }
     }
 
@@ -81,23 +124,9 @@ class CouiFirstStart(private val activity: ComponentActivity, private val onOpen
         if (shown) return
         shown = true
         if (BatteryOptimizations.isIgnoring(activity)) return
-        val intent = BatteryOptimizations.requestIntent(activity) ?: return
+        if (BatteryOptimizations.requestIntent(activity) == null) return
         if (activity.isFinishing || activity.isDestroyed) return
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.battery_prompt_title)
-            .setMessage(R.string.battery_prompt_message)
-            .setPositiveButton(R.string.battery_prompt_allow) { _, _ ->
-                try {
-                    batteryRequest.launch(intent)
-                } catch (_: ActivityNotFoundException) {
-                    showLaterHint()
-                } catch (_: SecurityException) {
-                    showLaterHint()
-                }
-            }
-            .setNegativeButton(R.string.not_now) { _, _ -> showLaterHint() }
-            .setOnCancelListener { showLaterHint() }
-            .show()
+        prompt = Prompt.BATTERY
     }
 
     private fun showLaterHint() {

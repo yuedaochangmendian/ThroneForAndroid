@@ -11,6 +11,7 @@ import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.coui.MainActivity
 
 /** The update channel: "available" (daily check), download progress, install prompt and failures. */
 @SuppressLint("MissingPermission")
@@ -42,7 +43,7 @@ object UpdateNotifications {
     }
 
     private fun activityIntent(context: Context) = PendingIntent.getActivity(
-        context, 0, Intent(context, UpdateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        context, 0, MainActivity.updateIntent(context),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
 

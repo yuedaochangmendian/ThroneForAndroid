@@ -28,8 +28,11 @@ import kotlinx.coroutines.launch
 class UpdateActivity : ThemedActivity() {
 
     companion object {
+        /** The COUI shell's update page is the updater UI now; this dialog stays for the View build only. */
         fun start(context: Context) {
-            context.startActivity(Intent(context, UpdateActivity::class.java))
+            context.startActivity(
+                io.nekohasekai.sagernet.coui.MainActivity.updateIntent(context)
+            )
         }
     }
 

@@ -11,7 +11,7 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
-import io.nekohasekai.sagernet.ui.VpnAuthActivity
+import io.nekohasekai.sagernet.coui.MainActivity
 import io.throneproj.mobile.Instance
 import io.throneproj.mobile.VPNStatusListener
 import kotlinx.coroutines.Job
@@ -20,7 +20,7 @@ import kotlinx.coroutines.delay
 /**
  * The sign-in prompts of the running instance's OpenVPN/OpenConnect endpoints (the desktop's VpnAuthController without
  * the OTP auto-answer). The core pushes every status change of those endpoints; a new challenge or a refused sign-in
- * posts a notification that opens [VpnAuthActivity], and the UI follows [VpnAuthState] through cbVpnAuthUpdate.
+ * posts a notification that opens the COUI sign-in page, and the UI follows [VpnAuthState] through cbVpnAuthUpdate.
  */
 object VpnAuthRuntime {
 
@@ -172,7 +172,7 @@ object VpnAuthRuntime {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(
                 PendingIntent.getActivity(
-                    context, tag.hashCode(), VpnAuthActivity.intent(context, tag).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    context, tag.hashCode(), MainActivity.vpnAuthIntent(context, tag),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 )
             )

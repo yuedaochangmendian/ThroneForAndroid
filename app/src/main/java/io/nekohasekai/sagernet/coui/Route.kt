@@ -29,6 +29,9 @@ sealed interface Route : NavKey {
     @Serializable data object Scanner : Route
     @Serializable data class ProfileSelect(val purpose: String = "switch") : Route
 
+    /** The VPN sign-in prompt of an endpoint (OpenVPN / OpenConnect), opened by its notification. */
+    @Serializable data class VpnAuth(val tag: String) : Route
+
     // 工具
     @Serializable data object Graphs : Route
     @Serializable data object Logs : Route

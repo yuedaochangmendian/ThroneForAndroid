@@ -34,7 +34,6 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.MessageStore
 import io.nekohasekai.sagernet.ui.SubscribeFlows
-import io.nekohasekai.sagernet.ui.VpnAuthActivity
 import io.nekohasekai.sagernet.ui.VpnRequestActivity
 import io.nekohasekai.sagernet.ui.WifiPermissionFlow
 import io.nekohasekai.sagernet.utils.AppShortcuts
@@ -64,6 +63,15 @@ class MainActivity : FragmentActivity() {
 
     /** The first-connect informed consent (OverlaySecurityDialog); "don't remind" persists in first_start prefs. */
     private var pendingFirstConnect by mutableStateOf(false)
+
+    /** A profile link opened from outside, awaiting the import confirmation: display name to the link. */
+    private var pendingProfileImport by mutableStateOf<Pair<String, String>?>(null)
+
+    /** The notification's switch action opened the picker: picking a profile leaves the app again. */
+    private var pendingSwitchFinish = false
+
+    /** A navigation intent that arrived before the first composition. */
+    private var pendingNavigation: Intent? = null
 
     private val backupCreate = registerForActivityResult(io.nekohasekai.sagernet.ui.SaveDocument("application/octet-stream")) { uri ->
         if (uri != null) runOnDefaultDispatcher {
@@ -123,6 +131,7 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) {
             firstStart.start()
             intent?.let(::handleImportIntent)
+            intent?.let(::handleNavigationIntent)
             if (intent?.getBooleanExtra(PlatformNotifications.EXTRA_WIFI_PERMISSION, false) == true) {
                 wifiFlow.run()
             }
@@ -139,6 +148,13 @@ class MainActivity : FragmentActivity() {
     private fun AppShell() {
         val nav = rememberNavController<Route>(Route.Home)
         pendingNav = nav
+        // A navigation intent that arrived before the first composition (cold start from a notification).
+        LaunchedEffect(nav) {
+            pendingNavigation?.let {
+                pendingNavigation = null
+                handleNavigationIntent(it)
+            }
+        }
         // A connection started elsewhere (notification, tile, widget) clears the denied notice too.
         val serviceState by ServiceBridge.state.collectAsStateWithLifecycle()
         LaunchedEffect(serviceState) {
@@ -204,6 +220,42 @@ class MainActivity : FragmentActivity() {
                     startAfterConsent()
                 },
                 onCancel = { pendingFirstConnect = false },
+            )
+        }
+        when (firstStart.prompt) {
+            CouiFirstStart.Prompt.NOTIFICATION_RATIONALE -> CouiConfirmDialog(
+                show = true,
+                title = stringResource(R.string.notification_permission),
+                summary = stringResource(R.string.notification_permission_rationale),
+                confirmText = stringResource(R.string.wifi_permission_continue),
+                cancelText = stringResource(R.string.not_now),
+                onConfirm = { firstStart.confirm() },
+                onDismiss = { firstStart.dismiss() },
+            )
+            CouiFirstStart.Prompt.BATTERY -> CouiConfirmDialog(
+                show = true,
+                title = stringResource(R.string.battery_prompt_title),
+                summary = stringResource(R.string.battery_prompt_message),
+                confirmText = stringResource(R.string.battery_prompt_allow),
+                cancelText = stringResource(R.string.not_now),
+                onConfirm = { firstStart.confirm() },
+                onDismiss = { firstStart.dismiss() },
+            )
+            null -> Unit
+        }
+        val importConfirm = pendingProfileImport
+        if (importConfirm != null) {
+            CouiConfirmDialog(
+                show = true,
+                title = stringResource(R.string.profile_import),
+                summary = stringResource(R.string.profile_import_message, importConfirm.first),
+                confirmText = stringResource(R.string.yes),
+                cancelText = stringResource(android.R.string.cancel),
+                onConfirm = {
+                    pendingProfileImport = null
+                    SubscribeFlows.importText(this@MainActivity, importConfirm.second)
+                },
+                onDismiss = { pendingProfileImport = null },
             )
         }
             NavDisplay(navController = nav) {
@@ -417,6 +469,19 @@ class MainActivity : FragmentActivity() {
                 }
                 entry<Route.WebDav> { WebDavPage(onBack = { nav.pop() }) }
                 entry<Route.About> { AboutPage(onBack = { nav.pop() }) }
+                entry<Route.ProfileSelect> {
+                    ProfileSelectPage(onDone = {
+                        nav.pop()
+                        // Opened by the notification's switch action: leave the app once a profile is picked.
+                        if (pendingSwitchFinish) {
+                            pendingSwitchFinish = false
+                            moveTaskToBack(true)
+                        }
+                    })
+                }
+                entry<Route.VpnAuth> { route ->
+                    VpnAuthPage(tag = route.tag, onDone = { nav.pop() })
+                }
             }
         }
     }
@@ -467,6 +532,33 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleImportIntent(intent)
+        handleNavigationIntent(intent)
+    }
+
+    /** Notification / shortcut entries that open a page of the shell instead of a separate activity. */
+    private fun handleNavigationIntent(intent: Intent) {
+        val nav = pendingNav
+        if (nav == null) {
+            // Before the first composition: the shell consumes it once the nav controller exists.
+            if (intent.getBooleanExtra(EXTRA_SWITCH, false) || intent.getBooleanExtra(EXTRA_UPDATE, false) ||
+                intent.getBooleanExtra(EXTRA_SCAN, false) || intent.getBooleanExtra(EXTRA_VPN_AUTH, false)
+            ) {
+                pendingNavigation = intent
+            }
+            return
+        }
+        when {
+            intent.getBooleanExtra(EXTRA_SWITCH, false) -> {
+                pendingSwitchFinish = true
+                nav.push(Route.ProfileSelect())
+            }
+            intent.getBooleanExtra(EXTRA_UPDATE, false) -> nav.push(Route.Update)
+            intent.getBooleanExtra(EXTRA_SCAN, false) -> nav.push(Route.Scanner)
+            intent.getBooleanExtra(EXTRA_VPN_AUTH, false) -> {
+                val tag = intent.getStringExtra(EXTRA_VPN_AUTH_TAG)
+                if (tag != null) nav.push(Route.VpnAuth(tag))
+            }
+        }
     }
 
     private fun handleImportIntent(intent: Intent) {
@@ -524,12 +616,7 @@ class MainActivity : FragmentActivity() {
         val profile = result.outbounds.firstOrNull() ?: return
         kotlinx.coroutines.withContext(Dispatchers.Main) {
             if (isFinishing || isDestroyed) return@withContext
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this@MainActivity)
-                .setTitle(R.string.profile_import)
-                .setMessage(getString(R.string.profile_import_message, profile.displayName()))
-                .setPositiveButton(R.string.yes) { _, _ -> SubscribeFlows.importText(this@MainActivity, link) }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            pendingProfileImport = profile.displayName() to link
         }
     }
 
@@ -541,7 +628,7 @@ class MainActivity : FragmentActivity() {
     private fun promptVpnSignIn() {
         val challenge = VpnAuthClient.unprompted() ?: return
         VpnAuthClient.markPrompted(challenge)
-        startActivity(VpnAuthActivity.intent(this, challenge.tag))
+        pendingNav?.push(Route.VpnAuth(challenge.tag))
     }
 
 
@@ -601,5 +688,45 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val EXTRA_IMPORT_TEXTS = "importTexts"
+
+        /** Open the profile picker (the notification's switch action); picking leaves the app again. */
+        const val EXTRA_SWITCH = "openSwitch"
+
+        /** Open the update page (the update notifications). */
+        const val EXTRA_UPDATE = "openUpdate"
+
+        /** Open the QR scanner (the launcher shortcut). */
+        const val EXTRA_SCAN = "openScan"
+
+        /** Open the VPN sign-in prompt of [EXTRA_VPN_AUTH_TAG] (its notification). */
+        const val EXTRA_VPN_AUTH = "openVpnAuth"
+
+        /** The endpoint whose sign-in prompt to open (the View activity's extra key, kept for pending notifications). */
+        const val EXTRA_VPN_AUTH_TAG = "endpointTag"
+
+        /** The notification's switch action: the picker, then back out of the app. */
+        fun switchIntent(context: android.content.Context): Intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_SWITCH, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+
+        /** The update notifications' tap target. */
+        fun updateIntent(context: android.content.Context): Intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_UPDATE, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+
+        /** The launcher scan shortcut's target. */
+        fun scanIntent(context: android.content.Context): Intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_SCAN, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+
+        /** The VPN sign-in notification's tap target. */
+        fun vpnAuthIntent(context: android.content.Context, tag: String): Intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_VPN_AUTH, true)
+                .putExtra(EXTRA_VPN_AUTH_TAG, tag)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
     }
 }

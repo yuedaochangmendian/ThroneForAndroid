@@ -1,3 +1,10 @@
+#### 2.1.1-coui.8
+
+* Every user-visible screen is native COUI now. The first-start prompts (notification rationale, battery exemption) and the profile-link import confirmation are COUI dialogs instead of Material AlertDialogs
+* The notification's "switch profile" action opens a COUI picker page (group chips + radio rows, the same switch path as the profiles tab) instead of the View SwitchActivity; picking a profile leaves the app again, and a cold start from the notification lands on the picker directly
+* The VPN sign-in prompt (OpenVPN / OpenConnect challenges: credentials, secret, form, message, open-url, browser, and the refusal screen with restart) is a COUI page; its notification opens it in the shell. The View VpnAuthActivity is no longer reachable
+* The update notifications open the COUI update page, the launcher scan shortcut opens the COUI scanner page, and the replaced View activities (Switch / VpnAuth / Update / Scanner) are no longer exported
+
 #### 2.1.1-coui.7
 
 * Fixed the startup crash loop on devices with more than one subscription group: the profiles group tabs (ChipTabRow) sat inside the page's blur recording and sampled that same recording, so their render node drew itself and hwui's tree walk recursed until the RenderThread stack overflowed (native SIGSEGV, no Java stack). Nothing inside a recorded page may sample its backdrop any more — the page content gets no material-backdrop provider, and the top bar / snackbar get the page's own provider explicitly instead of inheriting the shell's

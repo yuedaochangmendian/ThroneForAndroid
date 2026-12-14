@@ -24,7 +24,6 @@ import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
-import io.nekohasekai.sagernet.ui.SwitchActivity
 import io.nekohasekai.sagernet.utils.Theme
 import io.throneproj.mobile.Mobile
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -271,7 +270,7 @@ class ServiceNotification(
                         R.drawable.ic_notification_switch, service.getText(R.string.notification_switch),
                         PendingIntent.getActivity(
                             service, 4,
-                            Intent(service, SwitchActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            io.nekohasekai.sagernet.coui.MainActivity.switchIntent(service),
                             flags,
                         )
                     ).setShowsUserInterface(true).build()
