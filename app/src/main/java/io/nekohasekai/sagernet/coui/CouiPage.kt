@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -36,6 +37,7 @@ import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.basic.FabPosition
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.PullToRefresh
 import io.github.suqi8.coui.kmp.basic.Scaffold
 import io.github.suqi8.coui.kmp.basic.ScrollBehavior
 import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
@@ -60,6 +62,7 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.overScrollVertical
 import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
+import io.nekohasekai.sagernet.R
 
 /** The top bar layouts a [CouiPageScaffold] can use. */
 enum class CouiTopBarStyle {
@@ -203,6 +206,8 @@ private class PageContentPadding(
  *
  * @param overlays Dialogs and bottom sheets of the page, beside the list so they keep the page
  *   backdrop and are not disposed when a lazy item scrolls out of view.
+ * @param onRefresh When set, the list is wrapped in the COUI [PullToRefresh] wired to the page's
+ *   top bar; the caller owns the refreshing state through [isRefreshing].
  */
 @Composable
 fun CouiPage(
@@ -218,6 +223,8 @@ fun CouiPage(
     listState: LazyListState = rememberLazyListState(),
     floatingActionButton: @Composable () -> Unit = {},
     floatingActionButtonPosition: FabPosition = FabPosition.End,
+    isRefreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
     overlays: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
@@ -235,14 +242,32 @@ fun CouiPage(
         floatingActionButtonPosition = floatingActionButtonPosition,
     ) { scope ->
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.couiPageScroll(scope),
-                contentPadding = scope.contentPadding,
-                flingBehavior = rememberCOUIFlingBehavior(),
-            ) {
-                content()
-                item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp)) }
+            val list = @Composable {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.couiPageScroll(scope),
+                    contentPadding = scope.contentPadding,
+                    flingBehavior = rememberCOUIFlingBehavior(),
+                ) {
+                    content()
+                    item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp)) }
+                }
+            }
+            if (onRefresh != null) {
+                PullToRefresh(
+                    isRefreshing = isRefreshing,
+                    onRefresh = onRefresh,
+                    contentPadding = scope.contentPadding,
+                    topAppBarScrollBehavior = scope.scrollBehavior,
+                    refreshTexts = listOf(
+                        stringResource(R.string.coui_pull_to_refresh),
+                        stringResource(R.string.coui_release_to_refresh),
+                        stringResource(R.string.coui_refreshing),
+                        stringResource(R.string.coui_refreshed),
+                    ),
+                ) { list() }
+            } else {
+                list()
             }
             VerticalScrollBar(
                 adapter = rememberScrollBarAdapter(listState),

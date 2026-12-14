@@ -22,6 +22,7 @@ import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
+import io.github.suqi8.coui.kmp.basic.expandableGroup
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Delete
@@ -914,6 +915,14 @@ fun RouteRuleEditPage(
     }
 
     val uiRevision = revision + draftsRevision.toInt()
+    // expandableGroup is a plain LazyListScope extension: resolve its strings here in composition.
+    val advancedCountNow = if (loaded) advancedCount() else 0
+    val advancedTitle = if (advancedCountNow > 0) {
+        stringResource(R.string.route_rule_advanced_count, advancedCountNow)
+    } else stringResource(R.string.route_rule_advanced)
+    val advancedSummary = stringResource(
+        if (expanded) R.string.route_rule_advanced_hide else R.string.route_rule_advanced_show,
+    )
 
     CouiPage(
         title = stringResource(R.string.route_rule_title),
@@ -1007,35 +1016,15 @@ fun RouteRuleEditPage(
         if (!loaded) {
             item(key = "loading") { BasicComponent(title = "…") }
         } else {
+            // The advanced conditions fold into the official expandable group (header + animated
+            // content); the titled sections stay plain cards above it.
+            val advancedRows = sections.filter { it.title == null }.flatMap { section ->
+                section.rows.filter { visible(it) }
+            }
             sections.forEachIndexed { si, section ->
                 val toggle = section.rows.any { it.key == "advancedToggle" }
-                if (toggle) {
-                    val count = advancedCount()
-                    item(key = "advanced-toggle") {
-                        Card(modifier = Modifier.padding(horizontal = 16.dp).padding(vertical = 8.dp)) {
-                            CardListGroup {
-                                item(key = "advanced-toggle-row") {
-                                    BasicComponent(
-                                        title = if (count > 0) {
-                                            stringResource(R.string.route_rule_advanced_count, count)
-                                        } else stringResource(R.string.route_rule_advanced),
-                                        summary = stringResource(
-                                            if (expanded) R.string.route_rule_advanced_hide
-                                            else R.string.route_rule_advanced_show,
-                                        ),
-                                        onClick = { expanded = !expanded },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    return@forEachIndexed
-                }
-                val advanced = section.title == null
-                if (advanced && !expanded) return@forEachIndexed
-                if (section.title != null) {
-                    item(key = "cat-$si") { PreferenceCategory(title = section.title) }
-                }
+                if (toggle || section.title == null) return@forEachIndexed
+                item(key = "cat-$si") { PreferenceCategory(title = section.title!!) }
                 item(key = "card-$si") {
                     Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                         CardListGroup {
@@ -1061,6 +1050,41 @@ fun RouteRuleEditPage(
                                             } else null,
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            expandableGroup(
+                key = "rule-advanced",
+                title = advancedTitle,
+                summary = advancedSummary,
+                expanded = expanded,
+                onExpandedChange = { expanded = it },
+            ) {
+                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                    CardListGroup {
+                        advancedRows.forEachIndexed { ri, row ->
+                            if (row.key == "network_type") {
+                                item(key = "adv-$ri-network_type") {
+                                    NetworkTypeRow(store, uiRevision, ::changed)
+                                }
+                            } else {
+                                item(key = "adv-$ri-${row.key}") {
+                                    StoreSettingRow(
+                                        row = row,
+                                        store = store,
+                                        revision = uiRevision.toLong(),
+                                        summaryOverride = summaryFor(row),
+                                        onClick = onClickFor(row),
+                                        onCheckedChange = if (row.kind == SettingRow.Kind.SWITCH) {
+                                            { value ->
+                                                row.key?.let { store.putBoolean(it, value) }
+                                                changed()
+                                            }
+                                        } else null,
+                                    )
                                 }
                             }
                         }

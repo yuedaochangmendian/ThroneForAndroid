@@ -9,8 +9,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
@@ -48,8 +51,19 @@ import kotlinx.coroutines.withContext
 class MainActivity : FragmentActivity() {
 
     private val vpnConnect = registerForActivityResult(VpnRequestActivity.StartService()) { denied ->
-        if (denied) Toast.makeText(this, R.string.vpn_permission_denied, Toast.LENGTH_SHORT).show()
+        if (denied) {
+            vpnDenied = true
+            Toast.makeText(this, R.string.vpn_permission_denied, Toast.LENGTH_SHORT).show()
+        } else {
+            vpnDenied = false
+        }
     }
+
+    /** The last VPN consent was denied: the home page keeps a retryable TopTips until dismissed or granted. */
+    private var vpnDenied by mutableStateOf(false)
+
+    /** The first-connect informed consent (OverlaySecurityDialog); "don't remind" persists in first_start prefs. */
+    private var pendingFirstConnect by mutableStateOf(false)
 
     private val backupCreate = registerForActivityResult(io.nekohasekai.sagernet.ui.SaveDocument("application/octet-stream")) { uri ->
         if (uri != null) runOnDefaultDispatcher {
@@ -125,6 +139,11 @@ class MainActivity : FragmentActivity() {
     private fun AppShell() {
         val nav = rememberNavController<Route>(Route.Home)
         pendingNav = nav
+        // A connection started elsewhere (notification, tile, widget) clears the denied notice too.
+        val serviceState by ServiceBridge.state.collectAsStateWithLifecycle()
+        LaunchedEffect(serviceState) {
+            if (serviceState == io.nekohasekai.sagernet.bg.BaseService.State.Connected) vpnDenied = false
+        }
         Scaffold(contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)) { _ ->
         if (pendingImportUrl) {
             ImportUrlDialog(
@@ -170,6 +189,21 @@ class MainActivity : FragmentActivity() {
                         }
                     }
                 },
+            )
+        }
+        if (pendingFirstConnect) {
+            FirstConnectDialog(
+                onConfirm = { dontRemind ->
+                    // "Don't ask me again" is the checkbox's whole meaning: without it the prompt
+                    // returns on the next connect, with it the consent is remembered for good.
+                    if (dontRemind) {
+                        getSharedPreferences("first_start", MODE_PRIVATE).edit()
+                            .putBoolean("connect_consent_shown", true).apply()
+                    }
+                    pendingFirstConnect = false
+                    startAfterConsent()
+                },
+                onCancel = { pendingFirstConnect = false },
             )
         }
             NavDisplay(navController = nav) {
@@ -221,6 +255,8 @@ class MainActivity : FragmentActivity() {
                         onScan = { nav.push(Route.Scanner) },
                         onEditGroup = { groupId -> nav.push(Route.GroupEdit(groupId)) },
                         onAddSubscription = { pendingAddSubscription = true },
+                        vpnDenied = vpnDenied,
+                        onDismissVpnDenied = { vpnDenied = false },
                     )
                 }
                 entry<Route.ProtocolEditCompose> { route ->
@@ -387,6 +423,15 @@ class MainActivity : FragmentActivity() {
 
     /** Wi-Fi rules of the selected profile's routing ask for location access once before a start from here. */
     private fun startFromUi() {
+        // The first connect explains what the VPN consent is for; "don't remind" skips it afterwards.
+        if (!getSharedPreferences("first_start", MODE_PRIVATE).getBoolean("connect_consent_shown", false)) {
+            pendingFirstConnect = true
+            return
+        }
+        startAfterConsent()
+    }
+
+    private fun startAfterConsent() {
         if (DataStore.wifiPermissionAsked || WifiStateAccess.status(this) == WifiStateAccess.Status.OK) {
             launchConnect()
             return
@@ -509,7 +554,8 @@ class MainActivity : FragmentActivity() {
             )
             "backgroundRestrictions" -> io.nekohasekai.sagernet.utils.OemBackground.open(this)
             "proxyApps" -> {
-                DataStore.proxyApps = true
+                // The row body opens the app list; the switch beside it owns the on/off (the View
+                // switch turned the mode on as it opened the list — the divided row keeps them apart).
                 nav.push(Route.PerApp)
             }
             "settingsWarp" -> nav.push(Route.Warp)

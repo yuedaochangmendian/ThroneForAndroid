@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -25,13 +24,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.MarqueeText
 import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -40,6 +39,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Info
 import io.github.suqi8.coui.kmp.icon.extended.Notes
 import io.github.suqi8.coui.kmp.icon.extended.Pause
 import io.github.suqi8.coui.kmp.icon.extended.Play
+import io.github.suqi8.coui.kmp.preference.StatusSwitchingPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.BaseService
@@ -70,10 +70,12 @@ fun HomeGraphCard(onOpen: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 /**
- * The home connection card: the connection state on the left (state, selected profile, latency), the
- * circular start/stop button on the right. Tapping anywhere but the button starts a URL test — of the
- * running connection when the service is up, otherwise of the selected profile. It is a plain list
- * item at the bottom of the home page, not a floating capsule.
+ * The home connection card: the official [StatusSwitchingPreference] connection row — the state as
+ * the row title, the selected profile and latency as its summary, the start/stop control on the
+ * right (a filled circular Play/Pause, the COUI rotating indicator while connecting or stopping).
+ * Tapping anywhere but the button starts a URL test — of the running connection when the service is
+ * up, otherwise of the selected profile. It is a plain list item at the bottom of the home page,
+ * not a floating capsule.
  *
  * The latency shown here is re-read from the profile row whenever [TestSessionClient] reports a
  * result: :bg persists results to `ProxyEntity.latency` without bumping the Compose data version.
@@ -118,47 +120,42 @@ fun HomeStartCard(onStartRequest: () -> Unit, modifier: Modifier = Modifier) {
     }
 
     val colors = COUITheme.colorScheme
+    val switching = state == BaseService.State.Connecting || state == BaseService.State.Stopping
+    val latency = latencyText(profile?.latency ?: 0, testState.running)
     Card(
-        onClick = onTap,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .padding(bottom = 12.dp),
     ) {
+        // The official status row owns the end widget (the rotating indicator while switching), so the
+        // start/stop circle sits in a row beside it: state / node / latency on the left, the 56dp
+        // Play/Pause circle on the right, the whole card body still tests latency.
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = serviceStateLabel(state),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.labelPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (title.isNotBlank()) {
-                    Text(
-                        text = title,
-                        modifier = Modifier.padding(top = 2.dp),
-                        fontSize = 13.sp,
-                        color = colors.labelSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    text = latencyText(profile?.latency ?: 0, testState.running),
-                    modifier = Modifier.padding(top = 2.dp),
-                    fontSize = 12.sp,
-                    color = colors.labelTertiary,
-                    maxLines = 1,
-                )
-            }
-            Spacer(Modifier.width(16.dp))
+            StatusSwitchingPreference(
+                modifier = Modifier.weight(1f),
+                title = serviceStateLabel(state),
+                summary = latency,
+                switching = switching,
+                cardListPosition = CardListPosition.Full,
+                onClick = onTap,
+                // The selected node under the state title: long subscription names run as the official marquee.
+                bottomAction = if (title.isNotBlank()) {
+                    {
+                        MarqueeText(
+                            text = title,
+                            style = COUITheme.textStyles.bodyS,
+                            color = colors.labelSecondary,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                } else {
+                    null
+                },
+            )
             Surface(
                 onClick = { if (state.canStop) ServiceBridge.stop() else onStartRequest() },
                 modifier = Modifier.size(56.dp),

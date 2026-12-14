@@ -17,8 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.InstallLoadState
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextField
+import io.github.suqi8.coui.kmp.preference.LoadInstallProgressPreference
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
@@ -121,15 +123,25 @@ internal fun RuleSetPickerDialog(
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     val refreshError = error
-                    BasicComponent(
+                    // The repository download as the official progress row: Updating while it runs,
+                    // Retry after a failure (the error text stays in the summary).
+                    LoadInstallProgressPreference(
                         title = stringResource(R.string.route_update_rule_sets),
-                        summary = when {
-                            refreshing -> stringResource(R.string.route_repo_running)
-                            refreshError != null -> stringResource(R.string.route_repo_failed, refreshError)
-                            else -> null
+                        summary = refreshError?.let { stringResource(R.string.route_repo_failed, it) },
+                        progressText = stringResource(
+                            when {
+                                refreshing -> R.string.coui_update_running
+                                refreshError != null -> R.string.coui_update_retry
+                                else -> R.string.coui_update_now
+                            },
+                        ),
+                        state = when {
+                            refreshing -> InstallLoadState.Loading
+                            refreshError != null -> InstallLoadState.Failed
+                            else -> InstallLoadState.Idle
                         },
                         enabled = !refreshing,
-                        onClick = {
+                        onProgressClick = {
                             if (!refreshing) {
                                 scope.launch {
                                     refreshing = true

@@ -16,7 +16,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
-import io.github.suqi8.coui.kmp.basic.TextButton
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Copy
+import io.github.suqi8.coui.kmp.icon.extended.Paste
 import io.github.suqi8.coui.kmp.preference.CheckboxPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
@@ -71,22 +73,31 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onBack = onBack,
         wide = isWideWindow(),
         actions = {
-            TextButton(text = stringResource(R.string.action_import), onClick = {
-                val text = SagerNet.getClipboardText()
-                val lines = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-                if (lines.isEmpty()) return@TextButton
-                val mode = lines.firstOrNull()?.toBooleanStrictOrNull()
-                val names = (if (mode == null) lines else lines.drop(1))
-                    .filter { it != RouteRule.UNKNOWN_PACKAGE && PackageNameInput.isPackageName(it) }
-                if (mode != null) {
-                    bypass = mode
-                    DataStore.bypass = mode
-                }
-                save(names.toSet())
-            })
-            TextButton(text = stringResource(R.string.action_export_clipboard), onClick = {
-                SagerNet.trySetPrimaryClip("$bypass\n${DataStore.individual}")
-            })
+            // Clipboard import / export as the same circular icon buttons the editors' top bars use.
+            CouiCircleAction(
+                icon = COUIIcons.Paste,
+                contentDescription = stringResource(R.string.action_import),
+                onClick = {
+                    val text = SagerNet.getClipboardText()
+                    val lines = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+                    if (lines.isEmpty()) return@CouiCircleAction
+                    val mode = lines.firstOrNull()?.toBooleanStrictOrNull()
+                    val names = (if (mode == null) lines else lines.drop(1))
+                        .filter { it != RouteRule.UNKNOWN_PACKAGE && PackageNameInput.isPackageName(it) }
+                    if (mode != null) {
+                        bypass = mode
+                        DataStore.bypass = mode
+                    }
+                    save(names.toSet())
+                },
+            )
+            CouiCircleAction(
+                icon = COUIIcons.Copy,
+                contentDescription = stringResource(R.string.action_export_clipboard),
+                onClick = {
+                    SagerNet.trySetPrimaryClip("$bypass\n${DataStore.individual}")
+                },
+            )
         },
         overlays = {
             if (confirmClear) {

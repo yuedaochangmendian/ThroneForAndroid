@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.coui
 
 import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -20,12 +19,13 @@ import androidx.preference.PreferenceDataStore
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.expandableGroup
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Delete
 import io.github.suqi8.coui.kmp.icon.extended.Ok
-import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import io.github.suqi8.coui.kmp.preference.ActivityDialogPreference
 import io.github.suqi8.coui.kmp.preference.ListPreferenceEntry
 import io.github.suqi8.coui.kmp.preference.MultiSelectListPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
@@ -122,10 +122,7 @@ private class GroupRowContext(
     val routeTip: String,
     val noneLabel: String,
     val proxyLabels: Map<Long, String>,
-    val advanced: Boolean,
-    val advancedSetCount: Int,
-    val advancedHide: String,
-    val advancedShow: String,
+    val proxyChoices: List<ProfileChoice>,
     val typeExcludeIds: List<String>,
     val typeExcludeLabels: List<String>,
     val excludeEmpty: String,
@@ -135,9 +132,8 @@ private class GroupRowContext(
     val enabled: (SettingRow) -> Boolean,
     val onText: (SettingRow) -> Unit,
     val onMenu: (SettingRow) -> Unit,
-    val onProxy: (String) -> Unit,
+    val onProxyPicked: (String, Int) -> Unit,
     val onRoute: () -> Unit,
-    val onAdvanced: () -> Unit,
     val onSwitch: (String, Boolean) -> Unit,
     val onStringSet: (String, Set<String>) -> Unit,
 )
@@ -175,7 +171,6 @@ fun GroupEditPage(
 
     var textRow by remember { mutableStateOf<SettingRow?>(null) }
     var menuRow by remember { mutableStateOf<SettingRow?>(null) }
-    var proxyPick by remember { mutableStateOf<String?>(null) }
     var proxyChoices by remember { mutableStateOf<List<ProfileChoice>>(emptyList()) }
     var routePick by remember { mutableStateOf(false) }
     var deleteSummary by remember { mutableStateOf<String?>(null) }
@@ -304,6 +299,16 @@ fun GroupEditPage(
                 if (id > 0) proxyLabel(id)?.let { labels[id] = it }
             }
             proxyLabels = labels
+            // The full-page front/landing picker lists every node; load them with the editor.
+            val groupsById = GroupRepo.all().associateBy { it.id }
+            proxyChoices = SagerDatabase.proxyDao.getAll().mapNotNull { profile ->
+                val g = groupsById[profile.groupId] ?: return@mapNotNull null
+                ProfileChoice(
+                    profile.id,
+                    "[" + g.displayName() + "] " + profile.displayName(),
+                    profile.type == AUTO_SELECTOR,
+                )
+            }.sortedBy { it.label }
             groupCount = GroupRepo.ids().size
             val identity = RequestIdentity.resolve(null)
             defaults = GroupDefaults(
@@ -406,6 +411,13 @@ fun GroupEditPage(
 
     val protocolIds = SubscriptionNameFilter.PROTOCOLS.map { it.id } + unknownTypes
     val protocolLabels = SubscriptionNameFilter.PROTOCOLS.map { context.getString(it.label) } + unknownTypes
+    // expandableGroup is a plain LazyListScope extension: resolve its strings here in composition.
+    val advancedTitle = if (advancedSetCount > 0) {
+        stringResource(R.string.grp_advanced_count, advancedSetCount)
+    } else stringResource(R.string.grp_advanced)
+    val advancedSummary = stringResource(
+        if (advanced) R.string.grp_advanced_hide else R.string.grp_advanced_show,
+    )
 
     val enabledFor: (SettingRow) -> Boolean = { row ->
         when {
@@ -427,10 +439,7 @@ fun GroupEditPage(
         routeTip = stringResource(R.string.grp_route_profile_tip),
         noneLabel = stringResource(R.string.grp_none),
         proxyLabels = proxyLabels,
-        advanced = advanced,
-        advancedSetCount = advancedSetCount,
-        advancedHide = stringResource(R.string.grp_advanced_hide),
-        advancedShow = stringResource(R.string.grp_advanced_show),
+        proxyChoices = proxyChoices,
         typeExcludeIds = protocolIds,
         typeExcludeLabels = protocolLabels,
         excludeEmpty = excludeEmpty,
@@ -440,25 +449,18 @@ fun GroupEditPage(
         enabled = enabledFor,
         onText = { textRow = it },
         onMenu = { menuRow = it },
-        onProxy = { key ->
-            runOnDefaultDispatcher {
-                val groups = GroupRepo.all().associateBy { it.id }
-                val choices = SagerDatabase.proxyDao.getAll().mapNotNull { profile ->
-                    val group = groups[profile.groupId] ?: return@mapNotNull null
-                    ProfileChoice(
-                        profile.id,
-                        "[" + group.displayName() + "] " + profile.displayName(),
-                        profile.type == AUTO_SELECTOR,
-                    )
-                }.sortedBy { it.label }
-                withContext(Dispatchers.Main) {
-                    proxyChoices = choices
-                    proxyPick = key
+        onProxyPicked = { key, i ->
+            if (i == 0) {
+                writeString(key, "-1")
+            } else {
+                val choice = proxyChoices.getOrNull(i - 1)
+                if (choice != null && !choice.autoSelector) {
+                    writeString(key, choice.id.toString())
+                    proxyLabels = proxyLabels + (choice.id to choice.label)
                 }
             }
         },
         onRoute = { routePick = true },
-        onAdvanced = { advanced = !advanced },
         onSwitch = { key, value -> writeBool(key, value) },
         onStringSet = { key, values -> writeStringSet(key, values) },
     )
@@ -562,34 +564,6 @@ fun GroupEditPage(
                     onDismiss = { menuRow = null },
                 )
             }
-            val pick = proxyPick
-            if (pick != null) {
-                val title = sections.firstNotNullOfOrNull { section ->
-                    section.rows.firstOrNull { it.key == pick }?.title
-                } ?: stringResource(R.string.route_profile)
-                CouiChoiceDialog(
-                    show = true,
-                    title = title,
-                    items = listOf(stringResource(R.string.grp_none)) + proxyChoices.map { it.label },
-                    onPick = { i ->
-                        if (i == 0) {
-                            writeString(pick, "-1")
-                        } else {
-                            val choice = proxyChoices.getOrNull(i - 1)
-                            if (choice != null) {
-                                if (choice.autoSelector) {
-                                    Toast.makeText(context, R.string.grp_no_auto_selector, Toast.LENGTH_LONG).show()
-                                } else {
-                                    writeString(pick, choice.id.toString())
-                                    proxyLabels = proxyLabels + (choice.id to choice.label)
-                                }
-                            }
-                        }
-                        proxyPick = null
-                    },
-                    onDismiss = { proxyPick = null },
-                )
-            }
             if (routePick) {
                 CouiChoiceDialog(
                     show = true,
@@ -639,6 +613,8 @@ fun GroupEditPage(
                 Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                     CardListGroup {
                         section.rows.forEachIndexed { index, row ->
+                            // The Advanced toggle row is the expandable group's header below, not a card row.
+                            if (row.key == KEY_ADVANCED_TOGGLE) return@forEachIndexed
                             item(key = "row-$prefix-$index-${row.key}") { GroupRow(row, rowContext) }
                         }
                     }
@@ -655,7 +631,27 @@ fun GroupEditPage(
         sectionRows("common", common)
         if (subscription) {
             sectionRows("subscription", subscriptionSection)
-            if (advanced) advancedSections.forEachIndexed { i, section -> sectionRows("advanced-$i", section) }
+            // The request / update options fold into the official expandable group.
+            expandableGroup(
+                key = "group-advanced",
+                title = advancedTitle,
+                summary = advancedSummary,
+                expanded = advanced,
+                onExpandedChange = { advanced = it },
+            ) {
+                advancedSections.forEachIndexed { i, section ->
+                    if (section.title != null) {
+                        PreferenceCategory(title = section.title)
+                    }
+                    Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                        CardListGroup {
+                            section.rows.forEachIndexed { index, row ->
+                                item(key = "advrow-$i-$index-${row.key}") { GroupRow(row, rowContext) }
+                            }
+                        }
+                    }
+                }
+            }
             sectionRows("filter", filterSection)
         }
         // Safety net: anything the titles above did not match is still shown, never lost.
@@ -674,27 +670,33 @@ private fun GroupRow(row: SettingRow, ctx: GroupRowContext) {
     when (key) {
         KEY_FRONT, KEY_LANDING -> {
             val id = remember(ctx.revision, key) { proxyId(ctx.store, key) }
-            val label = if (id <= 0) {
-                ctx.noneLabel
-            } else {
-                ctx.proxyLabels[id] ?: ctx.context.getString(R.string.grp_missing_profile, id)
-            }
-            BasicComponent(title = row.title, summary = label, onClick = { ctx.onProxy(key) })
+            // The official full-page single-choice list: a subscription can hold hundreds of nodes,
+            // the wrong surface for a small popup dialog. Auto selectors cannot hold a fixed slot.
+            // A stored id no longer in the list selects nothing (the summary says "missing profile").
+            val entries = listOf(ListPreferenceEntry(ctx.noneLabel)) +
+                ctx.proxyChoices.map { ListPreferenceEntry(it.label, enabled = !it.autoSelector) }
+            val selectedIndex = if (id <= 0) 0 else ctx.proxyChoices.indexOfFirst { it.id == id } + 1
+            ActivityDialogPreference(
+                entries = entries,
+                selectedIndex = selectedIndex,
+                onSelectedIndexChange = { i -> ctx.onProxyPicked(key, i) },
+                title = row.title,
+                dialogTitle = row.title,
+                summary = if (id <= 0) {
+                    ctx.noneLabel
+                } else {
+                    ctx.proxyLabels[id] ?: ctx.context.getString(R.string.grp_missing_profile, id)
+                },
+                showValue = false,
+                enabled = enabled,
+            )
         }
         KEY_ROUTE -> BasicComponent(
             title = row.title,
             summary = ctx.routeLabel + "\n" + ctx.routeTip,
             onClick = ctx.onRoute,
         )
-        KEY_ADVANCED_TOGGLE -> ArrowPreference(
-            title = if (ctx.advancedSetCount > 0) {
-                ctx.context.getString(R.string.grp_advanced_count, ctx.advancedSetCount)
-            } else {
-                ctx.context.getString(R.string.grp_advanced)
-            },
-            summary = if (ctx.advanced) ctx.advancedHide else ctx.advancedShow,
-            onClick = ctx.onAdvanced,
-        )
+        KEY_ADVANCED_TOGGLE -> { /* the expandable group's header owns this row */ }
         KEY_TYPE_EXCLUDE -> {
             val chosen = remember(ctx.revision) {
                 ctx.store.getStringSet(KEY_TYPE_EXCLUDE, null) ?: emptySet()

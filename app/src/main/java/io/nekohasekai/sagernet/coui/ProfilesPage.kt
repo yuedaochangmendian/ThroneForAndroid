@@ -1,10 +1,12 @@
 package io.nekohasekai.sagernet.coui
 
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,20 +31,26 @@ import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.ChipTabRow
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
-import io.github.suqi8.coui.kmp.basic.TabRow
+import io.github.suqi8.coui.kmp.basic.SwipeAction
+import io.github.suqi8.coui.kmp.basic.SwipeActionItem
+import io.github.suqi8.coui.kmp.basic.TagView
+import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
 import io.github.suqi8.coui.kmp.icon.extended.Edit
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * The profiles page: group tabs over the member list, the running profile marked, tap to switch,
- * the subscription card on top when the group is one. Selection writes through the same
+ * The profiles page: group chip tabs over the member list, the running profile marked, tap to switch,
+ * swipe left to edit / remove, pull down to URL-test the group. Selection writes through the same
  * [ServiceBridge.switchProfile] the notification's switch action uses. Used as the 配置 tab
  * (`onBack == null`) and as a pushed page.
  */
@@ -78,12 +86,32 @@ fun ProfilesPage(
     val runningId = remember(revision) { ProfileManager.runningProfileId() }
     var deleteTarget by remember { mutableStateOf<ProxyEntity?>(null) }
     var addMenu by remember { mutableStateOf(false) }
+    // The pull gesture tests the group; the spinner follows the session, not the fire-and-forget call.
+    val testing = testState.running
+    var refreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(refreshing, testing) {
+        if (refreshing && !testing) {
+            // The session publishes its running state synchronously on start; a beat later it is
+            // still false only when the test already finished (or never started).
+            delay(400)
+            refreshing = false
+        }
+    }
 
     CouiPage(
         title = stringResource(R.string.menu_configuration),
         modifier = modifier,
         onBack = onBack,
         wide = isWideWindow(),
+        isRefreshing = refreshing,
+        onRefresh = {
+            val g = group
+            if (g != null && TestSessionClient.startGroup(TestSpec.KIND_URL, g.id)) {
+                refreshing = true
+            } else if (g != null) {
+                Toast.makeText(context, R.string.profiles_test_busy, Toast.LENGTH_SHORT).show()
+            }
+        },
         actions = {
             IconButton(onClick = { addMenu = true }) {
                 Icon(imageVector = COUIIcons.Add, contentDescription = stringResource(R.string.add_profile))
@@ -157,14 +185,14 @@ fun ProfilesPage(
     ) {
         if (groups.size > 1) {
             item(key = "tabs") {
-                TabRow(
+                ChipTabRow(
                     tabs = groups.map { it.displayName() },
                     selectedTabIndex = groupIndex,
                     onTabSelected = { index ->
                         groupIndex = index
                         groups.getOrNull(index)?.let { GroupRepo.setCurrent(it.id) }
                     },
-                    modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+                    modifier = Modifier.padding(bottom = 12.dp),
                 )
             }
         }
@@ -190,24 +218,44 @@ fun ProfilesPage(
                     CardListGroup {
                         profiles.forEachIndexed { index, profile ->
                             item(key = "p-${profile.id}") {
-                                RadioButtonPreference(
-                                    title = profile.displayName(),
-                                    selected = profile.id == selectedId,
-                                    onClick = {
-                                        if (profile.id != selectedId) ServiceBridge.switchProfile(profile.id)
+                                val rowColor = COUITheme.colorScheme.cardBackground
+                                val swipeState = rememberSwipeActionItemState()
+                                val editLabel = stringResource(R.string.edit)
+                                SwipeActionItem(
+                                    actions = listOf(
+                                        SwipeAction(label = editLabel, color = COUITheme.colorScheme.primary),
+                                    ),
+                                    onActionClick = { i ->
+                                        scope.launch { swipeState.close() }
+                                        if (i == 0) onEdit(profile)
                                     },
-                                    summary = profileSummary(context, profile, profile.id == runningId),
-                                    // The radio selects; this edits. Without it the selected profile's row did
-                                    // nothing and the protocol editor was unreachable from the list.
-                                    endActions = {
-                                        IconButton(onClick = { onEdit(profile) }) {
-                                            Icon(
-                                                imageVector = COUIIcons.Edit,
-                                                contentDescription = stringResource(R.string.edit),
-                                            )
-                                        }
-                                    },
-                                )
+                                    state = swipeState,
+                                    onDelete = { deleteTarget = profile },
+                                    deleteContentDescription = stringResource(R.string.delete),
+                                ) {
+                                    RadioButtonPreference(
+                                        modifier = Modifier.background(rowColor),
+                                        title = profile.displayName(),
+                                        selected = profile.id == selectedId,
+                                        onClick = {
+                                            if (profile.id != selectedId) ServiceBridge.switchProfile(profile.id)
+                                        },
+                                        summary = profileSummary(context, profile, profile.id == runningId),
+                                        // The protocol as the official tag beside the radio; long node names
+                                        // keep the row's ellipsis (the marquee runs on the home card).
+                                        startAction = {
+                                            TagView(text = profile.displayType())
+                                        },
+                                        endActions = {
+                                            IconButton(onClick = { onEdit(profile) }) {
+                                                Icon(
+                                                    imageVector = COUIIcons.Edit,
+                                                    contentDescription = stringResource(R.string.edit),
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -219,10 +267,9 @@ fun ProfilesPage(
     }
 }
 
-/** The row's second line: type · address · latency (the desktop's result line, condensed). */
+/** The row's second line: address · latency (the desktop's result line, condensed; the type is the tag). */
 private fun profileSummary(context: android.content.Context, profile: ProxyEntity, running: Boolean): String {
     val parts = ArrayList<String>()
-    parts += profile.displayType()
     val address = profile.displayAddress()
     if (address.isNotEmpty()) parts += address
     val latency = profile.latency

@@ -16,7 +16,9 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.SlideSelectPreference
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.github.suqi8.coui.kmp.preference.SwitchWithDividerPreference
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 
@@ -178,10 +180,16 @@ private fun SettingRowView(
             val checked = remember(revision, row.key) {
                 if (virtual) VirtualSettings.bool(row.key!!) else SettingValues.boolValue(row.key ?: "", default)
             }
-            // Apps VPN mode is a page, not a bare toggle: the View switch opened the app list, which owns the
-            // on/off and mode controls. Rendering it as a switch here left the per-app page unreachable.
+            // Apps VPN mode: the row body opens the app list (which owns the mode controls) while the
+            // switch on the right toggles the mode itself — the official Wi-Fi-style divided row.
             if (row.key in SWITCH_OPENS_PAGE) {
-                ArrowPreference(
+                SwitchWithDividerPreference(
+                    checked = checked,
+                    onCheckedChange = { on ->
+                        row.key?.let { key ->
+                            if (virtual) VirtualSettings.setBool(key, on) else SettingValues.setBool(key, on)
+                        }
+                    },
                     title = row.title,
                     summary = row.summary,
                     enabled = !disabled,
@@ -203,12 +211,31 @@ private fun SettingRowView(
         }
         SettingRow.Kind.MENU -> {
             val value = remember(revision, row.key) { SettingValues.menuSummary(row) }
-            BasicComponent(
-                title = row.title,
-                summary = value ?: row.summary,
-                enabled = !disabled,
-                onClick = onMenu,
-            )
+            // Two- and three-value menus cycle in place (the official slide-select row); longer lists
+            // keep the choice dialog. The cycle only runs when the stored value is one of the entries,
+            // so a foreign value is never silently replaced by entry 0.
+            val values = row.entryValues.ifEmpty { row.entries }
+            val index = remember(revision, row.key) { SettingValues.menuIndex(row) }
+            if (row.entries.size in 2..3 && row.key !in MENU_ALWAYS_DIALOG &&
+                values.size == row.entries.size && index >= 0
+            ) {
+                SlideSelectPreference(
+                    title = row.title,
+                    selectionText = value ?: row.summary,
+                    enabled = !disabled,
+                    onClick = {
+                        val key = row.key ?: return@SlideSelectPreference
+                        values.getOrNull((index + 1) % values.size)?.let { SettingValues.setRaw(key, it) }
+                    },
+                )
+            } else {
+                BasicComponent(
+                    title = row.title,
+                    summary = value ?: row.summary,
+                    enabled = !disabled,
+                    onClick = onMenu,
+                )
+            }
         }
         SettingRow.Kind.TEXT, SettingRow.Kind.LIST_TEXT, SettingRow.Kind.NUMBER -> {
             val virtual = VirtualSettings.handles(row.key)
@@ -264,11 +291,19 @@ private fun SettingRowView(
             )
         }
         SettingRow.Kind.ACTION -> {
-            ArrowPreference(title = row.title, summary = row.summary, enabled = !disabled, onClick = onAction)
+            // The geo-assets download row carries the official progress capsule while it runs.
+            if (row.key == "xrayGeoDownload") {
+                GeoDownloadRow(row = row, enabled = !disabled)
+            } else {
+                ArrowPreference(title = row.title, summary = row.summary, enabled = !disabled, onClick = onAction)
+            }
         }
         SettingRow.Kind.CATEGORY -> { /* headers are sections */ }
     }
 }
 
-/** Switch rows that also navigate when turned on, as the View screens did. */
+/** Switch rows whose body also navigates, rendered as the official divided switch row. */
 private val SWITCH_OPENS_PAGE = setOf("proxyApps")
+
+/** Short menus that still open the dialog (a wrong tap must not silently change the log level). */
+private val MENU_ALWAYS_DIALOG = setOf("log_level", "xray_log_level")

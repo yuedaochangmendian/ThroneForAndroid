@@ -1,3 +1,15 @@
+#### 2.1.1-coui.6
+
+* The connection row is the official StatusSwitchingPreference: the state as the row title, latency as its summary, the selected node as a marquee line under it, the COUI rotating indicator while connecting/stopping, and the same circular start-stop button beside it; a finished connection plays the CompleteState success/failure animation under the card
+* Subscription rows (订阅 tab and groups page) are official download-progress rows fed by the :bg queue: Update / Queued / Updating / Retry capsules with the failed state kept until retried; the 订阅 tab shows a red badge while anything is queued or running, and pulling the list down updates every subscription
+* Profiles and groups swipe left: nodes reveal Edit + Remove, groups reveal Remove — both through SwipeActionItem with a confirmation dialog (the delete dialogs that were never wired now have their entry); pulling the profiles list down URL-tests the group with the COUI pull indicator wired to the top bar
+* The first connect asks for informed consent through OverlaySecurityDialog (what the VPN does, where profiles come from, "don't ask me again"); a denied VPN permission keeps a retryable TopTips notice on the home page instead of only a toast
+* URL import is the official OverlayInputDialog with the confirm button live-linked to a non-empty value; the add-subscription dialog uses the same COUI text fields
+* Apps VPN mode is the official SwitchWithDividerPreference (row body opens the app list, the switch owns on/off); two- and three-value menus (service mode, DNS final, VLESS preference, MTU…) cycle in place through SlideSelectPreference, and the night mode cycles its four values the same way
+* The group editor's front/landing pickers are the official full-page ActivityDialogPreference lists (auto selectors disabled); the advanced options of both the group editor and the route rule editor fold into the official expandableGroup with the animated header
+* The profiles group tabs are ChipTabRow capsules; node rows carry the protocol as a TagView; the settings search keeps its committed queries in the official SearchHistory panel (persisted, clearable)
+* Wide windows lay the home page out through the official ListDetailLayout (connection column beside the tools) instead of the hand-written two-column row
+* About opens with the official AppInfoPreference header (icon, name, version with long-press copy); the per-app page's clipboard import/export are Paste/Copy circular icon buttons like the editors' top bars
 #### 2.1.1-coui.5
 
 * Home replicates the reference graph card: a 实时图表 section header, current rates left and Σ session totals right inside a padded 200dp card

@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.coui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,7 +16,6 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
-import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.profiles.SubscriptionInfoCard
 import io.github.suqi8.coui.kmp.basic.BasicComponent
@@ -23,16 +23,20 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.FloatingActionButton
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.SwipeActionItem
+import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import java.text.DateFormat
 import java.util.Date
 
 /**
  * The groups & subscriptions page: every group with its member count, subscriptions with their quota /
- * expiry and update action, "update all", and the add-subscription / new-group entries.
+ * expiry and the official download-progress row, "update all", and the add-subscription / new-group
+ * entries. Swiping a group row left removes it (with confirmation).
  */
 @Composable
 fun GroupsPage(
@@ -45,6 +49,7 @@ fun GroupsPage(
     val dataVersion = rememberDataVersion()
     val groups = remember(dataVersion) { GroupRepo.all() }
     val currentId = remember(dataVersion) { GroupRepo.currentId() }
+    val queue = rememberSubscriptionQueue()
     var deleteTarget by remember { mutableStateOf<ProxyGroup?>(null) }
 
     val subscriptions = groups.filter { it.url.isNotEmpty() }
@@ -98,27 +103,24 @@ fun GroupsPage(
                                             .format(Date(group.subLastUpdate * 1000)),
                                     )
                                 } else ""
-                                ArrowPreference(
-                                    title = group.displayName(),
+                                SubscriptionQueueRow(
+                                    group = group,
+                                    queue = queue,
+                                    current = false,
                                     summary = listOfNotNull(
                                         pluralStringResource(R.plurals.grp_profile_count, count, count),
                                         quota.takeIf { it.isNotEmpty() },
                                         lastUpdate.takeIf { it.isNotEmpty() },
                                     ).joinToString(" · "),
-                                    onClick = { onEditGroup(group.id) },
-                                )
-                            }
-                            item(key = "sub-update-${group.id}") {
-                                BasicComponent(
-                                    title = stringResource(R.string.grp_update_subscription),
-                                    onClick = { SubscriptionClient.refreshGroup(group.id, true) },
+                                    onEdit = { onEditGroup(group.id) },
+                                    onDelete = { deleteTarget = group },
                                 )
                             }
                         }
                         item(key = "sub-update-all") {
                             BasicComponent(
                                 title = stringResource(R.string.update_all_subscription),
-                                onClick = { SubscriptionClient.refreshAll(false) },
+                                onClick = { queue.refreshAll() },
                             )
                         }
                         item(key = "sub-add") {
@@ -141,11 +143,22 @@ fun GroupsPage(
                             val count = remember(dataVersion, group.id) {
                                 SagerDatabase.proxyDao.countByGroup(group.id).toInt()
                             }
-                            ArrowPreference(
-                                title = group.displayName() + if (group.id == currentId) " ✓" else "",
-                                summary = pluralStringResource(R.plurals.grp_profile_count, count, count),
-                                onClick = { onEditGroup(group.id) },
-                            )
+                            val rowColor = COUITheme.colorScheme.cardBackground
+                            val swipeState = rememberSwipeActionItemState()
+                            SwipeActionItem(
+                                actions = emptyList(),
+                                onActionClick = {},
+                                state = swipeState,
+                                onDelete = { deleteTarget = group },
+                                deleteContentDescription = stringResource(R.string.delete),
+                            ) {
+                                ArrowPreference(
+                                    modifier = Modifier.background(rowColor),
+                                    title = group.displayName() + if (group.id == currentId) " ✓" else "",
+                                    summary = pluralStringResource(R.plurals.grp_profile_count, count, count),
+                                    onClick = { onEditGroup(group.id) },
+                                )
+                            }
                         }
                     }
                     item(key = "g-new") {

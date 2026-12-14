@@ -17,6 +17,7 @@ import io.nekohasekai.sagernet.utils.AppLocale
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.SlideSelectPreference
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 
@@ -51,7 +52,6 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             .filter { it.rows.isNotEmpty() }
     }
     val languageIndex = languageValues.indexOf(DataStore.appLanguage).coerceAtLeast(0)
-    var pickNight by remember { mutableStateOf(false) }
     var pickLanguage by remember { mutableStateOf(false) }
 
     CouiPage(
@@ -60,15 +60,6 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onBack = onBack,
         wide = isWideWindow(),
         overlays = {
-            if (pickNight) {
-                CouiChoiceDialog(
-                    show = true,
-                    title = stringResource(R.string.night_mode),
-                    items = nightOptions,
-                    onPick = { CouiAppearance.setNight(it); pickNight = false },
-                    onDismiss = { pickNight = false },
-                )
-            }
             if (pickLanguage) {
                 CouiChoiceDialog(
                     show = true,
@@ -91,10 +82,12 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
                     item(key = "night") {
-                        BasicComponent(
+                        // Four modes cycle in place — the official slide-select row.
+                        SlideSelectPreference(
                             title = stringResource(R.string.night_mode),
-                            summary = nightOptions.getOrElse(night.coerceIn(0, 3)) { "" },
-                            onClick = { pickNight = true },
+                            selectionText = nightOptions.getOrElse(night.coerceIn(0, 3)) { "" },
+                            summary = stringResource(R.string.coui_tab_cycle_hint),
+                            onClick = { CouiAppearance.setNight((night + 1) % nightOptions.size) },
                         )
                     }
                     item(key = "monet") {

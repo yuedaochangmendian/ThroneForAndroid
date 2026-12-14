@@ -3664,4 +3664,27 @@
     <string name="shell_group_network">Network</string>
     <string name="shell_upload">Upload</string>
     <string name="shell_download">Download</string>
+    <string name="coui_pull_to_refresh">Pull down to refresh</string>
+    <string name="coui_release_to_refresh">Release to refresh</string>
+    <string name="coui_refreshing">Refreshing…</string>
+    <string name="coui_refreshed">Refreshed</string>
+    <string name="coui_search_history">Search history</string>
+    <string name="coui_search_history_clear">Clear search history</string>
+    <string name="coui_vpn_denied_tip">The VPN permission was denied, so the connection cannot start.</string>
+    <string name="coui_vpn_denied_action">Retry</string>
+    <string name="coui_connect_success">Connected</string>
+    <string name="coui_connect_failed">Connection failed</string>
+    <string name="coui_update_running">Updating</string>
+    <string name="coui_update_queued">Queued</string>
+    <string name="coui_update_retry">Retry</string>
+    <string name="coui_update_now">Update</string>
+    <string name="coui_first_connect_title">Before you connect</string>
+    <string name="coui_first_connect_summary">Throne routes your traffic through the server you pick. Android will ask you to allow a VPN connection; the traffic is only sent to the servers in your profiles.</string>
+    <string name="coui_first_connect_statement">Profiles and subscriptions come from whoever shared them. Only use servers you trust.</string>
+    <string name="coui_dont_remind">Don\'t ask me again</string>
+    <string name="coui_copy">Copy</string>
+    <string name="coui_copied">Copied</string>
+    <string name="coui_about_license">License</string>
+    <string name="coui_about_core">Core</string>
+    <string name="coui_tab_cycle_hint">Tap to switch</string>
 </resources>

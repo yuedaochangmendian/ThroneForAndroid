@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.coui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -13,15 +14,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.nekohasekai.sagernet.R
+import io.github.suqi8.coui.kmp.basic.TextField
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.layout.DialogDefaults
 import io.github.suqi8.coui.kmp.overlay.OverlayDialog
-import io.github.suqi8.coui.kmp.preference.InputPreference
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 
-/** "Add subscription": URL + optional name + auto-update, the desktop's SubscriptionNewGroup prompt. */
+/**
+ * "Add subscription": a COUI dialog with the URL and optional name as text fields and the auto-update
+ * switch, the confirm button live-linked to a non-empty URL — the desktop's SubscriptionNewGroup prompt.
+ */
 @Composable
 fun AddSubscriptionDialog(
     onDismiss: () -> Unit,
@@ -44,16 +48,15 @@ fun AddSubscriptionDialog(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
             ) {
-                InputPreference(
+                CouiInputField(
                     value = url,
                     onValueChange = { url = it },
-                    title = stringResource(R.string.grp_url),
-                    hint = "https://…",
+                    label = stringResource(R.string.grp_url),
                 )
-                InputPreference(
+                CouiInputField(
                     value = name,
                     onValueChange = { name = it },
-                    title = stringResource(R.string.grp_name),
+                    label = stringResource(R.string.grp_name),
                 )
                 SwitchPreference(
                     checked = autoUpdate,
@@ -77,4 +80,21 @@ fun AddSubscriptionDialog(
             ),
         )
     }
+}
+
+/** A plain single-line COUI text field for the dialog body (InputPreference draws a whole row). */
+@Composable
+private fun CouiInputField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+) {
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        label = label,
+        singleLine = true,
+        showClearButton = true,
+    )
 }

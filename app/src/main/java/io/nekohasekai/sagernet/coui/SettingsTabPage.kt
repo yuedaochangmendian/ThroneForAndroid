@@ -13,11 +13,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.SearchHistory
 import io.github.suqi8.coui.kmp.basic.TopAppBarSearchBar
 import io.github.suqi8.coui.kmp.basic.rememberTopAppBarSearchState
 import io.github.suqi8.coui.kmp.basic.topAppBarSearchContent
@@ -40,10 +42,22 @@ fun SettingsTabPage(
     modifier: Modifier = Modifier,
 ) {
     val dataVersion = rememberDataVersion()
+    val context = LocalContext.current
 
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val searchState = rememberTopAppBarSearchState(active = searching)
+    // The official search-history panel: the last committed queries, persisted across restarts.
+    val historyPrefs = remember { context.getSharedPreferences("coui_search", android.content.Context.MODE_PRIVATE) }
+    var history by remember {
+        mutableStateOf(historyPrefs.getString("history", "").orEmpty().split('\n').filter { it.isNotBlank() })
+    }
+    fun rememberQuery(text: String) {
+        val q = text.trim()
+        if (q.isEmpty()) return
+        history = (listOf(q) + history.filter { it != q }).take(12)
+        historyPrefs.edit().putString("history", history.joinToString("\n")).apply()
+    }
 
     val networkItems = listOf(
         stringResource(R.string.settings_inbound) to SettingsTarget.Inbound,
@@ -121,6 +135,21 @@ fun SettingsTabPage(
                     modifier = Modifier.couiPageScroll(scope).topAppBarSearchResults(searchState),
                     contentPadding = scope.contentPadding,
                 ) {
+                    if (query.isBlank()) {
+                        item(key = "history") {
+                            SearchHistory(
+                                title = stringResource(R.string.coui_search_history),
+                                items = history,
+                                onItemClick = { item -> query = item },
+                                onClear = {
+                                    history = emptyList()
+                                    historyPrefs.edit().remove("history").apply()
+                                },
+                                clearContentDescription = stringResource(R.string.coui_search_history_clear),
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
+                    }
                     items(results.size) { i ->
                         val (label, target) = results[i]
                         Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
@@ -129,6 +158,7 @@ fun SettingsTabPage(
                                     ArrowPreference(
                                         title = label,
                                         onClick = {
+                                            rememberQuery(query)
                                             searching = false
                                             query = ""
                                             if (target != null) onSettings(target) else onOpenProfiles()

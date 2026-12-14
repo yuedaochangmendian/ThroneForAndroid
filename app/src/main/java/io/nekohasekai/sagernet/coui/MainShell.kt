@@ -20,6 +20,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,8 @@ import io.github.suqi8.coui.kmp.icon.extended.Settings
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.group.SubscriptionClient
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
 /** The four shell tabs; each is a page of the [HorizontalPager] behind the floating bar. */
@@ -79,12 +82,16 @@ fun MainShell(
     onScan: () -> Unit,
     onEditGroup: (Long) -> Unit,
     onAddSubscription: () -> Unit,
+    vpnDenied: Boolean = false,
+    onDismissVpnDenied: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val wide = isWideWindow()
     val pagerState = rememberPagerState { ShellTab.entries.size }
     val current = pagerState.currentPage
     val scope = rememberCoroutineScope()
+    // The subscription queue feeds the 订阅 tab's badge: a red dot while anything is queued or running.
+    val queueStates by SubscriptionClient.states.collectAsStateWithLifecycle()
 
     val backdrop = rememberPageBackdrop()
     val materialBackdrop = rememberMaterialBackdropProvider(backdrop)
@@ -118,6 +125,8 @@ fun MainShell(
                             ShellTab.Home -> HomeTabPage(
                                 onTools = onTools,
                                 onStartRequest = onStartRequest,
+                                vpnDenied = vpnDenied,
+                                onDismissVpnDenied = onDismissVpnDenied,
                                 bottomInset = bottomInset,
                             )
                             ShellTab.Profiles -> ProfilesPage(
@@ -157,6 +166,7 @@ fun MainShell(
                             onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
                             icon = tabIcon(tab),
                             label = stringResource(tab.labelRes),
+                            badge = if (tab == ShellTab.Subscriptions && queueStates.isNotEmpty()) 0 else null,
                         )
                     }
                 }

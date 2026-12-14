@@ -1,9 +1,11 @@
 package io.nekohasekai.sagernet.coui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,20 +19,27 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.SwipeActionItem
+import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.GroupRepo
+import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
-import io.nekohasekai.sagernet.group.SubscriptionClient
+import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
 
 /**
- * The 订阅 tab: every group in two sections — subscription groups (URL, last update, profile count)
- * and normal groups. Tapping a group opens its editor; the add actions create a subscription / group.
+ * The 订阅 tab: every group in two sections — subscription groups (URL, last update, profile count,
+ * the official download-progress row fed by the :bg queue state) and normal groups. Tapping a group
+ * opens its editor; swiping a row left removes it (with confirmation); pulling down updates every
+ * subscription. The add actions create a subscription / group.
  */
 @Composable
 fun SubscriptionsPage(
@@ -42,15 +51,30 @@ fun SubscriptionsPage(
     val dataVersion = rememberDataVersion()
     val groups = remember(dataVersion) { GroupRepo.all() }
     val currentId = remember(dataVersion) { GroupRepo.currentId() }
+    val queue = rememberSubscriptionQueue()
 
     val subscriptions = groups.filter { it.url.isNotEmpty() }
     val plainGroups = groups.filter { it.url.isEmpty() }
     var addMenu by remember { mutableStateOf(false) }
+    var deleteTarget by remember { mutableStateOf<ProxyGroup?>(null) }
+    // The pull gesture's own spinner: the queue is fire-and-forget, so hold it until every gid left the queue.
+    var refreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(refreshing, queue.states) {
+        if (refreshing && queue.states.isEmpty()) {
+            delay(400)
+            refreshing = false
+        }
+    }
 
     CouiPage(
         title = stringResource(R.string.subscriptions),
         modifier = modifier,
         wide = isWideWindow(),
+        isRefreshing = refreshing,
+        onRefresh = {
+            refreshing = true
+            queue.refreshAll()
+        },
         actions = {
             IconButton(onClick = { addMenu = true }) {
                 Icon(imageVector = COUIIcons.Add, contentDescription = stringResource(R.string.grp_add_subscription))
@@ -71,10 +95,26 @@ fun SubscriptionsPage(
                         when (i) {
                             0 -> onAddSubscription()
                             1 -> onEditGroup(0L)
-                            2 -> SubscriptionClient.refreshAll(false)
+                            2 -> queue.refreshAll()
                         }
                     },
                     onDismiss = { addMenu = false },
+                )
+            }
+            val target = deleteTarget
+            if (target != null) {
+                CouiConfirmDialog(
+                    show = true,
+                    title = stringResource(R.string.delete),
+                    summary = target.displayName(),
+                    confirmText = stringResource(R.string.delete),
+                    cancelText = stringResource(android.R.string.cancel),
+                    destructive = true,
+                    onConfirm = {
+                        deleteTarget = null
+                        runOnDefaultDispatcher { GroupRepo.delete(target.id) }
+                    },
+                    onDismiss = { deleteTarget = null },
                 )
             }
         },
@@ -97,14 +137,17 @@ fun SubscriptionsPage(
                             } else {
                                 ""
                             }
-                            ArrowPreference(
-                                title = group.displayName() + if (group.id == currentId) " ✓" else "",
+                            SubscriptionQueueRow(
+                                group = group,
+                                queue = queue,
+                                current = group.id == currentId,
                                 summary = listOfNotNull(
                                     group.url.takeIf { it.isNotEmpty() },
                                     pluralStringResource(R.plurals.grp_profile_count, count, count),
                                     lastUpdate.takeIf { it.isNotEmpty() },
                                 ).joinToString(" · "),
-                                onClick = { onEditGroup(group.id) },
+                                onEdit = { onEditGroup(group.id) },
+                                onDelete = { deleteTarget = group },
                             )
                         }
                     }
@@ -121,11 +164,22 @@ fun SubscriptionsPage(
                             val count = remember(dataVersion, group.id) {
                                 SagerDatabase.proxyDao.countByGroup(group.id).toInt()
                             }
-                            ArrowPreference(
-                                title = group.displayName() + if (group.id == currentId) " ✓" else "",
-                                summary = pluralStringResource(R.plurals.grp_profile_count, count, count),
-                                onClick = { onEditGroup(group.id) },
-                            )
+                            val rowColor = COUITheme.colorScheme.cardBackground
+                            val swipeState = rememberSwipeActionItemState()
+                            SwipeActionItem(
+                                actions = emptyList(),
+                                onActionClick = {},
+                                state = swipeState,
+                                onDelete = { deleteTarget = group },
+                                deleteContentDescription = stringResource(R.string.delete),
+                            ) {
+                                ArrowPreference(
+                                    modifier = Modifier.background(rowColor),
+                                    title = group.displayName() + if (group.id == currentId) " ✓" else "",
+                                    summary = pluralStringResource(R.plurals.grp_profile_count, count, count),
+                                    onClick = { onEditGroup(group.id) },
+                                )
+                            }
                         }
                     }
                 }

@@ -3413,4 +3413,27 @@
     <string name="shell_group_network">网络</string>
     <string name="shell_upload">上传</string>
     <string name="shell_download">下载</string>
+    <string name="coui_pull_to_refresh">下拉刷新</string>
+    <string name="coui_release_to_refresh">松开刷新</string>
+    <string name="coui_refreshing">正在刷新…</string>
+    <string name="coui_refreshed">刷新完成</string>
+    <string name="coui_search_history">搜索历史</string>
+    <string name="coui_search_history_clear">清空搜索历史</string>
+    <string name="coui_vpn_denied_tip">VPN 权限被拒绝，无法建立连接。</string>
+    <string name="coui_vpn_denied_action">重试</string>
+    <string name="coui_connect_success">已连接</string>
+    <string name="coui_connect_failed">连接失败</string>
+    <string name="coui_update_running">更新中</string>
+    <string name="coui_update_queued">排队中</string>
+    <string name="coui_update_retry">重试</string>
+    <string name="coui_update_now">更新</string>
+    <string name="coui_first_connect_title">连接之前</string>
+    <string name="coui_first_connect_summary">Throne 会把流量经由你选择的服务器转发。Android 会请求允许建立 VPN 连接；流量只会发往你配置中的服务器。</string>
+    <string name="coui_first_connect_statement">配置与订阅来自分享者。请只使用你信任的服务器。</string>
+    <string name="coui_dont_remind">不再提醒</string>
+    <string name="coui_copy">复制</string>
+    <string name="coui_copied">已复制</string>
+    <string name="coui_about_license">许可证</string>
+    <string name="coui_about_core">内核</string>
+    <string name="coui_tab_cycle_hint">点按切换</string>
 </resources>
