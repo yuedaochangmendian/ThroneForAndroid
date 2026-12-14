@@ -326,7 +326,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     /**
      * DatabaseManager::applyMigrations and SettingsRepo::load on the rows of [db]: simple_dl_url's old default moves to
      * 5mb once ([MarkerEntity.SIMPLE_DL_URL_5MB]), a url_test_timeout_ms of the old 5000 default rises to the
-     * current one once ([MarkerEntity.URL_TEST_TIMEOUT_5S]), the old graph window index becomes traffic_graph_seconds and the
+     * current one once ([MarkerEntity.URL_TEST_TIMEOUT_5S]), the stock test url/timeout/concurrency move to the
+     * current defaults once ([MarkerEntity.TEST_DEFAULTS_2026_12]), the old graph window index becomes traffic_graph_seconds and the
      * retired rows go. Runs as SagerDatabase.instance opens (so on raw SQL, never through the store) and after a restore.
      */
     fun migrateSettings(db: SupportSQLiteDatabase) {
@@ -357,6 +358,20 @@ object DataStore : OnPreferenceDataStoreChangeListener {
                 // 5000 was the old default; a user's own value (anything else) stays even when lower.
                 if (saved != null && saved in 1..5000) write(timeout.key, timeout.encodedDefault)
                 mark(MarkerEntity.URL_TEST_TIMEOUT_5S)
+            }
+            if (!marked(MarkerEntity.TEST_DEFAULTS_2026_12)) {
+                // Only the stock values move: the cleartext gstatic probe (reset on some networks), the
+                // 5s/8s budget that cut slow nodes off, and ten probes starving a phone uplink.
+                val url = SettingsRegistry.TEST_URL
+                if (read(url.key) in SettingsRegistry.OLD_TEST_URLS) write(url.key, url.encodedDefault)
+                val timeout = SettingsRegistry.URL_TEST_TIMEOUT_MS
+                val savedTimeout = read(timeout.key)?.let { SettingsStore.decodeInt(it) }
+                if (savedTimeout == 5000 || savedTimeout == 8000) write(timeout.key, timeout.encodedDefault)
+                val concurrent = SettingsRegistry.TEST_CONCURRENT
+                if (read(concurrent.key)?.let { SettingsStore.decodeInt(it) } == 10) {
+                    write(concurrent.key, concurrent.encodedDefault)
+                }
+                mark(MarkerEntity.TEST_DEFAULTS_2026_12)
             }
             val seconds = SettingsRegistry.TRAFFIC_GRAPH_SECONDS
             if (read(seconds.key) == null) {

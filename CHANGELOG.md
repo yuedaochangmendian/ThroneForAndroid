@@ -1,3 +1,9 @@
+#### 2.1.1-coui.10
+
+* URL test chain investigation (device logs + controlled emulator runs): the probe box itself starts and dials fine — the failures were the probe URL and the budget, not the plumbing. The stock cleartext `http://www.gstatic.com/generate_204` probe is reset (EOF) on restricted networks, and the 5 s budget covers server DNS + dial + TLS + request together, cutting healthy-but-slow nodes off mid-handshake (the device log's 5.0 s direct-dial timeouts). Ten probes at once also starve a phone uplink
+* New stock test defaults: `https://cp.cloudflare.com/` (answers 204 over both http and https on restricted networks), a 10 s whole-probe budget, and 5 concurrent probes. A one-time migration moves only the stock values (http/https gstatic, 5 s/8 s, 10 probes); anything the user chose stays
+* The home card's latency now shows the running connection's own test verdict (the current-connection test is shown, never stored — the card previously kept the profile's last stored probe result, which could read "Unavailable" right after a successful live test)
+
 #### 2.1.1-coui.9
 
 * The profiles node rows follow the reference layout: the node name as the title (▶ marks the running one), protocol · address as the subtitle, the latency capsule and a chevron on the end, and the selected row outlined in the theme colour instead of a radio. The radio, protocol sticker and inline edit button are gone — editing stays in the swipe menu

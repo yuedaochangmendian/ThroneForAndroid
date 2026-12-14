@@ -48,6 +48,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.ui.test.RowPhase
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
 import moe.matsuri.nb4a.Protocols
 
@@ -104,6 +105,9 @@ fun HomeStartCard(onStartRequest: () -> Unit, modifier: Modifier = Modifier) {
 
     val onTap: () -> Unit = {
         when {
+            // The running connection is measured through its own proxy outbound, the same path the
+            // notification's test uses: a probe box would dial the node from scratch (cold DNS + TLS
+            // under the whole budget) and report timeouts the live tunnel does not have.
             state.canStop -> if (!TestSessionClient.startCurrent(TestSpec.KIND_URL)) {
                 Toast.makeText(context, R.string.test_panel_failure_busy, Toast.LENGTH_SHORT).show()
             }
@@ -122,7 +126,12 @@ fun HomeStartCard(onStartRequest: () -> Unit, modifier: Modifier = Modifier) {
 
     val colors = COUITheme.colorScheme
     val switching = state == BaseService.State.Connecting || state == BaseService.State.Stopping
-    val latency = latencyText(profile?.latency ?: 0, profile?.testError, testState.running)
+    // A finished current-connection test is shown, never stored: read its verdict from the session
+    // row, else the card would keep the profile's last stored (probe) result.
+    val currentRow = testState.rows[ProfileManager.runningProfileId()]?.takeIf { it.phase == RowPhase.DONE }
+    val shownLatency = currentRow?.latency ?: profile?.latency ?: 0
+    val shownError = currentRow?.error?.takeIf { it.isNotEmpty() } ?: profile?.testError
+    val latency = latencyText(shownLatency, shownError, testState.running)
     Card(
         modifier = modifier
             .fillMaxWidth()

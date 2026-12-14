@@ -26,6 +26,9 @@ data class MarkerEntity(
 
         /** Set once the old 5000 url_test_timeout_ms default has risen to the registry's current default. */
         const val URL_TEST_TIMEOUT_5S = "migration.url_test_timeout_5s"
+
+        /** Set once the stock test defaults (http gstatic / 5-8s / 10 probes) moved to the current ones. */
+        const val TEST_DEFAULTS_2026_12 = "migration.test_defaults_2026_12"
     }
 
     @androidx.room.Dao

@@ -272,11 +272,15 @@ object SettingsRegistry {
 
     // ------------------------------------------------------------------------------------------------ testing
 
-    // TLS probe: a cleartext http:// GET is reset on some networks (EOF), which read as node failures.
-    // Saved values win over these defaults, so an existing install keeps its own URL and timeout.
-    @JvmField val TEST_URL = string("test_url", "https://www.gstatic.com/generate_204") { it.isNotBlank() }
-    @JvmField val URL_TEST_TIMEOUT_MS = int("url_test_timeout_ms", 8000) { it > 0 }
-    @JvmField val TEST_CONCURRENT = int("test_concurrent", 10) { it > 0 }
+    // The probe URL must answer 204 over both http and https on restricted networks: www.gstatic.com's
+    // cleartext port is reset (EOF) on some of them, which read as node failures. Saved values win over
+    // these defaults, so an existing install keeps its own URL, timeout and concurrency.
+    @JvmField val TEST_URL = string("test_url", "https://cp.cloudflare.com/") { it.isNotBlank() }
+    // The whole probe (server DNS + dial + TLS + request) runs under this budget on a cold cellular
+    // path; 5s cut healthy-but-slow nodes off mid-handshake.
+    @JvmField val URL_TEST_TIMEOUT_MS = int("url_test_timeout_ms", 10000) { it > 0 }
+    // Ten probes at once starve each other on a phone uplink; five still overlap the slow ones.
+    @JvmField val TEST_CONCURRENT = int("test_concurrent", 5) { it > 0 }
     @JvmField val DIRECT_TEST_URL = string("direct_test_url", "")
     /** The Service Check ids turned off (SettingsValues.h service_check_disabled); ids no definitions list are kept. */
     @JvmField val SERVICE_CHECK_DISABLED = stringList("service_check_disabled", emptyList())
@@ -300,6 +304,13 @@ object SettingsRegistry {
 
     /** simple_dl_url's former default, which [DataStore.migrateSettings] moves to the current one once. */
     const val OLD_SIMPLE_DL_URL = "http://cachefly.cachefly.net/1mb.test"
+
+    /** test_url's stock defaults, which [DataStore.migrateSettings] moves to the current one once. */
+    val OLD_TEST_URLS = setOf(
+        "http://www.gstatic.com/generate_204",
+        "https://www.gstatic.com/generate_204",
+        "http://cp.cloudflare.com/",
+    )
 
     // ------------------------------------------------------------------------------------------------ subscriptions
 
