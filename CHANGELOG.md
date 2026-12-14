@@ -1,3 +1,9 @@
+#### 2.1.1-coui.5
+
+* Home replicates the reference graph card: a 实时图表 section header, current rates left and Σ session totals right inside a padded 200dp card
+* The connection control is a normal card at the bottom of the home list (no longer floating, home only): state / profile / latency on the left, a circular start-stop button on the right; tapping the card body still runs the latency test
+* Fixed the sing-box dashboard rendering blank: the panel's html/body/#root height:100% chain resolved to 0 in the WebView, so the whole app had zero height — the page now pins the chain to the real viewport (re-applied on resize). The local API connection (url + secret) is seeded into the panel's own storage so it opens connected, stale service-worker precaches are cleared on open, unpacking moved off the main thread, the page loads once, and load failures show a retryable error instead of a blank page
+* Route rule actions are semantic circular icon buttons (move up/down, edit, delete) and every editor's big Save/Apply pill is one unified circular Ok button (filled primary)
 #### 2.1.1-coui.4
 
 * Fixed the crash when editing a profile as JSON: the raw-JSON path ran its serialization on an unguarded GlobalScope coroutine, so an unparsable stored outbound threw and killed the process. It is guarded now, and the editor is a Compose in-page multi-line JSON view with schema validation and save-anyway, replacing the View activity jump

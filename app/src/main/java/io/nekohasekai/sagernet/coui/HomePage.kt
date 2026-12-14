@@ -15,16 +15,19 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.nekohasekai.sagernet.R
 
 /**
- * The 首页 tab: the live-graph card (a fixed-height preview that opens the graphs page) and the tools
- * row. The connection switch and the latency test live in the shell's floating start capsule, not
- * here. On wide windows the cards lay out in two columns.
+ * The 首页 tab: the live-graph card (a fixed-height preview that opens the graphs page), the tools
+ * row and the connection card at the bottom. The connection card carries the start/stop button and
+ * the latency test, as a plain list item rather than a floating capsule. On wide windows the cards
+ * lay out in two columns.
  */
 @Composable
 fun HomeTabPage(
     onTools: (ToolTarget) -> Unit,
+    onStartRequest: () -> Unit,
     bottomInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
@@ -44,7 +47,9 @@ fun HomeTabPage(
                     .nestedScroll(scope.scrollBehavior.nestedScrollConnection),
             ) {
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    PreferenceCategory(title = stringResource(R.string.live_graphs))
                     HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) })
+                    HomeStartCard(onStartRequest = onStartRequest)
                     Spacer(Modifier.height(bottomInset + 24.dp))
                 }
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
@@ -57,8 +62,10 @@ fun HomeTabPage(
                 modifier = Modifier.couiPageScroll(scope),
                 contentPadding = scope.contentPadding,
             ) {
+                item(key = "cat_graphs") { PreferenceCategory(title = stringResource(R.string.live_graphs)) }
                 item(key = "graphs") { HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) }) }
                 item(key = "tools") { HomeToolsGrid(onTools = onTools) }
+                item(key = "start") { HomeStartCard(onStartRequest = onStartRequest) }
                 item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
             }
         }

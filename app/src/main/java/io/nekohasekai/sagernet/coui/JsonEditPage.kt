@@ -21,8 +21,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.basic.TextField
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
@@ -283,10 +284,12 @@ fun JsonEditPage(
         topBarStyle = CouiTopBarStyle.Small,
         wide = isWideWindow(),
         actions = {
-            TextButton(
-                text = stringResource(R.string.save),
-                onClick = { save() },
+            CouiCircleAction(
+                icon = COUIIcons.Ok,
+                contentDescription = stringResource(R.string.save),
                 enabled = loaded && !busy,
+                container = true,
+                onClick = { save() },
             )
         },
         overlays = {

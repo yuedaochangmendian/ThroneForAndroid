@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.coui
 
+import android.widget.Toast
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,15 +10,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Surface
@@ -25,8 +38,17 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.GridView
 import io.github.suqi8.coui.kmp.icon.extended.Info
 import io.github.suqi8.coui.kmp.icon.extended.Notes
+import io.github.suqi8.coui.kmp.icon.extended.Pause
+import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.bg.test.TestSpec
+import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.GroupRepo
+import io.nekohasekai.sagernet.database.ProfileManager
+import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.ui.test.TestSessionClient
 
 /**
  * The home live-graph card: the same sparkline the graphs page draws, at a fixed height. Tapping it
@@ -42,7 +64,119 @@ fun HomeGraphCard(onOpen: () -> Unit, modifier: Modifier = Modifier) {
             .padding(bottom = 12.dp)
             .height(200.dp),
     ) {
-        GraphsContent(compact = true, modifier = Modifier.fillMaxSize())
+        // Inner padding like the reference card: without it the header row sits on the card edge and clips.
+        GraphsContent(compact = true, modifier = Modifier.fillMaxSize().padding(16.dp))
+    }
+}
+
+/**
+ * The home connection card: the connection state on the left (state, selected profile, latency), the
+ * circular start/stop button on the right. Tapping anywhere but the button starts a URL test — of the
+ * running connection when the service is up, otherwise of the selected profile. It is a plain list
+ * item at the bottom of the home page, not a floating capsule.
+ *
+ * The latency shown here is re-read from the profile row whenever [TestSessionClient] reports a
+ * result: :bg persists results to `ProxyEntity.latency` without bumping the Compose data version.
+ */
+@Composable
+fun HomeStartCard(onStartRequest: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val state = rememberServiceState()
+    val dataVersion = rememberDataVersion()
+    val testState by TestSessionClient.state.collectAsStateWithLifecycle()
+
+    // A session publishes only through its own StateFlow (the database write does not bump
+    // ServiceBridge.dataVersion), so results are picked up by re-reading on every transition.
+    var revision by remember { mutableIntStateOf(0) }
+    LaunchedEffect(testState.session, testState.done, testState.running) { revision++ }
+
+    val selectedId = remember(dataVersion) { DataStore.selectedProxy }
+    val profile = remember(selectedId, dataVersion, revision) {
+        runCatching { ProfileManager.getProfile(selectedId) }.getOrNull()
+    }
+    val groupName = remember(dataVersion, revision) {
+        runCatching { GroupRepo.current().displayName() }.getOrNull()
+    }
+    val title = profile?.displayName()?.takeIf { it.isNotBlank() } ?: groupName.orEmpty()
+
+    val onTap: () -> Unit = {
+        when {
+            state.canStop -> if (!TestSessionClient.startCurrent(TestSpec.KIND_URL)) {
+                Toast.makeText(context, R.string.test_panel_failure_busy, Toast.LENGTH_SHORT).show()
+            }
+
+            selectedId <= 0L -> Toast.makeText(context, R.string.select_profile, Toast.LENGTH_SHORT).show()
+
+            else -> {
+                val groupId = runCatching { ProfileManager.getProfile(selectedId)?.groupId ?: 0L }
+                    .getOrDefault(0L)
+                if (!TestSessionClient.startProfiles(TestSpec.KIND_URL, listOf(selectedId), groupId)) {
+                    Toast.makeText(context, R.string.test_panel_failure_busy, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    val colors = COUITheme.colorScheme
+    Card(
+        onClick = onTap,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = serviceStateLabel(state),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.labelPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (title.isNotBlank()) {
+                    Text(
+                        text = title,
+                        modifier = Modifier.padding(top = 2.dp),
+                        fontSize = 13.sp,
+                        color = colors.labelSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = latencyText(profile?.latency ?: 0, testState.running),
+                    modifier = Modifier.padding(top = 2.dp),
+                    fontSize = 12.sp,
+                    color = colors.labelTertiary,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            Surface(
+                onClick = { if (state.canStop) ServiceBridge.stop() else onStartRequest() },
+                modifier = Modifier.size(56.dp),
+                shape = CircleShape,
+                color = if (state.canStop) colors.error else colors.primary,
+                contentColor = if (state.canStop) colors.onError else colors.onPrimary,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (state.canStop) COUIIcons.Pause else COUIIcons.Play,
+                        contentDescription = stringResource(
+                            if (state.canStop) R.string.disconnect else R.string.connect,
+                        ),
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -87,5 +221,30 @@ private fun ToolCellItem(cell: ToolCell, modifier: Modifier = Modifier, onClick:
                 maxLines = 1,
             )
         }
+    }
+}
+
+/** The connection state as the card title: connected / connecting / stopping / not connected. */
+@Composable
+private fun serviceStateLabel(state: BaseService.State): String = stringResource(
+    when (state) {
+        BaseService.State.Connected -> R.string.widget_connected
+        BaseService.State.Connecting -> R.string.connecting
+        BaseService.State.Stopping -> R.string.stopping
+        else -> R.string.not_connected
+    },
+)
+
+/** The latency column: the profile summary's wording, or the testing hint while a session runs. */
+@Composable
+private fun latencyText(latency: Int, testing: Boolean): String {
+    val context = LocalContext.current
+    if (testing) return stringResource(R.string.connection_test_testing)
+    return when {
+        latency == ProxyEntity.LATENCY_CONNECT_ONLY -> context.getString(R.string.test_connect_ok)
+        latency == ProxyEntity.LATENCY_INCONCLUSIVE -> context.getString(R.string.test_unknown)
+        latency < 0 -> context.getString(R.string.unavailable)
+        latency > 0 -> "$latency ms"
+        else -> "—"
     }
 }

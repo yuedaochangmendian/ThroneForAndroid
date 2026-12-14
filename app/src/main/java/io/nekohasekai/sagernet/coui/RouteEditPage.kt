@@ -22,8 +22,13 @@ import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
-import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Delete
+import io.github.suqi8.coui.kmp.icon.extended.Edit
+import io.github.suqi8.coui.kmp.icon.extended.ExpandLess
+import io.github.suqi8.coui.kmp.icon.extended.ExpandMore
+import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.layout.DialogDefaults
@@ -438,9 +443,11 @@ fun RouteEditPage(
         snackbarHostState = snackbar,
         actions = {
             if (profile != null && profile?.is_raw != true) {
-                TextButton(
-                    text = stringResource(R.string.apply),
+                CouiCircleAction(
+                    icon = COUIIcons.Ok,
+                    contentDescription = stringResource(R.string.apply),
                     enabled = !saving,
+                    container = true,
                     onClick = { applyProfile() },
                 )
             }
@@ -629,8 +636,9 @@ fun RouteEditPage(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        TextButton(
-                                            text = "↑",
+                                        CouiCircleAction(
+                                            icon = COUIIcons.ExpandLess,
+                                            contentDescription = stringResource(R.string.move_up),
                                             enabled = index > 0,
                                             onClick = {
                                                 profile?.rules?.let { list ->
@@ -639,8 +647,9 @@ fun RouteEditPage(
                                                 changed()
                                             },
                                         )
-                                        TextButton(
-                                            text = "↓",
+                                        CouiCircleAction(
+                                            icon = COUIIcons.ExpandMore,
+                                            contentDescription = stringResource(R.string.move_down),
                                             enabled = index < rules.size - 1,
                                             onClick = {
                                                 profile?.rules?.let { list ->
@@ -649,12 +658,14 @@ fun RouteEditPage(
                                                 changed()
                                             },
                                         )
-                                        TextButton(
-                                            text = stringResource(R.string.edit),
+                                        CouiCircleAction(
+                                            icon = COUIIcons.Edit,
+                                            contentDescription = stringResource(R.string.edit),
                                             onClick = { onEditRule(index) },
                                         )
-                                        TextButton(
-                                            text = stringResource(R.string.delete),
+                                        CouiCircleAction(
+                                            icon = COUIIcons.Delete,
+                                            contentDescription = stringResource(R.string.delete),
                                             onClick = { deleteIndex = index },
                                         )
                                     }
@@ -910,7 +921,12 @@ fun RouteRuleEditPage(
         onBack = { close() },
         wide = isWideWindow(),
         actions = {
-            TextButton(text = stringResource(R.string.save), onClick = { scope.launch { saveRule() } })
+            CouiCircleAction(
+                icon = COUIIcons.Ok,
+                contentDescription = stringResource(R.string.save),
+                container = true,
+                onClick = { scope.launch { saveRule() } },
+            )
         },
         overlays = {
             val key = menuKey

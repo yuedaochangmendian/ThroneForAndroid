@@ -97,6 +97,8 @@
     <!-- profile -->
     <string name="profile_config">服务器配置</string>
     <string name="delete">删除</string>
+    <string name="move_up">上移</string>
+    <string name="move_down">下移</string>
     <string name="share_qr_nfc">二维码</string>
     <string name="add_profile_methods_scan_qr_code">扫描二维码</string>
     <string name="add_profile_methods_manual_settings">手动输入</string>

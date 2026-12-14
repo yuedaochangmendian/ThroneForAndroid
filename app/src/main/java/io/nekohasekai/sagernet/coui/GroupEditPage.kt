@@ -22,9 +22,9 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
-import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Delete
+import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.ListPreferenceEntry
 import io.github.suqi8.coui.kmp.preference.MultiSelectListPreference
@@ -488,9 +488,14 @@ fun GroupEditPage(
                     )
                 }
             }
-            TextButton(text = stringResource(R.string.save), onClick = {
-                if (loaded) runOnDefaultDispatcher { save() }
-            })
+            CouiCircleAction(
+                icon = COUIIcons.Ok,
+                contentDescription = stringResource(R.string.save),
+                container = true,
+                onClick = {
+                    if (loaded) runOnDefaultDispatcher { save() }
+                },
+            )
         },
         overlays = {
             val msg = error

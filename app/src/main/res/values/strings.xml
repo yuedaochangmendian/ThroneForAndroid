@@ -189,6 +189,8 @@
     <!-- profile -->
     <string name="profile_config">Profile config</string>
     <string name="delete">Remove</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
     <string name="share_qr_nfc">QR code</string>
     <string name="add_profile_methods_scan_qr_code">Scan QR code</string>
     <string name="add_profile_methods_manual_settings">Manual settings</string>

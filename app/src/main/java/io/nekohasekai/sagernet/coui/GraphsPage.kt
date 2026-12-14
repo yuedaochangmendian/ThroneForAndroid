@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
@@ -104,26 +105,28 @@ fun GraphsContent(compact: Boolean = false, modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "↑ ${formatRate(speed.txRateProxy)}",
-                fontSize = if (compact) 13.sp else 15.sp,
+                fontSize = if (compact) 14.sp else 15.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = colors.labelPrimary,
                 maxLines = 1,
             )
             Spacer(Modifier.width(10.dp))
             Text(
                 text = "↓ ${formatRate(speed.rxRateProxy)}",
-                fontSize = if (compact) 13.sp else 15.sp,
+                fontSize = if (compact) 14.sp else 15.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = colors.labelPrimary,
                 maxLines = 1,
             )
             Spacer(Modifier.weight(1f))
-            if (!compact) {
-                Text(
-                    text = "Σ ↑ ${formatBytes(speed.txTotal)}  ↓ ${formatBytes(speed.rxTotal)}",
-                    fontSize = 12.sp,
-                    color = colors.labelSecondary,
-                    maxLines = 1,
-                )
-            }
+            // Session totals sit on the right: muted and one step smaller than the current rates, in
+            // the compact home card as well as on the graphs page.
+            Text(
+                text = "Σ ↑ ${formatBytes(speed.txTotal)}  ↓ ${formatBytes(speed.rxTotal)}",
+                fontSize = if (compact) 11.sp else 12.sp,
+                color = colors.labelSecondary,
+                maxLines = 1,
+            )
         }
         Spacer(Modifier.height(8.dp))
         Sparkline(points = series, modifier = Modifier.fillMaxWidth().weight(1f))

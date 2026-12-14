@@ -22,10 +22,10 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
-import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Delete
 import io.github.suqi8.coui.kmp.icon.extended.More
+import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -309,7 +309,13 @@ fun ProtocolEditorPage(
                     tint = colors.labelPrimary,
                 )
             }
-            TextButton(text = stringResource(R.string.save), onClick = { save() }, enabled = ready)
+            CouiCircleAction(
+                icon = COUIIcons.Ok,
+                contentDescription = stringResource(R.string.save),
+                enabled = ready,
+                container = true,
+                onClick = { save() },
+            )
         },
         overlays = {
             val msg = error
