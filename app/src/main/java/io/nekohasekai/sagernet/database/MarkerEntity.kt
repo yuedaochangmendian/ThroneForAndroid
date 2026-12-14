@@ -24,7 +24,7 @@ data class MarkerEntity(
         /** Set once simple_dl_url's old 1mb default has moved to 5mb (DatabaseManager.cpp applyMigrations). */
         const val SIMPLE_DL_URL_5MB = "migration.simple_dl_url_5mb"
 
-        /** Set once a url_test_timeout_ms under 5000 has risen to 5000 (DatabaseManager.cpp applyMigrations). */
+        /** Set once the old 5000 url_test_timeout_ms default has risen to the registry's current default. */
         const val URL_TEST_TIMEOUT_5S = "migration.url_test_timeout_5s"
     }
 

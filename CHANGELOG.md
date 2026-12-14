@@ -1,3 +1,10 @@
+#### 2.1.1-coui.9
+
+* The profiles node rows follow the reference layout: the node name as the title (▶ marks the running one), protocol · address as the subtitle, the latency capsule and a chevron on the end, and the selected row outlined in the theme colour instead of a radio. The radio, protocol sticker and inline edit button are gone — editing stays in the swipe menu
+* The latency capsule is banded: green under 200 ms, yellow to 499, red from 500; a failed test shows the short unavailable label on a muted red capsule (tapping it toasts the friendly error — 超时 / 拒绝连接 / … — and re-tests the node), untested nodes show a dash and an in-flight test spins. Tapping the capsule re-tests just that node in place
+* The URL test defaults are safer for new installs: https://www.gstatic.com/generate_204 (the old http probe gets reset by many nodes' TLS-only ports, which surfaced as failures) and an 8 s timeout instead of 5 s. Saved settings are untouched
+* The home connection card and the notification profile picker show the same friendly failure wording as the node rows
+
 #### 2.1.1-coui.8
 
 * Every user-visible screen is native COUI now. The first-start prompts (notification rationale, battery exemption) and the profile-link import confirmation are COUI dialogs instead of Material AlertDialogs

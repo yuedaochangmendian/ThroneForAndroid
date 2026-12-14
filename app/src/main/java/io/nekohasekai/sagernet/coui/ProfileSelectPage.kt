@@ -99,7 +99,9 @@ private fun selectSummary(context: android.content.Context, profile: ProxyEntity
     when {
         latency == ProxyEntity.LATENCY_CONNECT_ONLY -> parts += context.getString(R.string.test_connect_ok)
         latency == ProxyEntity.LATENCY_INCONCLUSIVE -> parts += context.getString(R.string.test_unknown)
-        latency < 0 -> parts += context.getString(R.string.unavailable)
+        latency < 0 -> parts += profile.testError?.takeIf { it.isNotEmpty() }
+            ?.let(moe.matsuri.nb4a.Protocols::genFriendlyMsg)
+            ?: context.getString(R.string.unavailable)
         latency > 0 -> parts += "$latency ms"
     }
     if (running) parts += "▶"

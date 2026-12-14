@@ -49,6 +49,7 @@ import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
+import moe.matsuri.nb4a.Protocols
 
 /**
  * The home live-graph card: the same sparkline the graphs page draws, at a fixed height. Tapping it
@@ -121,7 +122,7 @@ fun HomeStartCard(onStartRequest: () -> Unit, modifier: Modifier = Modifier) {
 
     val colors = COUITheme.colorScheme
     val switching = state == BaseService.State.Connecting || state == BaseService.State.Stopping
-    val latency = latencyText(profile?.latency ?: 0, testState.running)
+    val latency = latencyText(profile?.latency ?: 0, profile?.testError, testState.running)
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -234,13 +235,14 @@ private fun serviceStateLabel(state: BaseService.State): String = stringResource
 
 /** The latency column: the profile summary's wording, or the testing hint while a session runs. */
 @Composable
-private fun latencyText(latency: Int, testing: Boolean): String {
+private fun latencyText(latency: Int, error: String?, testing: Boolean): String {
     val context = LocalContext.current
     if (testing) return stringResource(R.string.connection_test_testing)
     return when {
         latency == ProxyEntity.LATENCY_CONNECT_ONLY -> context.getString(R.string.test_connect_ok)
         latency == ProxyEntity.LATENCY_INCONCLUSIVE -> context.getString(R.string.test_unknown)
-        latency < 0 -> context.getString(R.string.unavailable)
+        latency < 0 -> error?.takeIf { it.isNotEmpty() }?.let(Protocols::genFriendlyMsg)
+            ?: context.getString(R.string.unavailable)
         latency > 0 -> "$latency ms"
         else -> "—"
     }

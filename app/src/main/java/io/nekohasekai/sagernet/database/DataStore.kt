@@ -325,8 +325,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     /**
      * DatabaseManager::applyMigrations and SettingsRepo::load on the rows of [db]: simple_dl_url's old default moves to
-     * 5mb once ([MarkerEntity.SIMPLE_DL_URL_5MB]), a url_test_timeout_ms under 5000 rises to it once
-     * ([MarkerEntity.URL_TEST_TIMEOUT_5S]), the old graph window index becomes traffic_graph_seconds and the
+     * 5mb once ([MarkerEntity.SIMPLE_DL_URL_5MB]), a url_test_timeout_ms of the old 5000 default rises to the
+     * current one once ([MarkerEntity.URL_TEST_TIMEOUT_5S]), the old graph window index becomes traffic_graph_seconds and the
      * retired rows go. Runs as SagerDatabase.instance opens (so on raw SQL, never through the store) and after a restore.
      */
     fun migrateSettings(db: SupportSQLiteDatabase) {
@@ -354,7 +354,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
             if (!marked(MarkerEntity.URL_TEST_TIMEOUT_5S)) {
                 val timeout = SettingsRegistry.URL_TEST_TIMEOUT_MS
                 val saved = read(timeout.key)?.let { SettingsStore.decodeInt(it) }
-                if (saved != null && saved in 1..<timeout.default) write(timeout.key, timeout.encodedDefault)
+                // 5000 was the old default; a user's own value (anything else) stays even when lower.
+                if (saved != null && saved in 1..5000) write(timeout.key, timeout.encodedDefault)
                 mark(MarkerEntity.URL_TEST_TIMEOUT_5S)
             }
             val seconds = SettingsRegistry.TRAFFIC_GRAPH_SECONDS
