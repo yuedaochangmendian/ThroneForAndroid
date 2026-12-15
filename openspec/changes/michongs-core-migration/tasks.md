@@ -7,6 +7,7 @@
 ## 0.0 实施共识补充（2026-12-15 grilling 定稿，覆盖前文原始约定）
 
 - **范围基线**：只保留 MiChongs 内核有的功能，不引入新功能；不引入 xray，仅使用 sing-box。用户 2026-12-15 追加：COUI 工具链用 ItosEO/COUI-Kit，图标优先 Lucide，**不引入其他 UI 库**（与 coui-kit-migration 一致）。
+- **验证方式追加（2026-12-15 用户指示）**：**不进行云端验证，本地编译通过后上传构建产物**——本地 `assembleOssRelease`（arm64-v8a、`-Pthrone.build=12`、debug.keystore 签名）通过后直接创建 GitHub prerelease 上传 APK；已触发的云端 preview 取消，CI 不再作为本批门禁。
 - **推进时机**：M1 本地构建链修复 amend 进 M1 commit；M2 / M3 / M4 分 3 个 commit，**全部完成后一起 push**，再统一触发 CI（`aar.yml` + `preview.yml` 默认 + `preview.yml` `verify_abi=x86_64`）。
 - **本地验证**：允许本地 Go + Gradle 全套（Go 1.27.5 装在 `E:\hu\toolchain`）；每批本地全套验证（shim AAR + Gradle 编译/资源/打包 + 模拟器冒烟），M4 再统一 CI。CI + 模拟器由 agent 验，真机由用户验。
 - **备份范围**：以 Android 实际为准，**不扩展 OTP/icons**；全量备份 = 全部 Android 数据（profiles / routes / settings / ipLists 等；Android 无 OTP 数据，icons 是桌面托盘图标且已写 false，旧 `custom_icon` 目录已在启动时删除）。

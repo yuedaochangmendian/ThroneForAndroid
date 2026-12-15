@@ -9,7 +9,7 @@
   - If the export fails or is cancelled, nothing is deleted — the app tells you and lets you retry; only an explicit second confirmation ("skip backup and delete") continues
   - Only after a successful backup (or that explicit skip) does the app ask once more, then delete the unsupported profiles and clean up the removed xray settings. Backup restore and subscription/link imports keep discarding those entries, so deleted configurations cannot be restored from a backup
 * Release artifacts: arm64-v8a only; x86_64 builds are verification builds and are not published
-* This entry is the merged release note for michongs-core-migration and coui-kit-migration (same release); the version number and title are a placeholder until both changes converge
+* This preview covers michongs-core-migration; the final release note will be merged with coui-kit-migration (same release, per the release orchestration)
 
 #### 2.1.1-coui.11
 
