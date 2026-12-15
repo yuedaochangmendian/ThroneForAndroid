@@ -2424,6 +2424,9 @@
     <string name="chain_hops">链跳（配置 id，逗号分隔）</string>
     <string name="menu_home">首页</string>
     <string name="shell_group_network">网络</string>
+    <string name="shell_group_app">应用</string>
+    <string name="shell_group_data">数据与关于</string>
+    <string name="nav_subscriptions">订阅</string>
     <string name="shell_upload">上传</string>
     <string name="shell_download">下载</string>
     <string name="coui_pull_to_refresh">下拉刷新</string>

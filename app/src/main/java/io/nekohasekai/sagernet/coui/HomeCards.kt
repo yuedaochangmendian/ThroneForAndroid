@@ -1,8 +1,9 @@
 package io.nekohasekai.sagernet.coui
 
 import android.widget.Toast
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,25 +25,24 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardListPosition
-import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.MarqueeText
-import io.github.suqi8.coui.kmp.basic.Surface
-import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.GridView
-import io.github.suqi8.coui.kmp.icon.extended.Info
-import io.github.suqi8.coui.kmp.icon.extended.Notes
-import io.github.suqi8.coui.kmp.icon.extended.Pause
-import io.github.suqi8.coui.kmp.icon.extended.Play
-import io.github.suqi8.coui.kmp.preference.StatusSwitchingPreference
-import io.github.suqi8.coui.kmp.theme.COUITheme
+import com.itos.coui.button.Button
+import com.itos.coui.button.CouiButtonDefaults
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.icon.Icon
+import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.layout.Item
+import com.itos.coui.text.CouiTextKind
+import com.itos.coui.text.Text
+import com.itos.coui.text.rememberCouiTextStyle
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.test.TestSpec
+import io.nekohasekai.sagernet.coui.kit.Card
+import io.nekohasekai.sagernet.coui.kit.KitColors
+import io.nekohasekai.sagernet.coui.kit.KitIcons
+import io.nekohasekai.sagernet.coui.kit.MarqueeText
+import io.nekohasekai.sagernet.coui.kit.Surface
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -53,30 +52,54 @@ import io.nekohasekai.sagernet.ui.test.TestSessionClient
 import moe.matsuri.nb4a.Protocols
 
 /**
- * The home live-graph card: the same sparkline the graphs page draws, at a fixed height. Tapping it
- * opens the full graphs page (the card is a preview, not a second chart implementation).
+ * The home live-graph card: the same sparkline the graphs page draws, at a compact height while
+ * there is no connection or traffic yet and at the regular height once the service is running.
+ * Tapping it opens the full graphs page (the card is a preview, not a second chart implementation).
  */
 @Composable
 fun HomeGraphCard(onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val state = rememberServiceState()
+    val speed = rememberSpeed()
+    val active = state.connected || speed.txRateProxy > 0 || speed.rxRateProxy > 0
+    val colors = CouiPageDefaults.themeColors()
     Card(
         onClick = onOpen,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .padding(bottom = 12.dp)
-            .height(200.dp),
+            .height(if (active) 180.dp else 140.dp),
     ) {
-        // Inner padding like the reference card: without it the header row sits on the card edge and clips.
-        GraphsContent(compact = true, modifier = Modifier.fillMaxSize().padding(16.dp))
+        if (active) {
+            // Inner padding like the reference card: without it the header row sits on the card edge and clips.
+            GraphsContent(compact = true, modifier = Modifier.fillMaxSize().padding(16.dp))
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(R.string.live_graphs),
+                    kind = CouiTextKind.ItemTitle,
+                    color = colors.title,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.not_connected),
+                    kind = CouiTextKind.ItemSummary,
+                    color = colors.summary,
+                )
+            }
+        }
     }
 }
 
 /**
- * The home connection card: the official [StatusSwitchingPreference] connection row — the state as
- * the row title, the selected profile and latency as its summary, the start/stop control on the
- * right (a filled circular Play/Pause, the COUI rotating indicator while connecting or stopping).
- * Tapping anywhere but the button starts a URL test — of the running connection when the service is
- * up, otherwise of the selected profile. It is a plain list item at the bottom of the home page,
+ * The home connection card: the state as the row title, the selected profile and latency as its
+ * summary, the start/stop control on the right (a filled circular Play/Pause button). Tapping
+ * anywhere on the left column starts a URL test — of the running connection when the service is
+ * up, otherwise of the selected profile. It is a plain list item near the top of the home page,
  * not a floating capsule.
  *
  * The latency shown here is re-read from the profile row whenever [TestSessionClient] reports a
@@ -101,7 +124,7 @@ fun HomeStartCard(onStartRequest: () -> Unit, modifier: Modifier = Modifier) {
     val groupName = remember(dataVersion, revision) {
         runCatching { GroupRepo.current().displayName() }.getOrNull()
     }
-    val title = profile?.displayName()?.takeIf { it.isNotBlank() } ?: groupName.orEmpty()
+    val nodeName = profile?.displayName()?.takeIf { it.isNotBlank() } ?: groupName.orEmpty()
 
     val onTap: () -> Unit = {
         when {
@@ -124,64 +147,65 @@ fun HomeStartCard(onStartRequest: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 
-    val colors = COUITheme.colorScheme
-    val switching = state == BaseService.State.Connecting || state == BaseService.State.Stopping
+    val colors = CouiPageDefaults.themeColors()
     // A finished current-connection test is shown, never stored: read its verdict from the session
     // row, else the card would keep the profile's last stored (probe) result.
     val currentRow = testState.rows[ProfileManager.runningProfileId()]?.takeIf { it.phase == RowPhase.DONE }
     val shownLatency = currentRow?.latency ?: profile?.latency ?: 0
     val shownError = currentRow?.error?.takeIf { it.isNotEmpty() } ?: profile?.testError
     val latency = latencyText(shownLatency, shownError, testState.running)
+    val stateLabel = serviceStateLabel(state)
+    val buttonColors = CouiButtonDefaults.primaryColors(
+        if (state.canStop) KitColors.destructive() else colors.accent,
+    )
     Card(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .padding(bottom = 12.dp),
     ) {
-        // The official status row owns the end widget (the rotating indicator while switching), so the
-        // start/stop circle sits in a row beside it: state / node / latency on the left, the 56dp
-        // Play/Pause circle on the right, the whole card body still tests latency.
+        // State / node / latency on the left (whole column tests latency), the 56dp Play/Pause
+        // circle on the right.
         Row(
             modifier = Modifier.fillMaxWidth().padding(end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StatusSwitchingPreference(
+            Item(
                 modifier = Modifier.weight(1f),
-                title = serviceStateLabel(state),
-                summary = latency,
-                switching = switching,
-                cardListPosition = CardListPosition.Full,
+                enabled = true,
                 onClick = onTap,
-                // The selected node under the state title: long subscription names run as the official marquee.
-                bottomAction = if (title.isNotBlank()) {
-                    {
-                        MarqueeText(
-                            text = title,
-                            style = COUITheme.textStyles.bodyS,
-                            color = colors.labelSecondary,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                title = {
+                    Text(text = stateLabel, kind = CouiTextKind.ItemTitle, color = colors.title)
+                },
+                summary = {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (nodeName.isNotBlank()) {
+                            // The selected node under the state title: long subscription names run as a marquee.
+                            MarqueeText(
+                                text = nodeName,
+                                style = rememberCouiTextStyle(CouiTextKind.ItemSummary),
+                                color = colors.summary,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Text(text = latency, kind = CouiTextKind.ItemSummary, color = colors.summary)
                     }
-                } else {
-                    null
                 },
             )
-            Surface(
+            Button(
                 onClick = { if (state.canStop) ServiceBridge.stop() else onStartRequest() },
                 modifier = Modifier.size(56.dp),
-                shape = CircleShape,
-                color = if (state.canStop) colors.error else colors.primary,
-                contentColor = if (state.canStop) colors.onError else colors.onPrimary,
+                style = CouiButtonStyle.Primary,
+                colors = buttonColors,
+                contentPadding = PaddingValues(0.dp),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (state.canStop) COUIIcons.Pause else COUIIcons.Play,
-                        contentDescription = stringResource(
-                            if (state.canStop) R.string.disconnect else R.string.connect,
-                        ),
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
+                Icon(
+                    modifier = Modifier.size(26.dp),
+                    imageVector = if (state.canStop) KitIcons.Pause else KitIcons.Play,
+                    contentDescription = stringResource(
+                        if (state.canStop) R.string.disconnect else R.string.connect,
+                    ),
+                )
             }
         }
     }
@@ -191,9 +215,9 @@ fun HomeStartCard(onStartRequest: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun HomeToolsGrid(onTools: (ToolTarget) -> Unit, modifier: Modifier = Modifier) {
     val cells = listOf(
-        ToolCell(R.string.menu_log, COUIIcons.Notes, ToolTarget.Logs),
-        ToolCell(R.string.menu_dashboard, COUIIcons.GridView, ToolTarget.Dashboard),
-        ToolCell(R.string.settings_diagnostics, COUIIcons.Info, ToolTarget.Diagnostics),
+        ToolCell(R.string.menu_log, KitIcons.Notes, ToolTarget.Logs),
+        ToolCell(R.string.menu_dashboard, KitIcons.GridView, ToolTarget.Dashboard),
+        ToolCell(R.string.settings_diagnostics, KitIcons.Info, ToolTarget.Diagnostics),
     )
     Card(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(8.dp)) {
@@ -208,23 +232,29 @@ private class ToolCell(val labelRes: Int, val icon: ImageVector, val target: Too
 
 @Composable
 private fun ToolCellItem(cell: ToolCell, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val colors = COUITheme.colorScheme
+    val colors = CouiPageDefaults.themeColors()
     Surface(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         color = Color.Transparent,
-        contentColor = colors.labelPrimary,
+        contentColor = colors.title,
     ) {
         Column(
             modifier = Modifier.padding(vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(imageVector = cell.icon, contentDescription = null, modifier = Modifier.size(26.dp))
+            Icon(
+                modifier = Modifier.size(26.dp),
+                imageVector = cell.icon,
+                contentDescription = null,
+                tint = colors.title,
+            )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = stringResource(cell.labelRes),
-                fontSize = 13.sp,
+                kind = CouiTextKind.ItemSummary,
+                color = colors.title,
                 maxLines = 1,
             )
         }

@@ -15,11 +15,11 @@ import androidx.core.graphics.drawable.toBitmap
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardListGroup
-import io.github.suqi8.coui.kmp.basic.BasicComponent
-import io.github.suqi8.coui.kmp.preference.AppInfoPreference
-import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.nekohasekai.sagernet.coui.kit.AppInfoPreference
+import io.nekohasekai.sagernet.coui.kit.BasicComponent
+import io.nekohasekai.sagernet.coui.kit.Card
+import io.nekohasekai.sagernet.coui.kit.CardListGroup
+import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
 
 /** About: the official app-info header (icon, name, version with copy), core ref and license. */
 @Composable

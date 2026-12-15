@@ -1,10 +1,13 @@
 package io.nekohasekai.sagernet.coui
 
 import android.widget.Toast
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,14 +16,32 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.itos.coui.icon.Icon
+import com.itos.coui.menu.CouiMenuItem
+import com.itos.coui.menu.Menu
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.test.TestSpec
+import io.nekohasekai.sagernet.coui.kit.Card
+import io.nekohasekai.sagernet.coui.kit.CardListGroup
+import io.nekohasekai.sagernet.coui.kit.ChipTabRow
+import io.nekohasekai.sagernet.coui.kit.EmptyState
+import io.nekohasekai.sagernet.coui.kit.IconButton
+import io.nekohasekai.sagernet.coui.kit.KitColors
+import io.nekohasekai.sagernet.coui.kit.KitIcons
+import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
+import io.nekohasekai.sagernet.coui.kit.RadioButtonPreference
+import io.nekohasekai.sagernet.coui.kit.SwipeAction
+import io.nekohasekai.sagernet.coui.kit.SwipeActionItem
+import io.nekohasekai.sagernet.coui.kit.TagView
+import io.nekohasekai.sagernet.coui.kit.rememberSwipeActionItemState
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -29,22 +50,6 @@ import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardListGroup
-import io.github.suqi8.coui.kmp.basic.ChipTabRow
-import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.IconButton
-import io.github.suqi8.coui.kmp.basic.SwipeAction
-import io.github.suqi8.coui.kmp.basic.SwipeActionItem
-import io.github.suqi8.coui.kmp.basic.TagView
-import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
-import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Add
-import io.github.suqi8.coui.kmp.icon.extended.Edit
-import io.github.suqi8.coui.kmp.preference.ArrowPreference
-import io.github.suqi8.coui.kmp.preference.PreferenceCategory
-import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
-import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -98,6 +103,36 @@ fun ProfilesPage(
         }
     }
 
+    val addMenuItems: List<CouiMenuItem<() -> Unit>> = buildList {
+        // The button used to be the protocol picker; keep that reachable now that it is a menu.
+        add(CouiMenuItem(value = onAdd, text = stringResource(R.string.add_profile)))
+        add(CouiMenuItem(value = onImportClipboard, text = stringResource(R.string.import_clipboard)))
+        add(CouiMenuItem(value = onImportUrl, text = stringResource(R.string.import_url)))
+        add(CouiMenuItem(value = onImportFile, text = stringResource(R.string.import_file)))
+        add(CouiMenuItem(value = onScan, text = stringResource(R.string.add_profile_methods_scan_qr_code)))
+        if (group != null && group.isSubscription) {
+            add(
+                CouiMenuItem(
+                    value = { SubscriptionClient.refreshGroup(group.id, true) },
+                    text = stringResource(R.string.grp_update_subscription),
+                ),
+            )
+        }
+        if (group != null) {
+            add(
+                CouiMenuItem(
+                    value = {
+                        val started = TestSessionClient.startGroup(TestSpec.KIND_URL, group.id)
+                        if (!started) {
+                            Toast.makeText(context, R.string.profiles_test_busy, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    text = stringResource(R.string.grp_test_all),
+                ),
+            )
+        }
+    }
+
     CouiPage(
         title = stringResource(R.string.menu_configuration),
         modifier = modifier,
@@ -113,58 +148,28 @@ fun ProfilesPage(
             }
         },
         actions = {
-            IconButton(onClick = { addMenu = true }) {
-                Icon(imageVector = COUIIcons.Add, contentDescription = stringResource(R.string.add_profile))
+            Box {
+                IconButton(onClick = { addMenu = true }) {
+                    Icon(
+                        modifier = Modifier.size(24.dp),
+                        imageVector = KitIcons.Add,
+                        contentDescription = stringResource(R.string.add_profile),
+                    )
+                }
+                Menu(
+                    expanded = addMenu,
+                    onDismissRequest = { addMenu = false },
+                    items = addMenuItems,
+                    onItemClick = { item ->
+                        addMenu = false
+                        item.value()
+                    },
+                    headerText = group?.displayName() ?: stringResource(R.string.menu_configuration),
+                    offset = DpOffset(0.dp, 4.dp),
+                )
             }
         },
         overlays = {
-            if (addMenu) {
-                val items = ArrayList<String>()
-                val summaries = ArrayList<String?>()
-                val callbacks = ArrayList<() -> Unit>()
-                // The button used to be the protocol picker; keep that reachable now that it is a menu.
-                items.add(stringResource(R.string.add_profile))
-                summaries.add(null)
-                callbacks.add(onAdd)
-                items.add(stringResource(R.string.import_clipboard))
-                summaries.add(null)
-                callbacks.add(onImportClipboard)
-                items.add(stringResource(R.string.import_url))
-                summaries.add(null)
-                callbacks.add(onImportUrl)
-                items.add(stringResource(R.string.import_file))
-                summaries.add(null)
-                callbacks.add(onImportFile)
-                items.add(stringResource(R.string.add_profile_methods_scan_qr_code))
-                summaries.add(null)
-                callbacks.add(onScan)
-                if (group != null && group.isSubscription) {
-                    items.add(stringResource(R.string.grp_update_subscription))
-                    summaries.add(group.url)
-                    callbacks.add { SubscriptionClient.refreshGroup(group.id, true) }
-                }
-                if (group != null) {
-                    items.add(stringResource(R.string.grp_test_all))
-                    summaries.add(null)
-                    callbacks.add {
-                        val started = TestSessionClient.startGroup(TestSpec.KIND_URL, group.id)
-                        if (!started) {
-                            Toast.makeText(context, R.string.profiles_test_busy, Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-                CouiChoiceDialog(
-                    show = true,
-                    title = group?.displayName() ?: stringResource(R.string.menu_configuration),
-                    items = items,
-                    summaries = summaries,
-                    onPick = { i ->
-                        addMenu = false
-                        callbacks.getOrNull(i)?.invoke()
-                    },
-                    onDismiss = { addMenu = false },
-                )
-            }
             val target = deleteTarget
             if (target != null) {
                 CouiConfirmDialog(
@@ -202,14 +207,20 @@ fun ProfilesPage(
         if (profiles.isEmpty()) {
             item(key = "empty") {
                 Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                    CardListGroup {
-                        item(key = "empty-row") {
-                            ArrowPreference(
-                                title = stringResource(R.string.add_profile),
-                                onClick = onAdd,
-                            )
-                        }
-                    }
+                    EmptyState(
+                        title = stringResource(
+                            if (group?.isSubscription == true) R.string.profiles_empty_subscription else R.string.profiles_empty,
+                        ),
+                        subtitle = stringResource(
+                            if (group?.isSubscription == true) {
+                                R.string.profiles_empty_subscription_hint
+                            } else {
+                                R.string.profiles_empty_hint
+                            },
+                        ),
+                        actionText = stringResource(R.string.add_profile),
+                        onActionClick = onAdd,
+                    )
                 }
             }
         } else {
@@ -218,12 +229,11 @@ fun ProfilesPage(
                     CardListGroup {
                         profiles.forEachIndexed { index, profile ->
                             item(key = "p-${profile.id}") {
-                                val rowColor = COUITheme.colorScheme.cardBackground
                                 val swipeState = rememberSwipeActionItemState()
                                 val editLabel = stringResource(R.string.edit)
                                 SwipeActionItem(
                                     actions = listOf(
-                                        SwipeAction(label = editLabel, color = COUITheme.colorScheme.primary),
+                                        SwipeAction(label = editLabel),
                                     ),
                                     onActionClick = { i ->
                                         scope.launch { swipeState.close() }
@@ -234,22 +244,33 @@ fun ProfilesPage(
                                     deleteContentDescription = stringResource(R.string.delete),
                                 ) {
                                     RadioButtonPreference(
-                                        modifier = Modifier.background(rowColor),
                                         title = profile.displayName(),
                                         selected = profile.id == selectedId,
                                         onClick = {
                                             if (profile.id != selectedId) ServiceBridge.switchProfile(profile.id)
                                         },
-                                        summary = profileSummary(context, profile, profile.id == runningId),
-                                        // The protocol as the official tag beside the radio; long node names
-                                        // keep the row's ellipsis (the marquee runs on the home card).
+                                        summary = profileSummary(context, profile),
+                                        // The protocol as the official tag beside the radio; the running marker
+                                        // is an icon in the same row instead of a text glyph in the summary.
                                         startAction = {
-                                            TagView(text = profile.displayType())
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                TagView(text = profile.displayType())
+                                                if (profile.id == runningId) {
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Icon(
+                                                        modifier = Modifier.size(12.dp),
+                                                        imageVector = KitIcons.Play,
+                                                        contentDescription = null,
+                                                        tint = KitColors.accent(),
+                                                    )
+                                                }
+                                            }
                                         },
                                         endActions = {
                                             IconButton(onClick = { onEdit(profile) }) {
                                                 Icon(
-                                                    imageVector = COUIIcons.Edit,
+                                                    modifier = Modifier.size(24.dp),
+                                                    imageVector = KitIcons.Edit,
                                                     contentDescription = stringResource(R.string.edit),
                                                 )
                                             }
@@ -268,7 +289,7 @@ fun ProfilesPage(
 }
 
 /** The row's second line: address · latency (the desktop's result line, condensed; the type is the tag). */
-private fun profileSummary(context: android.content.Context, profile: ProxyEntity, running: Boolean): String {
+private fun profileSummary(context: android.content.Context, profile: ProxyEntity): String {
     val parts = ArrayList<String>()
     val address = profile.displayAddress()
     if (address.isNotEmpty()) parts += address
@@ -279,6 +300,5 @@ private fun profileSummary(context: android.content.Context, profile: ProxyEntit
         latency < 0 -> parts += context.getString(R.string.unavailable)
         latency > 0 -> parts += "$latency ms"
     }
-    if (running) parts += "▶"
     return parts.joinToString(" · ")
 }

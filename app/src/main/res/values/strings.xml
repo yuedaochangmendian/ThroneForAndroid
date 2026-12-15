@@ -2640,6 +2640,9 @@
     <string name="chain_hops">Hops (profile ids, comma separated)</string>
     <string name="menu_home">Home</string>
     <string name="shell_group_network">Network</string>
+    <string name="shell_group_app">App</string>
+    <string name="shell_group_data">Data &amp; about</string>
+    <string name="nav_subscriptions">Subs</string>
     <string name="shell_upload">Upload</string>
     <string name="shell_download">Download</string>
     <string name="coui_pull_to_refresh">Pull down to refresh</string>

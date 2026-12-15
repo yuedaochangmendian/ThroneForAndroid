@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.coui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -13,13 +12,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardListGroup
-import io.github.suqi8.coui.kmp.basic.ChipTabRow
-import io.github.suqi8.coui.kmp.basic.TagView
-import io.github.suqi8.coui.kmp.preference.PreferenceCategory
-import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
-import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.nekohasekai.sagernet.coui.kit.Card
+import io.nekohasekai.sagernet.coui.kit.CardListGroup
+import io.nekohasekai.sagernet.coui.kit.ChipTabRow
+import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
+import io.nekohasekai.sagernet.coui.kit.RadioButtonPreference
+import io.nekohasekai.sagernet.coui.kit.TagView
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
@@ -71,7 +69,6 @@ fun ProfileSelectPage(onDone: () -> Unit, modifier: Modifier = Modifier) {
                     profiles.forEach { profile ->
                         item(key = "p-${profile.id}") {
                             RadioButtonPreference(
-                                modifier = Modifier.background(COUITheme.colorScheme.cardBackground),
                                 title = profile.displayName(),
                                 selected = profile.id == selectedId,
                                 onClick = {

@@ -19,16 +19,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.suqi8.coui.kmp.basic.BasicComponent
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardListGroup
-import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
-import io.github.suqi8.coui.kmp.layout.DialogButtonBar
-import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
-import io.github.suqi8.coui.kmp.layout.DialogDefaults
-import io.github.suqi8.coui.kmp.overlay.OverlayDialog
-import io.github.suqi8.coui.kmp.preference.InputPreference
-import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.nekohasekai.sagernet.coui.kit.BasicComponent
+import io.nekohasekai.sagernet.coui.kit.Card
+import io.nekohasekai.sagernet.coui.kit.CardListGroup
+import io.nekohasekai.sagernet.coui.kit.InputPreference
+import io.nekohasekai.sagernet.coui.kit.KitDialog
+import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
+import io.nekohasekai.sagernet.coui.kit.kitAction
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.bg.BaseService
@@ -434,40 +431,33 @@ private fun WebDavTextDialog(
     onSave: (String) -> Unit,
 ) {
     var value by remember { mutableStateOf(initial) }
-    val blur = panelBlur(MaterialBlurDefaults::dialog)
     val cancel = stringResource(android.R.string.cancel)
     val ok = stringResource(android.R.string.ok)
-    OverlayDialog(
-        show = true,
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
-        title = title,
+    KitDialog(
+        visible = true,
         onDismissRequest = onDismiss,
-        customContent = {
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                InputPreference(
-                    value = value,
-                    onValueChange = { value = it },
-                    title = title,
-                    hint = hint ?: "",
-                    showPasswordToggle = password,
-                    visualTransformation = if (password) {
-                        PasswordVisualTransformation()
-                    } else {
-                        VisualTransformation.None
-                    },
-                )
-            }
-        },
+        title = title,
+        confirmAction = kitAction(
+            text = ok,
+            primary = true,
+            onClick = { onSave(value) },
+        ),
+        dismissAction = kitAction(cancel, onDismiss),
     ) {
-        DialogButtonBar(
-            negative = DialogButtonBarAction(text = cancel, onClick = onDismiss),
-            positive = DialogButtonBarAction(
-                text = ok, recommended = true,
-                onClick = { onSave(value) },
-            ),
-        )
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            InputPreference(
+                value = value,
+                onValueChange = { value = it },
+                title = title,
+                hint = hint ?: "",
+                showPasswordToggle = password,
+                visualTransformation = if (password) {
+                    PasswordVisualTransformation()
+                } else {
+                    VisualTransformation.None
+                },
+            )
+        }
     }
 }
 

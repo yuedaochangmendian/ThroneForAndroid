@@ -24,7 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
-import io.github.suqi8.coui.kmp.basic.EmptyState
+import io.nekohasekai.sagernet.coui.kit.EmptyState
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.SingBoxDashboard
 import io.nekohasekai.sagernet.database.DataStore

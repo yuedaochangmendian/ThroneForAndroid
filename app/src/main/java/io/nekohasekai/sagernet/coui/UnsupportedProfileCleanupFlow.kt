@@ -9,12 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
-import io.github.suqi8.coui.kmp.layout.DialogButtonBar
-import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
-import io.github.suqi8.coui.kmp.layout.DialogDefaults
-import io.github.suqi8.coui.kmp.overlay.OverlayDialog
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.coui.kit.KitDialog
+import io.nekohasekai.sagernet.coui.kit.kitAction
 import io.nekohasekai.sagernet.database.UnsupportedProfiles
 import io.nekohasekai.sagernet.database.backup.BackupExport
 import io.nekohasekai.sagernet.database.backup.ThrBackup
@@ -264,35 +261,28 @@ fun UnsupportedProfileCleanupDialogs(onLaunchSave: (String) -> Unit) {
     }
     when (stage) {
         UnsupportedProfileCleanupFlow.Stage.BACKUP_FAILED -> {
-            val blur = panelBlur(MaterialBlurDefaults::dialog)
-            OverlayDialog(
-                show = true,
-                backgroundModifier = blur?.backgroundModifier ?: Modifier,
-                backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-                materialStroke = blur != null,
+            KitDialog(
+                visible = true,
+                onDismissRequest = { UnsupportedProfileCleanupFlow.cancel() },
                 title = stringResource(R.string.upgrade_cleanup_title),
-                summary = stringResource(
+                message = stringResource(
                     R.string.upgrade_cleanup_backup_failed,
                     UnsupportedProfileCleanupFlow.backupError.orEmpty(),
                 ),
-                onDismissRequest = { UnsupportedProfileCleanupFlow.cancel() },
-            ) {
-                DialogButtonBar(
-                    negative = DialogButtonBarAction(
-                        text = stringResource(android.R.string.cancel),
-                        onClick = { UnsupportedProfileCleanupFlow.cancel() },
-                    ),
-                    neutral = DialogButtonBarAction(
-                        text = stringResource(R.string.upgrade_cleanup_skip_backup),
-                        onClick = { UnsupportedProfileCleanupFlow.skipBackup() },
-                    ),
-                    positive = DialogButtonBarAction(
-                        text = stringResource(R.string.dashboard_retry),
-                        recommended = true,
-                        onClick = { UnsupportedProfileCleanupFlow.retryBackup() },
-                    ),
-                )
-            }
+                confirmAction = kitAction(
+                    text = stringResource(R.string.dashboard_retry),
+                    onClick = { UnsupportedProfileCleanupFlow.retryBackup() },
+                    primary = true,
+                ),
+                dismissAction = kitAction(
+                    text = stringResource(android.R.string.cancel),
+                    onClick = { UnsupportedProfileCleanupFlow.cancel() },
+                ),
+                neutralAction = kitAction(
+                    text = stringResource(R.string.upgrade_cleanup_skip_backup),
+                    onClick = { UnsupportedProfileCleanupFlow.skipBackup() },
+                ),
+            )
         }
 
         UnsupportedProfileCleanupFlow.Stage.CONFIRM_DELETE -> {

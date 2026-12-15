@@ -1,5 +1,8 @@
 package io.nekohasekai.sagernet.coui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -9,34 +12,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.itos.coui.textfield.TextField
 import io.nekohasekai.sagernet.R
-import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
-import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
-import io.github.suqi8.coui.kmp.layout.DialogDefaults
-import io.github.suqi8.coui.kmp.overlay.OverlayInputDialog
+import io.nekohasekai.sagernet.coui.kit.KitDialog
+import io.nekohasekai.sagernet.coui.kit.kitAction
 
 /** Import from a URL: the official single-input dialog, the confirm button live-linked to a non-empty URL. */
 @Composable
 fun ImportUrlDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var url by remember { mutableStateOf("") }
-    val blur = panelBlur(MaterialBlurDefaults::dialog)
-    OverlayInputDialog(
-        show = true,
-        value = url,
-        onValueChange = { url = it },
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
+    KitDialog(
+        visible = true,
+        onDismissRequest = onDismiss,
         title = stringResource(R.string.import_url),
-        label = stringResource(R.string.grp_url),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        negative = DialogButtonBarAction(text = stringResource(android.R.string.cancel), onClick = onDismiss),
-        positive = DialogButtonBarAction(
+        confirmAction = kitAction(
             text = stringResource(android.R.string.ok),
-            recommended = true,
+            primary = true,
             enabled = url.isNotBlank(),
             onClick = { onConfirm(url.trim()) },
         ),
-        onDismissRequest = onDismiss,
-    )
+        dismissAction = kitAction(stringResource(android.R.string.cancel), onDismiss),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            TextField(
+                value = url,
+                onValueChange = { url = it },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                title = stringResource(R.string.grp_url),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            )
+        }
+    }
 }

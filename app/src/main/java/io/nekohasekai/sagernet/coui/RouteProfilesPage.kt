@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.coui
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,16 +19,15 @@ import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.route.RouteProfile
 import io.nekohasekai.sagernet.ui.route.RouteQuickSwitch
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardListGroup
-import io.github.suqi8.coui.kmp.basic.FloatingActionButton
-import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Add
-import io.github.suqi8.coui.kmp.icon.extended.Edit
-import io.github.suqi8.coui.kmp.preference.ArrowPreference
-import io.github.suqi8.coui.kmp.preference.PreferenceCategory
-import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
+import com.itos.coui.icon.Icon
+import io.nekohasekai.sagernet.coui.kit.ArrowPreference
+import io.nekohasekai.sagernet.coui.kit.Card
+import io.nekohasekai.sagernet.coui.kit.CardListGroup
+import io.nekohasekai.sagernet.coui.kit.IconButton
+import io.nekohasekai.sagernet.coui.kit.KitFab
+import io.nekohasekai.sagernet.coui.kit.KitIcons
+import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
+import io.nekohasekai.sagernet.coui.kit.RadioButtonPreference
 import kotlinx.coroutines.launch
 
 /**
@@ -55,8 +55,12 @@ fun RouteProfilesPage(
         onBack = onBack,
         wide = isWideWindow(),
         floatingActionButton = {
-            FloatingActionButton(onClick = { onEdit(0L) }) {
-                Icon(imageVector = COUIIcons.Add, contentDescription = stringResource(R.string.route_new))
+            KitFab(onClick = { onEdit(0L) }) {
+                Icon(
+                    modifier = Modifier.size(24.dp),
+                    imageVector = KitIcons.Add,
+                    contentDescription = stringResource(R.string.route_new),
+                )
             }
         },
         overlays = {
@@ -96,9 +100,10 @@ fun RouteProfilesPage(
                                 // The radio switches the active profile; this opens the editor. Without it the
                                 // current profile's row did nothing and its rules could not be edited.
                                 endActions = {
-                                    io.github.suqi8.coui.kmp.basic.IconButton(onClick = { onEdit(profile.id) }) {
+                                    IconButton(onClick = { onEdit(profile.id) }) {
                                         Icon(
-                                            imageVector = COUIIcons.Edit,
+                                            modifier = Modifier.size(24.dp),
+                                            imageVector = KitIcons.Edit,
                                             contentDescription = stringResource(R.string.edit),
                                         )
                                     }

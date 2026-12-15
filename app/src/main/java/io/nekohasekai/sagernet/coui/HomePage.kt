@@ -1,11 +1,14 @@
 package io.nekohasekai.sagernet.coui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,25 +25,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.suqi8.coui.kmp.basic.CompleteState
-import io.github.suqi8.coui.kmp.basic.CompleteStateType
-import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.ListDetailLayout
-import io.github.suqi8.coui.kmp.basic.TopTips
-import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Info
-import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import com.itos.coui.icon.Icon
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.coui.kit.CompleteState
+import io.nekohasekai.sagernet.coui.kit.CompleteStateType
+import io.nekohasekai.sagernet.coui.kit.KitIcons
+import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
+import io.nekohasekai.sagernet.coui.kit.TopTips
 import kotlinx.coroutines.delay
 
 /**
- * The 首页 tab: the live-graph card (a fixed-height preview that opens the graphs page), the tools
- * row and the connection card at the bottom. The connection card carries the start/stop button and
- * the latency test, as a plain list item rather than a floating capsule. A finished connection
- * transition plays the COUI complete-state animation; a denied VPN permission keeps a retryable
- * notice above the cards. On wide windows the official list-detail layout puts the connection
- * column beside the tools.
+ * The 首页 tab: the connection card first (flexible top of the first screen), then the live-graph
+ * preview, the tools row and the connection feedback. The connection card carries the start/stop
+ * button and the latency test, as a plain list item rather than a floating capsule. A finished
+ * connection transition plays the COUI complete-state animation; a denied VPN permission keeps a
+ * retryable notice above the cards. On wide windows the list column puts the connection card above
+ * the graph and the tools column sits beside it.
  */
 @Composable
 fun HomeTabPage(
@@ -91,7 +92,7 @@ fun HomeTabPage(
     CouiPageScaffold(
         title = stringResource(R.string.app_name),
         modifier = modifier,
-        topBarStyle = CouiTopBarStyle.SettingsHome,
+        topBarStyle = CouiTopBarStyle.Large,
         wide = wide,
     ) { scope ->
         val notice = @Composable {
@@ -99,7 +100,13 @@ fun HomeTabPage(
                 text = stringResource(R.string.coui_vpn_denied_tip),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp),
                 visible = vpnDenied,
-                startIcon = { Icon(imageVector = COUIIcons.Info, contentDescription = null) },
+                startIcon = {
+                    Icon(
+                        modifier = Modifier.size(20.dp),
+                        imageVector = KitIcons.Info,
+                        contentDescription = null,
+                    )
+                },
                 actionText = stringResource(R.string.coui_vpn_denied_action),
                 onAction = {
                     onDismissVpnDenied()
@@ -125,46 +132,46 @@ fun HomeTabPage(
             }
         }
         if (wide) {
-            ListDetailLayout(
-                list = {
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(scope.contentPadding)
-                            .verticalScroll(rememberScrollState())
-                            .nestedScroll(scope.scrollBehavior.nestedScrollConnection),
-                    ) {
-                        notice()
-                        PreferenceCategory(title = stringResource(R.string.live_graphs))
-                        HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) })
-                        HomeStartCard(onStartRequest = onStartRequest)
-                        feedback()
-                        Spacer(Modifier.height(bottomInset + 24.dp))
-                    }
-                },
-                detail = {
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(scope.contentPadding)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        HomeToolsGrid(onTools = onTools)
-                        Spacer(Modifier.height(bottomInset + 24.dp))
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
+            Row(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(scope.contentPadding)
+                        .verticalScroll(rememberScrollState())
+                        .then(
+                            scope.scrollBehavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) }
+                                ?: Modifier,
+                        ),
+                ) {
+                    notice()
+                    HomeStartCard(onStartRequest = onStartRequest)
+                    PreferenceCategory(title = stringResource(R.string.live_graphs))
+                    HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) })
+                    feedback()
+                    Spacer(Modifier.height(bottomInset + 24.dp))
+                }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(scope.contentPadding)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    HomeToolsGrid(onTools = onTools)
+                    Spacer(Modifier.height(bottomInset + 24.dp))
+                }
+            }
         } else {
             LazyColumn(
                 modifier = Modifier.couiPageScroll(scope),
                 contentPadding = scope.contentPadding,
             ) {
                 item(key = "vpn_denied") { notice() }
+                item(key = "start") { HomeStartCard(onStartRequest = onStartRequest) }
                 item(key = "cat_graphs") { PreferenceCategory(title = stringResource(R.string.live_graphs)) }
                 item(key = "graphs") { HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) }) }
                 item(key = "tools") { HomeToolsGrid(onTools = onTools) }
-                item(key = "start") { HomeStartCard(onStartRequest = onStartRequest) }
                 item(key = "complete") { feedback() }
                 item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
             }

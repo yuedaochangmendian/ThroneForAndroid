@@ -1,3 +1,12 @@
+#### 2.1.1-coui.13
+
+* UI toolkit switched from suqi8 COUI 2.1.0 to ItosEO/COUI-Kit 17.0.1 (core + material3 + icons); icons unified on Lucide (the 18 former COUIIcons glyphs plus new settings/navigation icons)
+* Theme follows Material 3 through CouiMaterial3Style while keeping the COUI blue palette by default and Monet dynamic colour when enabled; light/dark/system switches also update the system bar icons; the blur switch keeps opaque fallbacks
+* App shell: COUI NavigationBar in the Scaffold bottom bar (API 34+ with a host fallback on API 33), page content laid out above the dock; wide-window side rail restyled; dialogs and menus use COUI-Kit window backdrop material
+* New host kit layer (`coui/kit`) rebuilds the missing components on COUI-Kit primitives: Group/Item card lists, preference rows, swipe actions, chips/tabs, dialog shell, FAB and icon buttons with API gates
+* Navigation migrated to AndroidX Navigation 3 with COUI PredictiveBackNavDisplay (AOSP preset); returning from a pushed page keeps the selected shell tab
+* UI polish: Home moves the connection card above a compact empty-state live graph and uses a collapsing large title; Profiles keeps the coui.8 row layout with aligned protocol tags, a Lucide play indicator, EmptyState and an anchored COUI menu; Settings home gains three groups with Lucide leading icons and summaries, search with autofocus/IME avoidance and history; typography/colours unified on COUI/M3 tokens
+
 #### 2.1.1-coui.12
 
 * Core switched to the MiChongs/sing-box fork (`refs/heads/xiaobaf14g-testing`). The xray family is removed in full: Xray VLESS profiles and Custom Xray outbounds / Xray full configs no longer exist

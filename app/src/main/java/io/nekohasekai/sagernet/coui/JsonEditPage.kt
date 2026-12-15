@@ -19,11 +19,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.suqi8.coui.kmp.basic.BasicComponent
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.TextField
-import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Ok
+import io.nekohasekai.sagernet.coui.kit.BasicComponent
+import io.nekohasekai.sagernet.coui.kit.Card
+import io.nekohasekai.sagernet.coui.kit.KitIcons
+import io.nekohasekai.sagernet.coui.kit.KitTextField
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
@@ -285,7 +284,7 @@ fun JsonEditPage(
         wide = isWideWindow(),
         actions = {
             CouiCircleAction(
-                icon = COUIIcons.Ok,
+                icon = KitIcons.Ok,
                 contentDescription = stringResource(R.string.save),
                 enabled = loaded && !busy,
                 container = true,
@@ -347,11 +346,11 @@ fun JsonEditPage(
                         .padding(bottom = 16.dp)
                 ) {
                     Card(modifier = Modifier.fillMaxSize()) {
-                        TextField(
+                        KitTextField(
                             value = text,
                             onValueChange = { text = it },
-                            modifier = Modifier.fillMaxSize().padding(8.dp),
                             label = stringResource(R.string.edit_as_json),
+                            modifier = Modifier.fillMaxSize().padding(8.dp),
                             singleLine = false,
                             // A tall field with the default minLines centres its text; asking for as many lines as
                             // fit keeps the document at the top like a code editor.

@@ -1,9 +1,12 @@
 package io.nekohasekai.sagernet.coui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,15 +15,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.itos.coui.button.Button
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.text.CouiTextKind
+import com.itos.coui.text.Text
+import com.itos.coui.theme.CouiTheme
 import io.nekohasekai.sagernet.R
-import io.github.suqi8.coui.kmp.basic.BasicComponent
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardListGroup
-import io.github.suqi8.coui.kmp.basic.Chip
-import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.nekohasekai.sagernet.coui.kit.Chip
+import io.nekohasekai.sagernet.coui.kit.KitColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -37,6 +43,10 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var filter by remember { mutableStateOf(0) } // 0 all 1 info 2 warn 3 error
     var follow by remember { mutableStateOf(true) }
     val listState = rememberLazyListState()
+    val errorColor = KitColors.destructive()
+    val warnColor = KitColors.warning()
+    val logColor = CouiTheme.colorScheme.onSurfaceVariant
+    val logStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp)
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -64,10 +74,12 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         topBarStyle = CouiTopBarStyle.Small,
         wide = isWideWindow(),
         actions = {
-            io.github.suqi8.coui.kmp.basic.TextButton(
-                text = stringResource(R.string.logcat_clear),
+            Button(
                 onClick = { CoreLog.clear(); lines = emptyList() },
-            )
+                style = CouiButtonStyle.Transparent,
+            ) {
+                Text(text = stringResource(R.string.logcat_clear), kind = CouiTextKind.Button)
+            }
         },
     ) { scope ->
         LazyColumn(
@@ -76,9 +88,9 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             contentPadding = scope.contentPadding,
         ) {
             item(key = "filters") {
-                androidx.compose.foundation.layout.Row(
+                Row(
                     modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     listOf(
                         stringResource(R.string.logcat_filter_all),
@@ -93,16 +105,15 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             items(shown, key = { it.hashCode().toString() + shown.indexOf(it) }) { line ->
                 val level = levelOf(line)
                 val color = when (level) {
-                    3 -> COUITheme.colorScheme.error
-                    2 -> COUITheme.colorScheme.orange
-                    else -> COUITheme.colorScheme.labelSecondary
+                    3 -> errorColor
+                    2 -> warnColor
+                    else -> logColor
                 }
-                Text(
+                BasicText(
                     text = line,
-                    color = color,
-                    fontSize = 11.sp,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp),
+                    style = logStyle,
+                    color = { color },
                 )
             }
         }

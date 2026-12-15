@@ -1,7 +1,7 @@
 package io.nekohasekai.sagernet.coui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,24 +12,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.itos.coui.icon.Icon
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.coui.kit.ArrowPreference
+import io.nekohasekai.sagernet.coui.kit.BasicComponent
+import io.nekohasekai.sagernet.coui.kit.Card
+import io.nekohasekai.sagernet.coui.kit.CardListGroup
+import io.nekohasekai.sagernet.coui.kit.KitFab
+import io.nekohasekai.sagernet.coui.kit.KitIcons
+import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
+import io.nekohasekai.sagernet.coui.kit.SwipeActionItem
+import io.nekohasekai.sagernet.coui.kit.rememberSwipeActionItemState
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.profiles.SubscriptionInfoCard
-import io.github.suqi8.coui.kmp.basic.BasicComponent
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardListGroup
-import io.github.suqi8.coui.kmp.basic.FloatingActionButton
-import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.SwipeActionItem
-import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
-import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Add
-import io.github.suqi8.coui.kmp.preference.ArrowPreference
-import io.github.suqi8.coui.kmp.preference.PreferenceCategory
-import io.github.suqi8.coui.kmp.theme.COUITheme
 import java.text.DateFormat
 import java.util.Date
 
@@ -61,8 +59,12 @@ fun GroupsPage(
         onBack = onBack,
         wide = isWideWindow(),
         floatingActionButton = {
-            FloatingActionButton(onClick = { onEditGroup(0L) }) {
-                Icon(imageVector = COUIIcons.Add, contentDescription = stringResource(R.string.grp_new_group))
+            KitFab(onClick = { onEditGroup(0L) }) {
+                Icon(
+                    modifier = Modifier.size(24.dp),
+                    imageVector = KitIcons.Add,
+                    contentDescription = stringResource(R.string.grp_new_group),
+                )
             }
         },
         overlays = {
@@ -143,7 +145,6 @@ fun GroupsPage(
                             val count = remember(dataVersion, group.id) {
                                 SagerDatabase.proxyDao.countByGroup(group.id).toInt()
                             }
-                            val rowColor = COUITheme.colorScheme.cardBackground
                             val swipeState = rememberSwipeActionItemState()
                             SwipeActionItem(
                                 actions = emptyList(),
@@ -153,7 +154,6 @@ fun GroupsPage(
                                 deleteContentDescription = stringResource(R.string.delete),
                             ) {
                                 ArrowPreference(
-                                    modifier = Modifier.background(rowColor),
                                     title = group.displayName() + if (group.id == currentId) " ✓" else "",
                                     summary = pluralStringResource(R.plurals.grp_profile_count, count, count),
                                     onClick = { onEditGroup(group.id) },

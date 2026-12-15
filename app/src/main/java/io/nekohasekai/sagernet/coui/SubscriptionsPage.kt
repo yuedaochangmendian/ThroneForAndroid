@@ -1,9 +1,10 @@
 package io.nekohasekai.sagernet.coui
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,18 +15,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardListGroup
-import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.IconButton
-import io.github.suqi8.coui.kmp.basic.SwipeActionItem
-import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
-import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Add
-import io.github.suqi8.coui.kmp.preference.ArrowPreference
-import io.github.suqi8.coui.kmp.preference.PreferenceCategory
-import io.github.suqi8.coui.kmp.theme.COUITheme
+import com.itos.coui.icon.Icon
+import com.itos.coui.menu.CouiMenuItem
+import com.itos.coui.menu.Menu
+import io.nekohasekai.sagernet.coui.kit.ArrowPreference
+import io.nekohasekai.sagernet.coui.kit.Card
+import io.nekohasekai.sagernet.coui.kit.CardListGroup
+import io.nekohasekai.sagernet.coui.kit.IconButton
+import io.nekohasekai.sagernet.coui.kit.KitIcons
+import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
+import io.nekohasekai.sagernet.coui.kit.SwipeActionItem
+import io.nekohasekai.sagernet.coui.kit.rememberSwipeActionItemState
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProxyGroup
@@ -66,6 +68,12 @@ fun SubscriptionsPage(
         }
     }
 
+    val addMenuItems: List<CouiMenuItem<() -> Unit>> = listOf(
+        CouiMenuItem(value = onAddSubscription, text = stringResource(R.string.grp_add_subscription)),
+        CouiMenuItem(value = { onEditGroup(0L) }, text = stringResource(R.string.grp_new_group)),
+        CouiMenuItem(value = { queue.refreshAll() }, text = stringResource(R.string.update_all_subscription)),
+    )
+
     CouiPage(
         title = stringResource(R.string.subscriptions),
         modifier = modifier,
@@ -76,31 +84,28 @@ fun SubscriptionsPage(
             queue.refreshAll()
         },
         actions = {
-            IconButton(onClick = { addMenu = true }) {
-                Icon(imageVector = COUIIcons.Add, contentDescription = stringResource(R.string.grp_add_subscription))
+            Box {
+                IconButton(onClick = { addMenu = true }) {
+                    Icon(
+                        modifier = Modifier.size(24.dp),
+                        imageVector = KitIcons.Add,
+                        contentDescription = stringResource(R.string.grp_add_subscription),
+                    )
+                }
+                Menu(
+                    expanded = addMenu,
+                    onDismissRequest = { addMenu = false },
+                    items = addMenuItems,
+                    onItemClick = { item ->
+                        addMenu = false
+                        item.value()
+                    },
+                    headerText = stringResource(R.string.subscriptions),
+                    offset = DpOffset(0.dp, 4.dp),
+                )
             }
         },
         overlays = {
-            if (addMenu) {
-                CouiChoiceDialog(
-                    show = true,
-                    title = stringResource(R.string.subscriptions),
-                    items = listOf(
-                        stringResource(R.string.grp_add_subscription),
-                        stringResource(R.string.grp_new_group),
-                        stringResource(R.string.update_all_subscription),
-                    ),
-                    onPick = { i ->
-                        addMenu = false
-                        when (i) {
-                            0 -> onAddSubscription()
-                            1 -> onEditGroup(0L)
-                            2 -> queue.refreshAll()
-                        }
-                    },
-                    onDismiss = { addMenu = false },
-                )
-            }
             val target = deleteTarget
             if (target != null) {
                 CouiConfirmDialog(
@@ -164,7 +169,6 @@ fun SubscriptionsPage(
                             val count = remember(dataVersion, group.id) {
                                 SagerDatabase.proxyDao.countByGroup(group.id).toInt()
                             }
-                            val rowColor = COUITheme.colorScheme.cardBackground
                             val swipeState = rememberSwipeActionItemState()
                             SwipeActionItem(
                                 actions = emptyList(),
@@ -174,7 +178,6 @@ fun SubscriptionsPage(
                                 deleteContentDescription = stringResource(R.string.delete),
                             ) {
                                 ArrowPreference(
-                                    modifier = Modifier.background(rowColor),
                                     title = group.displayName() + if (group.id == currentId) " ✓" else "",
                                     summary = pluralStringResource(R.plurals.grp_profile_count, count, count),
                                     onClick = { onEditGroup(group.id) },

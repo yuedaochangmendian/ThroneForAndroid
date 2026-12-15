@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.coui
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,21 +17,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.preference.PreferenceDataStore
-import io.github.suqi8.coui.kmp.basic.BasicComponent
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardListGroup
-import io.github.suqi8.coui.kmp.basic.expandableGroup
-import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.IconButton
-import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Delete
-import io.github.suqi8.coui.kmp.icon.extended.Ok
-import io.github.suqi8.coui.kmp.preference.ActivityDialogPreference
-import io.github.suqi8.coui.kmp.preference.ListPreferenceEntry
-import io.github.suqi8.coui.kmp.preference.MultiSelectListPreference
-import io.github.suqi8.coui.kmp.preference.PreferenceCategory
-import io.github.suqi8.coui.kmp.theme.COUITheme
+import com.itos.coui.icon.Icon
+import com.itos.coui.layout.CouiPageDefaults
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.coui.kit.ActivityDialogPreference
+import io.nekohasekai.sagernet.coui.kit.BasicComponent
+import io.nekohasekai.sagernet.coui.kit.Card
+import io.nekohasekai.sagernet.coui.kit.CardListGroup
+import io.nekohasekai.sagernet.coui.kit.IconButton
+import io.nekohasekai.sagernet.coui.kit.KitIcons
+import io.nekohasekai.sagernet.coui.kit.ListPreferenceEntry
+import io.nekohasekai.sagernet.coui.kit.MultiSelectListPreference
+import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
+import io.nekohasekai.sagernet.coui.kit.expandableGroup
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -473,7 +472,7 @@ fun GroupEditPage(
         topBarStyle = CouiTopBarStyle.Small,
         wide = isWideWindow(),
         actions = {
-            val colors = COUITheme.colorScheme
+            val colors = CouiPageDefaults.themeColors()
             val canDelete = editingId > 0 && groupCount > 1
             if (canDelete) {
                 IconButton(onClick = {
@@ -484,14 +483,15 @@ fun GroupEditPage(
                     }
                 }) {
                     Icon(
-                        imageVector = COUIIcons.Delete,
+                        modifier = Modifier.size(24.dp),
+                        imageVector = KitIcons.Delete,
                         contentDescription = stringResource(R.string.delete),
-                        tint = colors.labelPrimary,
+                        tint = colors.title,
                     )
                 }
             }
             CouiCircleAction(
-                icon = COUIIcons.Ok,
+                icon = KitIcons.Ok,
                 contentDescription = stringResource(R.string.save),
                 container = true,
                 onClick = {
