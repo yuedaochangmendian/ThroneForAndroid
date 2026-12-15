@@ -34,7 +34,6 @@ import io.nekohasekai.sagernet.aidl.SpeedDisplayData
 import io.nekohasekai.sagernet.aidl.TrafficDataBatch
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.SagerConnection
-import io.nekohasekai.sagernet.bg.VpnAuthClient
 import io.nekohasekai.sagernet.bg.test.TestSpec
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsRegistry
@@ -51,7 +50,6 @@ import io.nekohasekai.sagernet.outbound.`import`.ProfileImport
 import io.nekohasekai.sagernet.ui.profiles.ProfileTests
 import io.nekohasekai.sagernet.ui.route.RouteImports
 import io.nekohasekai.sagernet.ui.settings.DnsSettingsFragment
-import io.nekohasekai.sagernet.ui.settings.XrayGeoSettingsFragment
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
@@ -322,7 +320,7 @@ class MainActivity : ThemedActivity(),
     suspend fun importProfile(uri: Uri) {
         val link = uri.toString()
         val result = try {
-            ProfileImport.parse(link, SettingsMapper.xrayVlessPreference(), SettingsMapper.buildContext())
+            ProfileImport.parse(link, SettingsMapper.buildContext())
         } catch (e: Exception) {
             onMainDispatcher {
                 alert(e.readableMessage).show()
@@ -470,10 +468,6 @@ class MainActivity : ThemedActivity(),
             bar.setAction(R.string.settings_dns) {
                 openSettingsScreen(DnsSettingsFragment::class.java.name, getString(R.string.settings_dns))
             }
-        } else if (DataStore.serviceErrorGeo) {
-            bar.setAction(R.string.xray_geo_assets_action) {
-                openSettingsScreen(XrayGeoSettingsFragment::class.java.name, getString(R.string.xray_geo_assets))
-            }
         } else if (DataStore.serviceErrorRuleSets) {
             bar.setAction(R.string.rule_set_deferred_action) { confirmStartWithoutRuleSets() }
         } else {
@@ -484,7 +478,6 @@ class MainActivity : ThemedActivity(),
                 if (event == DISMISS_EVENT_SWIPE || event == DISMISS_EVENT_ACTION) {
                     DataStore.serviceError = ""
                     DataStore.serviceErrorDns = false
-                    DataStore.serviceErrorGeo = false
                     DataStore.serviceErrorRuleSets = false
                 }
             }
@@ -514,18 +507,10 @@ class MainActivity : ThemedActivity(),
     private fun showStatsMenu() {
         val popup = PopupMenu(this, binding.stats)
         popup.menuInflater.inflate(R.menu.stats_bar_menu, popup.menu)
-        popup.menu.findItem(R.id.action_test_speed_current).isEnabled = DataStore.serviceState.connected
         popup.menu.findItem(R.id.action_test_service_current).isEnabled = DataStore.serviceState.connected
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.action_live_graphs -> displayFragmentWithId(R.id.nav_live_graphs)
-                R.id.action_test_speed_current -> {
-                    if (!TestSessionClient.startCurrent(TestSpec.KIND_SPEED)) {
-                        snackbar(R.string.profiles_test_busy).show()
-                    } else {
-                        ProfileTests.showTestedColumnOfRunning(TestSpec.KIND_SPEED)
-                    }
-                }
                 R.id.action_test_service_current -> ProfileTests.startServiceCurrent(this) {
                     snackbar(R.string.profiles_test_busy).show()
                 }
@@ -621,17 +606,6 @@ class MainActivity : ThemedActivity(),
         ProfileManager.postUpdate(data.items)
     }
 
-    override fun cbVpnAuthUpdate() {
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) promptVpnSignIn()
-    }
-
-    /** A sign-in an endpoint of the running profile waits for opens over the app by itself; the notification covers the rest. */
-    private fun promptVpnSignIn() {
-        val challenge = VpnAuthClient.unprompted() ?: return
-        VpnAuthClient.markPrompted(challenge)
-        startActivity(VpnAuthActivity.intent(this, challenge.tag))
-    }
-
     override fun cbSelectorUpdate(id: Long) {
         val old = DataStore.selectedProxy
         DataStore.selectedProxy = id
@@ -661,7 +635,6 @@ class MainActivity : ThemedActivity(),
     override fun onStart() {
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
         super.onStart()
-        promptVpnSignIn()
     }
 
     override fun onStop() {

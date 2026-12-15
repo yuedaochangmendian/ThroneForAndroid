@@ -5,13 +5,7 @@ import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.OutboundFactory
 import io.nekohasekai.sagernet.outbound.QtStrings
-import io.nekohasekai.sagernet.outbound.common.DnsTunnels
 import io.nekohasekai.sagernet.outbound.common.TLS_UNSAFE_FINGERPRINT
-import io.nekohasekai.sagernet.outbound.common.setXrayDialerProxy
-import io.nekohasekai.sagernet.outbound.common.stripXrayDialerState
-import io.nekohasekai.sagernet.outbound.common.xrayDialerProxyTags
-import io.nekohasekai.sagernet.outbound.common.xrayDownloadLeg
-import io.nekohasekai.sagernet.outbound.common.xrayNetworks
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
@@ -22,12 +16,8 @@ import io.nekohasekai.sagernet.outbound.link.Base64Strict
 import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.outbound.types.Custom
-import io.nekohasekai.sagernet.outbound.types.OpenConnect
-import io.nekohasekai.sagernet.outbound.types.OpenVpn
 import io.nekohasekai.sagernet.outbound.types.Shadowsocks
-import io.nekohasekai.sagernet.outbound.types.TrustTunnel
 import io.nekohasekai.sagernet.outbound.types.WireGuard
-import io.nekohasekai.sagernet.outbound.types.XrayVless
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.Severity
@@ -41,7 +31,7 @@ import java.util.zip.Inflater
  * The desktop's subscription / clipboard / file parser (src/configs/sub/SubscriptionParser.cpp with the scanning
  * helpers of include/configs/sub/SubscriptionScan.hpp). [parse] is ParseText: the whole body is base64-decoded
  * when it looks like one blob (standard, then a wrapped standard blob, then the url-safe alphabet), then the
- * document is classified in the desktop's order: JSON (Xray outbounds / configs, sing-box outbounds / endpoints,
+ * document is classified in the desktop's order: JSON (sing-box outbounds / endpoints,
  * SIP008), Clash YAML, a WireGuard INI file, an OpenVPN profile, an OpenConnect profile, and finally one item per
  * line (a line opening a bracket yields its balanced JSON block), each of which may itself be base64 or a share
  * link. Every parsed profile goes through stripForeignState and validate: an Error issue refuses it, and every item
@@ -79,7 +69,6 @@ object ProfileImport {
     @JvmOverloads
     fun parse(
         text: String,
-        preference: OutboundFactory.XrayVlessPreference = OutboundFactory.DEFAULT_XRAY_VLESS_PREFERENCE,
         ctx: BuildContext = BuildContext.DEFAULT,
         fileName: String = "",
     ): Result {
@@ -92,7 +81,7 @@ object ProfileImport {
         } else if (Scan.looksLikeUrlSafeBase64(body)) {
             Scan.decodeBase64UrlSafe(body)?.let { body = it }
         }
-        val parser = Parser(preference, ctx, fileName.trim())
+        val parser = Parser(ctx, fileName.trim())
         parser.document(body, allowBase64 = false, needParse = true, depth = 0)
         parser.finish()
         return Result(parser.produced, parser.reports)
@@ -256,44 +245,6 @@ object ProfileImport {
         return first.contains("server") && first.contains("server_port") && first.contains("method")
     }
 
-    /** The JSON a TrustTunnel endpoint serves at its subscription path (lib/src/subscription.rs). */
-    private fun looksLikeTrustTunnelSubscription(doc: Any): Boolean =
-        doc is JsonObject && doc.contains("upstream_protocol") && doc.contains("hostname") && doc.contains("address") && doc.contains("username")
-
-    /** trustTunnelSubscriptionOutbound: the deep link's fields in the sing-box shape TrustTunnel.parseFromJson reads. */
-    private fun trustTunnelSubscriptionOutbound(sub: JsonObject): JsonObject {
-        val out = JsonObject()
-        out["type"] = "trusttunnel"
-        val address = LinkParser.parse("tt://" + QtStrings.trimmed(sub.string("address")))
-        out["server"] = address.host
-        out["server_port"] = address.port(443)
-        out["username"] = sub.string("username")
-        out["password"] = sub.string("password")
-        if (sub.string("upstream_protocol") == "http3") out["quic"] = true
-        for ((from, to) in listOf("custom_sni" to "custom_sni", "client_random_prefix" to "client_random", "client_random_auth_key" to "client_random_auth_key")) {
-            val value = QtStrings.trimmed(sub.string(from))
-            if (value.isNotEmpty()) out[to] = value
-        }
-        // The auth key takes priority over client_random_prefix, as in the official client.
-        if (out.contains("client_random_auth_key")) out.remove("client_random")
-        val tls = JsonObject()
-        tls["enabled"] = true
-        tls["server_name"] = QtStrings.trimmed(sub.string("hostname"))
-        if (sub.bool("skip_verification")) tls["insecure"] = true
-        val pem = QtStrings.trimmed(sub.string("certificate").replace("\r", ""))
-        if (pem.isNotEmpty()) tls["certificate"] = pem
-        // anti_dpi splits the ClientHello across segments, as the deep link's tag 0x0A does.
-        if (sub.bool("anti_dpi")) tls["fragment"] = true
-        val profile = QtStrings.trimmed(sub.string("tls_profile"))
-        if (profile.isNotEmpty() && profile.lowercase() !in TrustTunnel.TLS_PROFILES) {
-            ParseDiag.warn("tls_profile", vtr(R.string.validation_import_tt_tls_profile), profile)
-        }
-        out["tls"] = tls
-        val name = QtStrings.trimmed(sub.string("name"))
-        if (name.isNotEmpty()) out["tag"] = name
-        return out
-    }
-
     /** singBoxReportUnmodelled: set sing-box keys no profile stores; local knobs such as kernel TLS go silently. */
     private fun singBoxReportUnmodelled(out: JsonObject, issues: MutableList<Issue>) {
         val dropped = ArrayList<String>()
@@ -309,36 +260,20 @@ object ProfileImport {
     }
 
     private enum class SingBoxSubType { OutboundInJson, OutboundJsonArray, OutboundObject, Invalid }
-    private enum class XraySubType { OutboundInJson, OutboundJsonArray, OutboundObject, ConfigJsonArray, Invalid }
-
-    private enum class XrayValue { Flag, Text, TextOrList, Object }
-
-    /** XrayKey: [modelled] the VLESS model reads this exact spelling; [protects] losing the value weakens the connection. */
-    private class XrayKey(val name: String, val value: XrayValue, val modelled: Boolean, val protects: Boolean)
-
-    /** XrayUnmodelledKey: [spelling] is the one the VLESS model reads, empty when it cannot store the key at all. */
-    private class XrayUnmodelledKey(val path: String, val spelling: String, val protects: Boolean)
+    private enum class LegacySubType { OutboundInJson, OutboundJsonArray, OutboundObject, ConfigJsonArray, Invalid }
 
     private fun parserError(message: String, field: String = "") = Issue(Severity.Error, field, message)
-
     private fun parserWarning(message: String, field: String = "") = Issue(Severity.Warning, field, message)
-
     private fun elide(text: String): String {
         val trimmed = text.trim()
         return if (trimmed.length > 64) trimmed.take(64) + "…" else trimmed
     }
-
     /** Non-proxy entries every full config carries; skipping them is not worth a report. */
     private fun isSingBoxInfraType(type: String) =
         type == "direct" || type == "block" || type == "dns" || type == "selector" || type == "urltest"
-
     private val CLASH_INFRA_TYPES = setOf(
         "direct", "reject", "reject-drop", "dns", "pass", "compatible", "relay", "select", "url-test", "fallback", "load-balance",
     )
-
-    private fun isXrayInfraProtocol(protocol: String) = protocol == "freedom" || protocol == "direct" ||
-        protocol == "blackhole" || protocol == "block" || protocol == "dns" || protocol == "loopback"
-
     /** INI sections ("[Interface]", "[General]") also open with '['; JSON arrays hold values, not bare words. */
     private fun looksLikeJson(text: String): Boolean {
         if (text[0] == '{') return true
@@ -347,7 +282,6 @@ object ProfileImport {
         val c = rest[0]
         return c == '{' || c == '[' || c == '"' || c == ']' || c == '-' || c in '0'..'9'
     }
-
     /** "ssr" for "ssr://...": the RFC 3986 scheme grammar, so plain text and "#key: value" metadata never qualify. */
     private fun linkScheme(line: String): String {
         val sep = line.indexOf("://")
@@ -358,7 +292,6 @@ object ProfileImport {
         }
         return line.substring(0, sep)
     }
-
     /** Never the raw link: "scheme://host:port #name", the address taken from the parsed outbound when it has one. */
     private fun linkSource(link: String, ob: Outbound?): String {
         val sep = link.indexOf("://")
@@ -383,7 +316,6 @@ object ProfileImport {
         if (shown.isNotEmpty()) label.append(" #").append(shown)
         return label.toString()
     }
-
     private fun singBoxSource(endpoint: Boolean, tag: String, index: Int): String {
         val name = elide(tag)
         return if (endpoint) {
@@ -394,165 +326,17 @@ object ProfileImport {
             else vtr(R.string.validation_import_singbox_outbound_named, name)
         }
     }
-
-    private fun xraySource(tag: String, index: Int): String {
-        val name = elide(tag)
-        return if (name.isEmpty()) vtr(R.string.validation_import_xray_outbound_index, index.toString())
-        else vtr(R.string.validation_import_xray_outbound_named, name)
-    }
-
-    private fun xrayConfigSource(remarks: String, index: Int): String {
-        val name = elide(remarks)
-        return if (name.isEmpty()) vtr(R.string.validation_import_xray_config_index, index.toString())
-        else vtr(R.string.validation_import_xray_config_named, name)
-    }
-
     private fun clashSource(proxyName: String, index: Int): String {
         val name = elide(proxyName)
         return if (name.isEmpty()) vtr(R.string.validation_import_clash_proxy_index, index.toString())
         else vtr(R.string.validation_import_clash_proxy_named, name)
     }
-
     private fun namedFileSource(kind: String, profileName: String): String {
         val name = elide(profileName)
         return if (name.isEmpty()) kind else "$kind \"$name\""
     }
 
-    /** The importers' notes; when the import failed, the last note is the reason. */
-    private fun appendImporterNotes(issues: MutableList<Issue>, notes: List<String>, ok: Boolean) {
-        for ((i, note) in notes.withIndex()) {
-            issues.add(if (!ok && i == notes.size - 1) parserError(note) else parserWarning(note))
-        }
-    }
-
-    private fun firstObject(arr: JsonArray): JsonObject = if (arr.isEmpty()) JsonObject() else arr[0] as? JsonObject ?: JsonObject()
-
-    /** normalizeXrayVlessForParse's notes (SubscriptionParser.cpp): only the first server and user are imported. */
-    private fun xrayVlessNotes(out: JsonObject, notes: MutableList<Issue>) {
-        val settings = out.obj("settings")
-        if (settings.contains("address") && !settings.contains("vnext")) return
-        val vnext = settings.array("vnext")
-        if (vnext.isEmpty()) return
-        val first = vnext[0] as? JsonObject ?: return
-        if (first.isEmpty()) return
-        val users = first.array("users")
-        if (users.isEmpty()) return
-        if (vnext.size > 1) notes.add(parserWarning(vplural(R.plurals.validation_import_first_server, vnext.size), "vnext"))
-        if (users.size > 1) notes.add(parserWarning(vplural(R.plurals.validation_import_first_user, users.size), "users"))
-    }
-
-    /** A value of the wrong type makes Xray's decoder refuse the whole outbound, so it does not count. */
-    private fun xrayValueSet(value: Any?, kind: XrayValue): Boolean {
-        val text = value is String && value.isNotBlank()
-        return when (kind) {
-            XrayValue.Flag -> value == true
-            XrayValue.Text -> text
-            XrayValue.TextOrList -> text || (value is JsonArray && value.isNotEmpty())
-            XrayValue.Object -> value is JsonObject && value.isNotEmpty()
-        }
-    }
-
-    private fun xrayCollectUnmodelled(obj: JsonObject, at: String, keys: List<XrayKey>, found: MutableList<XrayUnmodelledKey>) {
-        for (k in obj.sortedKeys()) {
-            for (key in keys) {
-                if (!k.equals(key.name, ignoreCase = true)) continue
-                if ((!key.modelled || k != key.name) && xrayValueSet(obj[k], key.value)) {
-                    found.add(XrayUnmodelledKey(at + k, if (key.modelled) key.name else "", key.protects))
-                }
-                break
-            }
-        }
-    }
-
-    /** xrayUnmodelledKeys (SubscriptionParser.cpp): set security keys Xray reads that the typed VLESS model would drop. */
-    private fun xrayUnmodelledKeys(out: JsonObject): List<XrayUnmodelledKey> {
-        val v = XrayValue.Text
-        val found = ArrayList<XrayUnmodelledKey>()
-        xrayCollectUnmodelled(out, "", listOf(XrayKey("streamSettings", XrayValue.Object, true, true)), found)
-        val stream = out.obj("streamSettings")
-        val at = "streamSettings."
-        xrayCollectUnmodelled(stream, at, listOf(XrayKey("security", v, true, true)), found)
-        val security = stream.string("security").trim().lowercase()
-        // Xray reads only the block its security selects, which a security spelled in another case makes unknown.
-        var securityCased = false
-        for (k in stream.keys()) {
-            if (k == "security" || !k.equals("security", ignoreCase = true)) continue
-            securityCased = securityCased || xrayValueSet(stream[k], v)
-        }
-        if (securityCased || security == "tls") {
-            xrayCollectUnmodelled(stream, at, listOf(XrayKey("tlsSettings", XrayValue.Object, true, true)), found)
-        }
-        if (securityCased || security == "reality") {
-            xrayCollectUnmodelled(stream, at, listOf(XrayKey("realitySettings", XrayValue.Object, true, true)), found)
-        }
-        if (security == "tls") {
-            xrayCollectUnmodelled(
-                stream.obj("tlsSettings"), at + "tlsSettings.", listOf(
-                    XrayKey("serverName", v, true, false), XrayKey("pinnedPeerCertSha256", v, true, true),
-                    XrayKey("verifyPeerCertByName", v, true, true), XrayKey("alpn", XrayValue.TextOrList, true, false),
-                    XrayKey("fingerprint", v, true, false), XrayKey("cipherSuites", v, true, false),
-                    XrayKey("echConfigList", v, true, true), XrayKey("useSystemCA", XrayValue.Flag, true, false),
-                    XrayKey("allowInsecure", XrayValue.Flag, true, false),
-                    XrayKey("minVersion", v, false, false), XrayKey("maxVersion", v, false, false),
-                    XrayKey("curvePreferences", XrayValue.TextOrList, false, false),
-                ), found,
-            )
-        } else if (security == "reality") {
-            xrayCollectUnmodelled(
-                stream.obj("realitySettings"), at + "realitySettings.", listOf(
-                    XrayKey("serverName", v, true, false), XrayKey("fingerprint", v, true, false),
-                    XrayKey("password", v, true, true), XrayKey("publicKey", v, true, true), XrayKey("shortId", v, true, true),
-                    XrayKey("spiderX", v, true, false), XrayKey("mldsa65Verify", v, true, true),
-                ), found,
-            )
-        }
-        return found
-    }
-
-    private fun xrayUnmodelledIssue(key: XrayUnmodelledKey): Issue = when {
-        key.spelling.isEmpty() -> parserWarning(vtr(R.string.validation_import_xray_unstorable), key.path)
-        key.protects -> parserError(vtr(R.string.validation_import_xray_rename_protects, key.spelling), key.path)
-        else -> parserWarning(vtr(R.string.validation_import_xray_rename, key.spelling), key.path)
-    }
-
-    /** xrayTypedRepaired: values the typed parse fixes without a note; a verbatim copy would hand Xray the originals, which it refuses. */
-    private fun xrayTypedRepaired(out: JsonObject, typed: XrayVless): Boolean {
-        fun differs(obj: JsonObject, key: String, kept: String) = obj.string(key) != kept
-        val settings = out.obj("settings")
-        val user = if (settings.contains("vnext")) firstObject(firstObject(settings.array("vnext")).array("users")) else settings
-        if (differs(user, "flow", typed.flow) || differs(user, "encryption", typed.encryption)) return true
-        val stream = out.obj("streamSettings")
-        val s = typed.streamSetting
-        if (stream.contains("security") && stream.string("security").lowercase() != s.security) return true
-        // Old mask names and xdns shapes are upgraded, and a legacy mKCP header or seed becomes masks.
-        if (s.finalmask != stream.obj("finalmask")) return true
-        // The typed profile keeps neither key in any spelling, while Xray reads every spelling of sockopt.
-        for (sk in stream.keys()) {
-            if (!sk.equals("sockopt", ignoreCase = true)) continue
-            val sockopt = stream[sk] as? JsonObject ?: continue
-            for (k in sockopt.keys()) {
-                if (k.equals("dialerProxy", ignoreCase = true) || k.equals("domainStrategy", ignoreCase = true)) return true
-            }
-        }
-        // stripForeignState drops them from the download leg too.
-        for (leg in xrayDownloadLeg(out)) {
-            if (stripXrayDialerState(leg.copy())) return true
-        }
-        if (s.security == "tls") return differs(stream.obj("tlsSettings"), "fingerprint", s.tls.fingerprint)
-        if (s.security != "reality") return false
-        val reality = stream.obj("realitySettings")
-        val password = reality.string("password")
-        // Xray takes any non-empty password over publicKey, so a blank one fails there.
-        if (password.isNotEmpty() && password.isBlank()) return true
-        val keyField = if (password.isBlank()) "publicKey" else "password"
-        // XrayReality.build drops "unsafe", which Xray refuses for REALITY.
-        return s.reality.fingerprint.lowercase() == TLS_UNSAFE_FINGERPRINT || differs(reality, "fingerprint", s.reality.fingerprint) ||
-            differs(reality, keyField, s.reality.password) || differs(reality, "shortId", s.reality.shortId) ||
-            differs(reality, "mldsa65Verify", s.reality.mldsa65Verify)
-    }
-
     private class Parser(
-        private val preference: OutboundFactory.XrayVlessPreference,
         private val ctx: BuildContext,
         private val fileName: String,
     ) {
@@ -637,7 +421,7 @@ object ProfileImport {
             }
 
             if (text[0] == '{' || text[0] == '[' || text[0] == '/') {
-                // sing-box and Xray read their configs through a comment filter.
+                // sing-box reads its configs through a comment filter.
                 val stripped = Scan.stripJsonComments(text)
                 val body = Scan.trim(stripped)
                 if (body.isNotEmpty() && (body[0] == '{' || body[0] == '[')) {
@@ -671,17 +455,6 @@ object ProfileImport {
                 return
             }
 
-            // At depth 0 the whole file is this one config.
-            if (looksLikeOvpnConfig(text)) {
-                openVpnFile(text, if (depth == 0) fileName else "")
-                return
-            }
-
-            if (looksLikeOpenConnectProfile(text)) {
-                openConnectProfile(text, if (depth == 0) fileName else "")
-                return
-            }
-
             if (needParse && text.contains('\n')) {
                 Scan.forEachItem(text) { item ->
                     document(item, allowBase64 = true, needParse = false, depth = depth + 1, overrideName = overrideName)
@@ -702,15 +475,11 @@ object ProfileImport {
             return vtr(R.string.validation_import_json_syntax, JsonInput.errorString(parsed.error), lineColumn[0].toString(), lineColumn[1].toString())
         }
 
-        /** Parser::json (SubscriptionParser.cpp): Xray first, its configs share the `outbounds` wrapper with sing-box. */
+        /** Parser::json (SubscriptionParser.cpp): legacy-core documents are discarded; sing-box shares the `outbounds` wrapper. */
         private fun json(doc: Any, text: String) {
-            val xrayType = xraySubType(doc)
-            if (xrayType == XraySubType.OutboundObject) {
-                xrayOutbound(doc as JsonObject, 1)
-                return
-            }
-            if (xrayType != XraySubType.Invalid) {
-                xray(doc, xrayType)
+            val legacyType = legacySubType(doc)
+            if (legacyType != LegacySubType.Invalid) {
+                reportDocument("", listOf(parserWarning(vtr(R.string.validation_import_unsupported_core_discarded))))
                 return
             }
 
@@ -731,10 +500,6 @@ object ProfileImport {
 
             if (looksLikeSip008Array(doc)) {
                 sip008(doc as JsonArray)
-                return
-            }
-            if (looksLikeTrustTunnelSubscription(doc)) {
-                trustTunnelSubscription(doc as JsonObject)
                 return
             }
             if (text.contains("version") && text.contains("servers")) {
@@ -763,24 +528,24 @@ object ProfileImport {
             return SingBoxSubType.Invalid
         }
 
-        /** getXraySubType (SubscriptionParser.cpp): Xray tags outbounds with `protocol` where sing-box uses `type`. */
-        private fun xraySubType(doc: Any): XraySubType {
+        /** SubscriptionParser.cpp's legacy-core subtype probe: it tags outbounds with `protocol` where sing-box uses `type`. */
+        private fun legacySubType(doc: Any): LegacySubType {
             if (doc is JsonObject) {
-                if (doc.contains("outbounds") && hasXrayOutbound(doc.array("outbounds"))) return XraySubType.OutboundInJson
-                if (doc.contains("protocol")) return XraySubType.OutboundObject
-                return XraySubType.Invalid
+                if (doc.contains("outbounds") && hasLegacyOutbound(doc.array("outbounds"))) return LegacySubType.OutboundInJson
+                if (doc.contains("protocol")) return LegacySubType.OutboundObject
+                return LegacySubType.Invalid
             }
             if (doc is JsonArray && doc.isNotEmpty()) {
                 val first = doc[0]
                 if (first is JsonObject) {
-                    if (first.contains("protocol")) return XraySubType.OutboundJsonArray
-                    if (first.contains("outbounds") && hasXrayOutbound(first.array("outbounds"))) return XraySubType.ConfigJsonArray
+                    if (first.contains("protocol")) return LegacySubType.OutboundJsonArray
+                    if (first.contains("outbounds") && hasLegacyOutbound(first.array("outbounds"))) return LegacySubType.ConfigJsonArray
                 }
             }
-            return XraySubType.Invalid
+            return LegacySubType.Invalid
         }
 
-        private fun hasXrayOutbound(outbounds: JsonArray): Boolean =
+        private fun hasLegacyOutbound(outbounds: JsonArray): Boolean =
             outbounds.any { it is JsonObject && it.contains("protocol") }
 
         /** Parser::singBox (SubscriptionParser.cpp). */
@@ -829,146 +594,6 @@ object ProfileImport {
             for ((i, endpoint) in endpoints.withIndex()) handle(endpoint, true, i + 1)
         }
 
-        /** Parser::xray (SubscriptionParser.cpp). */
-        private fun xray(doc: Any, type: XraySubType) {
-            // Each element is a self-contained config (balancers, dialerProxy chains) that must run verbatim.
-            if (type == XraySubType.ConfigJsonArray) {
-                for ((i, c) in (doc as JsonArray).withIndex()) {
-                    val cfg = c as? JsonObject ?: continue
-                    xrayProxySettingsToDialers(cfg.array("outbounds"))
-                    val custom = Custom.fromXrayFullConfig(cfg) ?: continue
-                    val remarks = cfg.string("remarks")
-                    accept(custom, true, ArrayList()) { xrayConfigSource(remarks, i + 1) }
-                }
-                return
-            }
-            val outbounds: JsonArray = when (type) {
-                XraySubType.OutboundInJson -> (doc as JsonObject).array("outbounds")
-                XraySubType.OutboundJsonArray -> doc as JsonArray
-                else -> return
-            }
-            xrayProxySettingsToDialers(outbounds)
-            if (type == XraySubType.OutboundInJson && keepsWhole(outbounds)) {
-                val cfg = doc as JsonObject
-                val custom = Custom.fromXrayFullConfig(cfg)
-                accept(custom, custom != null, ArrayList()) { xrayConfigSource(cfg.string("remarks"), 1) }
-                return
-            }
-            // An outbound another one dials through is a link of that chain, not a server of its own.
-            val objects = outbounds.map { it as? JsonObject ?: JsonObject() }
-            val dialers = objects.map { xrayDialerProxyTags(it) }
-            val byTag = HashMap<String, Int>()
-            val linked = HashSet<String>()
-            for ((i, out) in objects.withIndex()) {
-                val tag = out.string("tag")
-                dialers[i].filterTo(linked) { it != tag }
-                if (tag.isNotEmpty()) byTag.putIfAbsent(tag, i)
-            }
-            for ((i, out) in objects.withIndex()) {
-                val index = i + 1
-                val tag = out.string("tag")
-                if (out.isEmpty() || isXrayInfraProtocol(out.string("protocol"))) continue
-                if (tag.isNotEmpty() && tag in linked) continue
-                val chain = JsonArray.of(out)
-                val seen = hashSetOf(tag)
-                val pending = ArrayDeque(dialers[i])
-                while (pending.isNotEmpty()) {
-                    val next = pending.removeFirst()
-                    if (next in seen) continue
-                    val at = byTag[next] ?: continue
-                    seen.add(next)
-                    chain.add(objects[at])
-                    pending.addAll(dialers[at])
-                }
-                if (chain.size == 1) {
-                    xrayOutbound(out, index)
-                    continue
-                }
-                // Only the outbounds go: with no routing Xray sends everything to the first one, the head of the chain.
-                val custom = Custom()
-                custom.subtype = Custom.CUSTOM_XRAY_FULL_CONFIG
-                custom.config = JsonWriter.writeIndented(jsonObjectOf("outbounds" to chain))
-                if (tag.isNotEmpty()) custom.name = tag
-                accept(custom, true, ArrayList()) { xraySource(tag, index) }
-            }
-        }
-
-        /**
-         * Parser::xrayOutbound (SubscriptionParser.cpp): infrastructure protocols are dropped; a VLESS outbound becomes
-         * an xrayvless profile unless the typed model would drop a security key Xray reads and keeping it verbatim is
-         * safe; everything else is a custom `xrayoutbound` whose config is the Indented JSON text, named after the tag.
-         * Android keeps a VLESS outbound over a network the xrayvless profile does not model custom too.
-         */
-        private fun xrayOutbound(out: JsonObject, index: Int) {
-            if (out.isEmpty() || isXrayInfraProtocol(out.string("protocol"))) return
-            val source = { xraySource(out.string("tag"), index) }
-            val verbatimIssues = ArrayList<Issue>()
-            if (out.string("protocol") == "vless") {
-                val issues = ArrayList<Issue>()
-                xrayVlessNotes(out, issues)
-                val normalized = XrayVless.normalizeForParse(out)
-                if (normalized != null) {
-                    val vless = XrayVless()
-                    if (guarded(issues) { vless.parseFromJson(normalized) } && vless.getXrayStream().network in xrayNetworks) {
-                        val unmodelled = xrayUnmodelledKeys(out)
-                        val checked = ArrayList<Issue>()
-                        if (unmodelled.isNotEmpty()) {
-                            try {
-                                vless.validate(checked, ctx)
-                            } catch (e: RuntimeException) {
-                                checked.add(parserError(e.message ?: e.javaClass.simpleName))
-                            }
-                        }
-                        // A verbatim copy keeps the original values, so it fits only when Xray accepts them and the typed parse fixed nothing.
-                        if (unmodelled.isEmpty() || Validation.hasError(checked) || issues.isNotEmpty() || xrayTypedRepaired(out, vless)) {
-                            for (key in unmodelled) issues.add(xrayUnmodelledIssue(key))
-                            accept(vless, true, issues, source)
-                            return
-                        }
-                        verbatimIssues.add(parserWarning(vtr(R.string.validation_import_xray_verbatim, unmodelled.joinToString(", ") { it.path })))
-                    }
-                }
-            }
-            // Kept verbatim, so nothing was lost; the notes of a failed typed parse no longer apply.
-            val custom = Custom()
-            custom.subtype = Custom.CUSTOM_XRAY_OUTBOUND
-            custom.config = JsonWriter.writeIndented(out)
-            val tag = out.string("tag")
-            if (tag.isNotEmpty()) custom.name = tag
-            accept(custom, true, verbatimIssues, source)
-        }
-
-        /** xrayProxySettingsToDialers (SubscriptionParser.cpp): the pinned Xray refuses proxySettings; its tag becomes the dialerProxy. */
-        private fun xrayProxySettingsToDialers(outbounds: JsonArray) {
-            for (o in outbounds) {
-                val out = o as? JsonObject ?: continue
-                if (!out.contains("proxySettings")) continue
-                val tag = out.obj("proxySettings").string("tag")
-                out.remove("proxySettings")
-                if (tag.isNotEmpty() && xrayDialerProxyTags(out).isEmpty()) setXrayDialerProxy(out, tag)
-            }
-        }
-
-        /**
-         * #88 (Android only): a config whose one egress (a proxy outbound no sibling dials through) dials through a
-         * sibling ([xrayDialerProxyTags]) stays one profile, routing included. Otherwise it splits as on the desktop:
-         * each egress becomes a profile, with its dialerProxy chain as an outbounds-only full config.
-         */
-        private fun keepsWhole(outbounds: JsonArray): Boolean {
-            val objects = outbounds.mapNotNull { it as? JsonObject }
-            val tags = objects.mapNotNullTo(HashSet()) { o -> o.string("tag").takeIf { it.isNotEmpty() } }
-            val targeted = HashSet<String>()
-            for (out in objects) {
-                for (target in xrayDialerProxyTags(out)) if (target in tags) targeted.add(target)
-            }
-            if (targeted.isEmpty()) return false
-            val egresses = objects.count { out ->
-                val tag = out.string("tag")
-                !isXrayInfraProtocol(out.string("protocol")) && (tag.isEmpty() || tag !in targeted)
-            }
-            return egresses == 1
-        }
-
         /** Parser::sip008 (SubscriptionParser.cpp). */
         private fun sip008(servers: JsonArray) {
             for ((i, o) in servers.withIndex()) {
@@ -984,21 +609,6 @@ object ProfileImport {
                 val parsed = guarded(issues) { shadowsocks.parseFromSip008(out) }
                 accept(shadowsocks, parsed, issues, source)
             }
-        }
-
-        /** Parser::trustTunnelSubscription (SubscriptionParser.cpp). */
-        private fun trustTunnelSubscription(sub: JsonObject) {
-            val trustTunnel = TrustTunnel()
-            val issues = ArrayList<Issue>()
-            val parsed = guarded(issues) {
-                if (!trustTunnel.parseFromJson(trustTunnelSubscriptionOutbound(sub))) return@guarded false
-                // The deep link's mapping: chrome_canary, okhttp and boringssl have no fingerprint of their own name.
-                val profile = sub.string("tls_profile").trim()
-                if (profile.lowercase() in TrustTunnel.TLS_PROFILES) trustTunnel.applyTlsProfile(profile)
-                true
-            }
-            if (parsed && trustTunnel.name.isEmpty()) trustTunnel.name = sub.string("hostname").trim()
-            accept(trustTunnel, parsed, issues) { vtr(R.string.validation_import_tt_subscription) }
         }
 
         /** Parser::clash (SubscriptionParser.cpp): one entry at a time; an unreadable entry is reported, the rest still import. */
@@ -1061,7 +671,7 @@ object ProfileImport {
                     infra = proxy.type in CLASH_INFRA_TYPES
                     unsupported = proxy.string("type")
                 } else {
-                    val created = OutboundFactory.newByType(if (clashUsesXrayVless(proxy)) "xrayvless" else profileType)
+                    val created = OutboundFactory.newByType(profileType)
                     parsed = created.parseFromClash(node)
                     val dialer = proxy.string("dialer-proxy").trim()
                     if (dialer.isNotEmpty()) ParseDiag.warn("dialer-proxy", vtr(R.string.validation_import_clash_dialer_proxy, dialer))
@@ -1088,30 +698,6 @@ object ProfileImport {
             accept(outbound, parsed, issues, source)
         }
 
-        /** clashUsesXrayVless (SubscriptionParser.cpp): the vless:// rule ([OutboundFactory.useXrayVless]) over a Clash entry. */
-        private fun clashUsesXrayVless(proxy: ClashProxy): Boolean {
-            if (proxy.type != "vless") return false
-            // The desktop reads the decoded struct here; the parse reads these fields again and reports them once.
-            val traits = ParseDiag.scoped(ArrayList()) {
-                val flow = QtStrings.trimmed(proxy.string("flow")).lowercase()
-                val encryption = proxy.string("encryption")
-                val network = proxy.string("network")
-                // Not normalizeXrayNetwork: XrayStreamSetting.parseFromClash folds only tcp.
-                val transport = if (network == "tcp") "raw" else network
-                OutboundFactory.VlessTraits(
-                    transport = transport,
-                    reality = proxy.bool("tls") && proxy.obj("reality-opts").string("public-key").isNotEmpty(),
-                    // sing-box VLESS rejects the vision-udp443 flow; Xray accepts it.
-                    xrayOnly = (encryption.isNotEmpty() && encryption != "none") ||
-                        !(flow.isEmpty() || flow == "none" || flow == "xtls-rprx-vision") ||
-                        QtStrings.trimmed(proxy.string("name-cert-verify")).isNotEmpty() ||
-                        // sing-box's gRPC escapes a custom path (a service name starting with '/'), which Xray dials.
-                        (transport == "grpc" && proxy.obj("grpc-opts").string("grpc-service-name").startsWith('/')),
-                )
-            }
-            return OutboundFactory.useXrayVless(traits, preference)
-        }
-
         /** Parser::wireguardFile (SubscriptionParser.cpp). */
         private fun wireguardFile(text: String, overrideName: String) {
             val wireguard = WireGuard()
@@ -1134,49 +720,8 @@ object ProfileImport {
         }
 
         /**
-         * Parser::openVpnFile (SubscriptionParser.cpp): [fallbackName] is set before the parse, so the config's friendly
-         * name overrides it and the server host only fills an empty one.
-         */
-        private fun openVpnFile(text: String, fallbackName: String) {
-            val problems = ArrayList<String>()
-            val openVpn = OpenVpn()
-            openVpn.name = fallbackName
-            val issues = ArrayList<Issue>()
-            val ok = guarded(issues) { openVpn.parseOvpnConfig(text, problems) }
-            appendImporterNotes(issues, problems, ok)
-            accept(openVpn, ok, issues) { namedFileSource(vtr(R.string.validation_import_kind_openvpn), openVpn.name) }
-        }
-
-        /** Parser::openConnectProfile (SubscriptionParser.cpp); [fallbackName] as in [openVpnFile]. */
-        private fun openConnectProfile(text: String, fallbackName: String) {
-            val problems = ArrayList<String>()
-            val kind = vtr(R.string.validation_import_kind_openconnect)
-            if (text.contains("<AnyConnectProfile") || text.contains("<ServerList")) {
-                val hosts = ArrayList<OpenConnect>()
-                val issues = ArrayList<Issue>()
-                val ok = guarded(issues) { OpenConnect.parseAnyConnectXml(text, hosts, problems) }
-                appendImporterNotes(issues, problems, ok)
-                if (!ok) {
-                    if (!Validation.hasError(issues)) issues.add(parserError(vtr(R.string.validation_import_unparsed)))
-                    reportDocument(kind, issues)
-                    return
-                }
-                if (issues.isNotEmpty()) reportDocument(kind, issues)
-                for (host in hosts) accept(host, true, ArrayList()) { namedFileSource(kind, host.name) }
-                return
-            }
-            val openConnect = OpenConnect()
-            openConnect.name = fallbackName
-            val issues = ArrayList<Issue>()
-            val ok = guarded(issues) { openConnect.parseOpenConnectProfile(text, problems) }
-            appendImporterNotes(issues, problems, ok)
-            accept(openConnect, ok, issues) { namedFileSource(kind, openConnect.name) }
-        }
-
-        /**
          * Parser::link (SubscriptionParser.cpp): comments and short lines are skipped, json:// and throne://add/ carry
-         * JSON, vless:// goes to xrayvless when [OutboundFactory.useXrayVless] says so, everything else follows the
-         * scheme table. [overrideName] only reaches a link of a wireguard scheme.
+         * JSON, everything else follows the scheme table. [overrideName] only reaches a link of a wireguard scheme.
          */
         private fun link(line: String, depth: Int, overrideName: String) {
             try {
@@ -1220,25 +765,12 @@ object ProfileImport {
                 }
                 return
             }
-            val outbound = if (line.startsWith("vless://") && OutboundFactory.useXrayVless(line, preference)) {
-                OutboundFactory.newByType("xrayvless")
-            } else if (line.startsWith("dnst://") && DnsTunnels.linkTransport(line) == "masterdns") {
-                OutboundFactory.newByType("masterdns")
-            } else {
-                OutboundFactory.newByType(profileType)
-            }
-            // Go splits the user-info at the last '@', LinkParser at the first; the DNS tunnel links are parsed by hand.
-            val parseText = if (profileType == "dnstt" || profileType == "masterdns") line else LinkParser.escapeUserInfoAts(line)
+            val outbound = OutboundFactory.newByType(profileType)
+            // Go splits the user-info at the last '@', LinkParser at the first.
             val issues = ArrayList<Issue>()
-            val parsed = ParseDiag.scoped(issues) { outbound.parseFromLink(parseText) }
+            val parsed = ParseDiag.scoped(issues) { outbound.parseFromLink(LinkParser.escapeUserInfoAts(line)) }
             if (parsed && profileType == "wireguard") setNameIfEmpty(outbound, overrideName)
-            // A refused TrustTunnel deep link may still name its subscription, which the report offers to add.
-            val linked = ArrayList<LinkedSubscription>()
-            if (!parsed && profileType == "trusttunnel") {
-                val url = TrustTunnel.deepLinkSubscription(line)
-                if (url.isNotEmpty()) linked.add(LinkedSubscription(outbound.name.trim(), url))
-            }
-            accept(outbound, parsed, issues, linked) { linkSource(line, outbound) }
+            accept(outbound, parsed, issues) { linkSource(line, outbound) }
         }
 
         /** Parser::jsonLink (SubscriptionParser.cpp): `throne://add/<base64 of ExportToJson>` or `json://#<base64url>`. */
@@ -1271,19 +803,17 @@ object ProfileImport {
                 return
             }
             name = data.string("tag")
-            val outbound: Outbound
             if (data.contains("protocol")) {
-                type = "xray" + data.string("protocol")
-                outbound = OutboundFactory.newByType(type)
-            } else {
-                type = data.string("type")
-                val refusal = OutboundFactory.refusedForeignType(type)
-                if (refusal.isNotEmpty()) {
-                    damaged(refusal)
-                    return
-                }
-                outbound = OutboundFactory.newByType(type)
+                damaged(vtr(R.string.validation_import_unsupported_core_discarded))
+                return
             }
+            type = data.string("type")
+            val refusal = OutboundFactory.refusedForeignType(type)
+            if (refusal.isNotEmpty()) {
+                damaged(refusal)
+                return
+            }
+            val outbound = OutboundFactory.newByType(type)
             if (outbound.invalid) {
                 damaged(if (type.isEmpty()) vtr(R.string.validation_import_missing_type) else vtr(R.string.validation_import_unsupported_type, type))
                 return
@@ -1418,56 +948,9 @@ object ProfileImport {
             }
         }
 
-        /** looksLikeOvpnConfig (SubscriptionParser.cpp:181-198). */
-        private fun looksLikeOvpnConfig(text: String): Boolean {
-            var hasRemote = false
-            var hasClientMarker = false
-            var result = false
-            Scan.forEachLine(text) { raw ->
-                val line = Scan.trim(raw)
-                if (line.isEmpty() || line[0] == '#' || line[0] == ';') return@forEachLine true
-                if (line.startsWith("remote ") || line == "<ca>" || line == "<tls-auth>" || line == "<tls-crypt>" ||
-                    line == "<tls-crypt-v2>" || line == "<secret>"
-                ) {
-                    hasRemote = true
-                }
-                if (line == "client" || line == "tls-client" || line.startsWith("dev ") || line.startsWith("dev-type ") ||
-                    line.startsWith("proto ")
-                ) {
-                    hasClientMarker = true
-                }
-                result = hasRemote && hasClientMarker
-                !result
-            }
-            return result
-        }
-
-        /** looksLikeOpenConnectProfile (SubscriptionParser.cpp:200-224). */
-        private fun looksLikeOpenConnectProfile(text: String): Boolean {
-            if (text.contains("<AnyConnectProfile") || text.contains("<ServerList")) return true
-            var matched = false
-            if (text.contains("protocol")) {
-                Scan.forEachLine(text) { raw ->
-                    if (!raw.contains("protocol")) return@forEachLine true
-                    matched = OPENCONNECT_CLI.containsMatchIn(raw) || OPENCONNECT_FILE.matches(raw)
-                    !matched
-                }
-            }
-            if (matched) return true
-            var result = false
-            Scan.forEachLine(text) { raw ->
-                val line = Scan.trim(raw)
-                if (line.isEmpty() || line[0] == '#') return@forEachLine true
-                result = line.startsWith("openconnect ")
-                false
-            }
-            return result
-        }
     }
 
     // PCRE2's ASCII \s and \b spelled out: Android's ICU engine reads them as Unicode.
-    private val OPENCONNECT_CLI = Regex("""(?:^|[ \t\n\u000B\f\r])--protocol[= ](?:anyconnect|nc|gp|pulse|f5|fortinet|array)(?![A-Za-z0-9_])""")
-    private val OPENCONNECT_FILE = Regex("""[ \t]*protocol(?:[ \t]*=[ \t]*|[ \t]+)(?:anyconnect|nc|gp|pulse|f5|fortinet|array)[ \t]*""")
 
     /** hasWireGuardSections (SubscriptionParser.cpp): shared by document and vpnLink so both agree on what a WireGuard conf is. */
     private fun hasWireGuardSections(text: String): Boolean {
@@ -1671,7 +1154,7 @@ object ProfileImport {
         }
 
         /**
-         * scan::stripJsonComments: `//` and `/* */` comments outside JSON strings, as sing-box and Xray skip them. Each
+         * scan::stripJsonComments: `//` and `/* */` comments outside JSON strings, as sing-box skips them. Each
          * code point of a comment becomes one space and line breaks stay, so both apps give the same text and lines.
          */
         fun stripJsonComments(s: String): String {

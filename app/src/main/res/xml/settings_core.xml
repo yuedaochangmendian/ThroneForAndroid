@@ -8,12 +8,6 @@
             app:key="log_level"
             app:title="@string/log_level"
             app:useSimpleSummaryProvider="true" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
-            app:entries="@array/xray_log_level"
-            app:entryValues="@array/xray_log_level"
-            app:key="xray_log_level"
-            app:title="@string/xray_log_level"
-            app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/cag_statistics">
@@ -61,20 +55,6 @@
             app:title="@string/clash_api_secret" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="@string/cag_xray">
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
-            app:entries="@array/xray_vless_preference_entries"
-            app:entryValues="@array/int_array_3"
-            app:key="xray_vless_preference"
-            app:title="@string/xray_vless_preference"
-            app:useSimpleSummaryProvider="true" />
-        <Preference
-            app:fragment="io.nekohasekai.sagernet.ui.settings.XrayGeoSettingsFragment"
-            app:key="xrayGeoAssets"
-            app:summary="@string/xray_geo_assets_sum"
-            app:title="@string/xray_geo_assets" />
-    </PreferenceCategory>
-
     <PreferenceCategory app:title="@string/cag_security">
         <SwitchPreference
             app:icon="@drawable/ic_action_lock_open"
@@ -85,11 +65,6 @@
             app:icon="@drawable/ic_baseline_security_24"
             app:key="use_mozilla_certs"
             app:title="@string/use_mozilla_certs" />
-        <SwitchPreference
-            app:icon="@drawable/ic_action_lock"
-            app:key="xray_use_system_ca"
-            app:summary="@string/xray_use_system_ca_sum"
-            app:title="@string/xray_use_system_ca" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/cag_ntp">

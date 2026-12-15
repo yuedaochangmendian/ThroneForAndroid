@@ -11,7 +11,7 @@ import io.nekohasekai.sagernet.validation.vtr
  * Issue #63 (Android only): a node the core it would run in rejects, or that the parse silently turned into plain
  * TCP, is not imported. Each check returns the reason for the import log, or null when the core can run the node;
  * what the profile's own validation already reports is not checked again. The sets follow the pinned cores: sing-box
- * constant/v2ray.go, Xray infra/conf/xray.go and infra/conf/transport_internet.go.
+ * constant/v2ray.go and infra/conf/transport_internet.go.
  */
 internal object CoreSupport {
 
@@ -26,29 +26,13 @@ internal object CoreSupport {
         "grpc" to setOf("grpc"),
     )
 
-    /** outboundConfigLoader; Xray matches protocols lower-cased. */
-    private val XRAY_PROTOCOLS = setOf(
-        "block", "blackhole", "loopback", "direct", "freedom", "http", "shadowsocks", "socks", "vless", "vmess",
-        "trojan", "hysteria", "masque", "dns", "wireguard",
-    )
-
-    /** TransportProtocol.Build: h2, h3, http and quic are removed, anything else unknown (custom Xray outbounds). */
-    private val XRAY_NETWORKS = setOf(
-        "raw", "tcp", "xhttp", "splithttp", "kcp", "mkcp", "grpc", "ws", "websocket", "httpupgrade", "hysteria", "masque",
-        "xdrive",
-    )
-
-    /** StreamConfig.Build: REALITY only over RAW, XHTTP and gRPC. */
-    private val XRAY_REALITY_NETWORKS = setOf("raw", "tcp", "xhttp", "splithttp", "grpc")
-
     /**
      * Why the core [outbound] would run in cannot run it; null when it can. Only what [Outbound.validate] leaves
-     * out: it already reports the Xray stream's network and security, the Shadowsocks plugin, the transport type and
-     * QUIC without TLS.
+     * out: it already reports the Shadowsocks plugin, the transport type and QUIC without TLS.
      */
     fun problem(outbound: Outbound): String? = when {
         outbound is Custom -> customProblem(outbound)
-        outbound.hasTransport() && !outbound.isXray() -> transportProblem(outbound.getTransport(), outbound.getTls().enabled)
+        outbound.hasTransport() -> transportProblem(outbound.getTransport(), outbound.getTls().enabled)
         else -> null
     }
 
@@ -57,7 +41,7 @@ internal object CoreSupport {
      * unsupported Shadowsocks plugin is reported by Shadowsocks.parseFromClash itself.
      */
     fun clashProblem(proxy: ClashProxy, outbound: Outbound): String? {
-        if (outbound.isXray() || !outbound.hasTransport()) return null
+        if (!outbound.hasTransport()) return null
         val network = proxy.string("network").lowercase()
         if (network.isEmpty() || network == "tcp") return null
         if (CLASH_NETWORKS[network]?.contains(outbound.getTransport().type) == true) return null
@@ -78,32 +62,7 @@ internal object CoreSupport {
 
     private fun customProblem(custom: Custom): String? = when (custom.subtype) {
         Custom.CUSTOM_OUTBOUND -> transportTypeProblem(custom.configObject().obj("transport").string("type"))
-        Custom.CUSTOM_XRAY_OUTBOUND -> xrayOutboundProblem(custom.configObject())
-        // Xray refuses the whole config when one outbound does not build
-        Custom.CUSTOM_XRAY_FULL_CONFIG -> custom.configObject().array("outbounds").withIndex().firstNotNullOfOrNull { (i, o) ->
-            val out = o as? JsonObject ?: return@firstNotNullOfOrNull null
-            xrayOutboundProblem(out)?.let { vtr(R.string.validation_import_core_xray_config_outbound, out.string("tag").ifEmpty { "#${i + 1}" }, it) }
-        }
         else -> null
     }
 
-    private fun xrayOutboundProblem(out: JsonObject): String? {
-        val protocol = out.string("protocol")
-        if (protocol.lowercase() !in XRAY_PROTOCOLS) return vtr(R.string.validation_import_core_xray_protocol, protocol)
-        val stream = out.obj("streamSettings")
-        // `method` overrides `network`
-        val network = (if (stream.contains("method")) stream.string("method") else stream.string("network"))
-            .lowercase().ifEmpty { "raw" }
-        if (network !in XRAY_NETWORKS) return vtr(R.string.validation_import_core_xray_transport, network)
-        xraySecurityProblem(stream.string("security"), network)?.let { return it }
-        // xray.go: only the masque outbound builds over the masque transport
-        if (network == "masque" && protocol.lowercase() != "masque") return vtr(R.string.validation_import_core_xray_masque)
-        return null
-    }
-
-    private fun xraySecurityProblem(security: String, network: String): String? = when (security.lowercase()) {
-        "", "none", "tls" -> null
-        "reality" -> if (network.lowercase() in XRAY_REALITY_NETWORKS) null else vtr(R.string.validation_import_core_xray_reality)
-        else -> vtr(R.string.validation_import_core_xray_security, security)
-    }
 }

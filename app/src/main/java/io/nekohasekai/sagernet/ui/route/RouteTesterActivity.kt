@@ -432,7 +432,6 @@ class RouteTesterActivity : ThemedActivity() {
         RouteRuleOriginKind.PROFILE_RULE -> if (origin.name.isEmpty()) getString(R.string.route_tester_rule, origin.profileRule + 1)
         else getString(R.string.route_tester_rule_named, origin.name)
 
-        RouteRuleOriginKind.XRAY_BRIDGE -> getString(R.string.route_tester_xray_bridge)
         RouteRuleOriginKind.SNIFF -> getString(R.string.route_tester_sniff)
         RouteRuleOriginKind.RESOLVE -> getString(R.string.route_tester_resolve)
         RouteRuleOriginKind.DNS_HIJACK -> getString(R.string.route_tester_dns_hijack)

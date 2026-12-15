@@ -6,7 +6,6 @@ package io.nekohasekai.sagernet.outbound.config
  */
 enum class RouteRuleOriginKind(val id: String) {
     PROFILE_RULE("profile_rule"),
-    XRAY_BRIDGE("xray_bridge"),
     SNIFF("sniff"),
     RESOLVE("resolve"),
     DNS_HIJACK("dns_hijack"),

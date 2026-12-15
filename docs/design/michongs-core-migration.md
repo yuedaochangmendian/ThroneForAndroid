@@ -1,11 +1,112 @@
 # MiChongs/sing-box 内核迁移设计（v1.15.0-beta.1-xiaobaf14g.1）
 
-状态：**设计/评估稿，未开工**。目标读者：ThroneForAndroid（coui-ui 分支）维护者。
+状态：**设计/评估稿，未开工**（2026-12-14 原状态）→ **2026-12-15 已定稿待实施，见 §0.0**。目标读者：ThroneForAndroid（coui-ui 分支）维护者。
 基线：ThroneCore AAR `THRONE_CORE_REF=8255e92e`（libthrone.so，sing-box v1.15.0-beta.1 + xray-core 26.11.9，go1.27.5）。
 迁移对象：MiChongs/sing-box `v1.15.0-beta.1-xiaobaf14g.1`（2026-12-12，prerelease；谱系 SagerNet → reF1nd → MiChongs，`xiaobaf14g-testing` 分支；与上游 beta.1 ahead 1551 / behind 0）。
 取证方式：GitHub API（tag 源码/workflow/文档）+ 下载 android-arm64 产物做 SHA256/ELF/依赖/字符串实测 + 本仓库调用点 grep。未真机运行 fork 产物（仅 arm64，模拟器 x86_64）。
 
+## 0.0 交付状态、共识与订正（2026-12-15）
+
+> 本节由集成（t7）回写，2026-12-15 经 t34 最终集成更新至最新（t29/t31 定稿见「后续定稿（t29/t31）」段）。本稿其余章节保留 2026-12-14 评估原貌，**不再作为实施依据**；落地以 `openspec/changes/michongs-core-migration/` 为准。
+
+### 状态
+
+**已定稿待实施（最终，2026-12-15）**：换核变更 `openspec/changes/michongs-core-migration/`（5 个批次、10 个 delta spec）与 COUI-Kit 变更 `openspec/changes/coui-kit-migration/`（9 个批次）**同一发布**、共享文件串行（见 `docs/design/michongs-coui-release-orchestration.md`）。换核变更已按 t29 定稿：**不提供回退包**、删除存量前**自动导出全量备份**；已通过 t32 核验（`docs/design/michongs-coui-release-verification-report.md`）与 t33 评审 pass（早前 t5 第 2 轮 / t6 第 3 轮见 `docs/design/michongs-verification-report.md`）。尚未改动任何代码：工作树只有文档与诊断脚本，无 `app/` 与构建文件改动，未 commit/push。
+
+### 交叉链接
+
+| 文档 | 内容 |
+|---|---|
+| `docs/design/michongs-core-audit.md` | Throne JNI 调用面与 xray 删除面审计（t1），配 `tools/diagnostics/michongs_core_audit.py` |
+| `docs/design/michongs-fork-evidence.md` | fork 移动面 / 构建 tags / ABI / URLTest 语义取证（t2） |
+| `docs/design/michongs-core-decision.md` | 落地方案与下线清单（t3；§9 为 CI/真机矩阵，§10 为已落定冲突） |
+| `docs/design/michongs-verification-report.md` | 静态校验与证据核验（t5） |
+| `docs/design/michongs-coui-release-orchestration.md` | 换核 + COUI-Kit 同一发布：合并批次顺序、共享文件冲突处理、合并验证矩阵（t31） |
+| `docs/design/michongs-coui-release-verification-report.md` | t29/t30/t31 修订后的统一核验报告（t32） |
+| `openspec/changes/coui-kit-migration/` | COUI-Kit 变更（t30 修订）：proposal / design / tasks / 3 个 delta spec |
+| `openspec/changes/michongs-core-migration/` | 提案（t4）：proposal / design / tasks / `specs/*` |
+
+### 用户已确认共识（2026-12-15 逐题确认，10 条）
+
+1. 接驳：Go shim 兼容层——把 ThroneCore 移动层移植到 fork 基线，对外仍导出 `io.throneproj.mobile.Mobile` 原签名，App Kotlin 调用面基本不动。
+2. 删 xray：整族全删（xrayvless 类型/设置页/链接键/导入、custom Xray 全配置、StartOptions xray 字段与侧车生命周期、checkXrayConfig/xrayVersion、XrayGeoAssets/geo 设置页、xray mux 设置键、相关字符串）。XHTTP 保留（sing-box 原生 `with_xhttp`，非 xray 依赖）。
+3. 需补 shim 的能力组：A URL 测试语义组（批量探针 box、per-node error/inconclusive、stopTests 取消、自定义 URL/timeout）；B per-tag traffic reader；C AutoSelector；D captureDiagnostics；E testRoute + startIPTest + startServiceTest + startSpeedTest。**（C 与 E 中的测速已被同日补充决议改为下线，见下）**
+4. 明确下线（不补 shim、移除入口）：scan*、warpRegister/genQuicSignature、resolveDomains、OpenVPN/OpenConnect 挑战应答。
+5. 换核与删 xray 合并为同一批次（无中间版）。
+6. ABI：发布仅 arm64-v8a；保留 `THRONE_VERIFY_ABI=x86_64` 验证构建；同步 Helpers.kt、release_assets.py、README 与 throne-core 的 ABI 断言。
+7. 基线跟踪：`THRONE_CORE_REF=refs/heads/xiaobaf14g-testing`，CI 每次构建解析分支 head SHA 写入 `THRONE_CORE_SHA`/缓存键/构建元数据；repository-governance 同步允许分支引用。
+8. 存量 xray 配置（t29 定稿）：升级后首次启动、删除不再支持的配置前**先自动导出全量 `.thrbackup`**（WebDAV 已配置优先直传，否则一次 SAF；失败或取消不删除，二次确认可跳过）；备份成功后提示一次并确认后删除并清理相关设置键、写日志；备份恢复/订阅导入遇到 xrayvless 或 custom-Xray 直接丢弃。
+9. 回退：**不保留任何回退包**（无 `core` flavor、无 `app/src/{legacy,newcore}` 源集、无旧核 AAR/schema、无按 flavor 依赖）；升级后首次启动、删除不再支持的配置之前**自动导出全量 `.thrbackup`**（WebDAV 优先 / SAF 一次选择 / 失败或取消不删除 / 二次确认可跳过）。**（t29 定稿，覆盖本条原 flavor 表述）**
+10. shim 源码：新增顶层 `core-shim/`（Go module + 构建脚本；AutoSelector 下线后不含 fork 树覆盖文件）；CI checkout 上游 @THRONE_CORE_REF 后叠 shim 再 build；缓存键 = 上游 SHA + shim 内容哈希 + 构建脚本哈希；repository-governance 同步修订。
+
+### 同日补充决议（覆盖共识 3 / 9 的部分条目）
+
+- **AutoSelector 下线**（覆盖共识 3 的 C 组）：移除 App 侧类型/UI/数据与 `openspec/specs/auto-selector/` 主规范；不引入 fork smart 组；`core-shim` 不带 autoselector overlay。
+- **测速下线**（覆盖共识 3 的 E 组测速）：`startSpeedTest` / `querySpeedTest` 移除，不引入 `Mahdi-zarei/speedtest-go`；E 组只保留 testRoute / startIPTest / startServiceTest / parseServiceChecks。
+- **协议缺口**：`mieru` / `trusttunnel` / `dnstt` / `masterdns` 与 F 组一起下线；存量按 t29 定稿（先自动备份再删除）、导入直接丢弃；修订 outbound-protocols。
+- **connect-only**：只移除产生路径（App 侧 `addVPNEndpointTag`/`onVPNStatus` 用法删除，Go 侧 `TestRequest.AddVPNEndpointTag`/`URLTestHandler.OnVPNStatus` 不移植）；`exitsThroughVpn()` 保留并迁移为恒 false（仍被 `bg/BaseService.kt:23,253` 与 `widget/ExitIp.kt:5,149` 引用）；`ProxyEntity.LATENCY_CONNECT_ONLY = -2` 保留常量与全部读取/渲染分支，存量 -2 行继续按 connect-only 渲染、本批不迁移。
+- **删除顺序**：先迁出 `upgradeXrayFinalmask`（`outbound/common/XrayStreamSetting.kt:740,2263,2308`），再删 `XrayStreamSetting.kt`。
+
+### 订正对照（原断言 → 订正 → 依据）
+
+| 位置 | 原断言 | 订正 | 依据 |
+|---|---|---|---|
+| §0 第 1 条、§4 路径 A | fork 不发 AAR；路径 A 不可行 | Release 确无 `.aar`，但源码 `cmd/internal/build_libbox/main.go` 的 `-target android` 走 gomobile bind，可自建 `libbox.aar`；真正障碍是 JNI 面为 `io.nekohasekai.libbox`（`-javapkg=io.nekohasekai -libname=box`）与 `io.throneproj.mobile` 不兼容，仍需 shim | t2 |
+| §0、§3.2 | fork android 仅 arm64-v8a | 仅指 Release CLI 产物；源码 `androidArchList` 含 arm64/arm/amd64/386。发布仅 arm64 是产品决定（共识 6），不是能力限制 | t2 |
+| §1.2 | `experimental/libbox`（94 文件） | 实测 90 文件 | t2 |
+| §1.1 | `io.throneproj.mobile.*` 31 个类型 | 30 个不同 import 类型名（3 个 `as` 别名）；31 是 import 的 `.kt` 文件数；`Mobile.*` 39 符号 / 62 次出现成立 | t1 |
+| §1.1 | StartOptions xray 字段 `BoxInstance.kt:147-160` | 实测 `BoxInstance.kt:149-158`（`ensureXrayAssets` 在 `:94-110`） | t1 |
+| §3.4 | pion(DTLS/STUN) / apernet/quic-go(Hysteria1) 无依赖或 stub | Hysteria1 有实现（sing-quic，非 apernet）；pion dtls 为 indirect；mieru / speedtest-go / Lua / kcp 确无实现 | t2 |
+| §3.8 | tag 落后分支头 | tag commit `2941ca39` 落后分支头 `09839630` 仅 1 个提交；共识 7 改为跟踪分支头 | t2 |
+| §0 第 2 条、§4 路径 C 第 2 项、§6.4 | 自补 xray-core / 移植 Smart 思想到 AutoSelector | 已被用户决策否决（删 xray 整族、不新增功能） | 共识 2/3 与补充决议 |
+| §4 路径 C 第 6 项、§5、§7 | 估时 5–7 周；P0–P6 阶段；验收清单 | 由 `tasks.md` 批次 1–5 与 `decision.md` §9 取代（t29 撤掉 flavor 批次后为 5 批） | t4 / t3 / t29 |
+
+### 交付清单
+
+- 本文件（状态与订正回写）
+- `docs/design/michongs-core-audit.md`、`docs/design/michongs-fork-evidence.md`、`docs/design/michongs-core-decision.md`、`docs/design/michongs-verification-report.md`
+- `openspec/changes/michongs-core-migration/`：`.openspec.yaml`、`proposal.md`、`design.md`、`tasks.md`，以及 `specs/` 下 10 个 delta（auto-selector、backup-restore、connectivity-testing、diagnostics-logging、i18n、outbound-protocols、profile-management、proxy-connection、repository-governance、settings-storage）
+- `tools/diagnostics/michongs_core_audit.py`（可复跑审计脚本）
+
+### 实施追加共识（2026-12-15 grilling）
+
+- 本地 Go + Gradle 全套验证允许；M1 构建链修复 amend 进 M1，M2 / M3 / M4 分 3 个 commit 一起 push，再统一 CI。
+- 备份范围以 Android 实际为准：**不扩展 OTP/icons**（Android 无 OTP 数据；icons 是桌面托盘图标且写 false）；全量备份 = profiles + routes + settings + ipLists 等全部 Android 数据。
+- 范围：只保留 MiChongs 内核有的功能，不引入 xray / 新功能；文档与 openspec 随 M2 commit 合入。
+
+### 必须由 CI / 真机完成的验证清单（本地不可执行）
+
+| 步骤 | workflow / job | 预期 | 需回传证据 |
+|---|---|---|---|
+| tasks 1.7 | `aar.yml` / `build-aar` | AAR 与 schema 产出，`Mobile.class` / `go/Seq.class` 断言通过，`jni/arm64-v8a/libthrone.so` 存在 | workflow 链接、`unzip -l` 清单、schema 校验输出、`THRONE_CORE_SHA` / `THRONE_SHIM_SHA` |
+| tasks 1.8 | `preview.yml` 不适用 | App 仍引用已删除符号，APK 不可编译（须等批次 2、3） | — |
+| tasks 2.10 | `preview.yml` / `preview` ×2（默认；`verify_abi=x86_64`） | 两次构建与 lint 通过；验证构建时同一 AAR 含 arm64+x86_64，x86_64 split 不进 Release | 两个 workflow 链接、APK 列表、apksigner/zipalign |
+| tasks 2.11 | 真机 | 主链路；URL 测试（error/inconclusive、取消、自定义 URL/timeout；不产生新 connect-only、存量 -2 仍渲染）；IP/服务/路由测试；升级后首次启动的自动全量备份（WebDAV 直传 / SAF）、备份成功后才提示并删除、导出失败或取消不删除；导入/恢复丢弃 xray；非 xray 数据零丢失 | logcat 片段、截图、迁移日志、清理前后 profile 数量对比 |
+| tasks 3.12 | `preview.yml` / `preview` + 真机 | 构建通过；已下线功能入口不可见且无残留崩溃 | workflow 链接、菜单与测试面板截图 |
+| tasks 4.7 | `preview.yml` / `preview` | 产物仅 arm64-v8a APK + `SHA256SUMS`（`release.yml` 本批不适用） | artifact 文件列表 |
+| tasks 5.1 | 真机完整回归矩阵（`decision.md` §9） | 主链路、测试面、per-tag 流量与诊断、升级前自动全量备份、存量清理、数据无损 | 逐项截图与日志 |
+| tasks 5.3 | `release.yml` / `release` | 仅 arm64-v8a APK + `SHA256SUMS` + `throne-update.json` | Release 页面与校验和 |
+
+本地只跑静态校验：`py_syntax_check.py`、`michongs_core_audit.py`（按 tasks 2.8 / 3.10 门禁）、`i18n_coverage.py`（按输出口径判定，不以退出码 0 为门禁）。
+
+### 后续定稿（t29/t31，覆盖上文 flavor 时代内容）
+
+- **回退形态已定（t29）**：不保留任何回退包——不新增 `core` flavor 维度、不新增 `app/src/{legacy,newcore}` 源集、不构建旧核 AAR / 旧核 schema、不按 flavor 依赖 AAR、APK 命名不带 core 维度；VPN 端点成员在 `main` 内摘除（删 `onVPNStatus` override、`exitsThroughVpn()` 恒 false、只删 `-2` 写入路径）。
+- **存量处置已定（t29）**：升级后首次启动、删除不再支持的配置之前**自动导出全量 `.thrbackup`**（profiles + routes + settings + OTP + icons；WebDAV 已配置优先直传，否则弹一次 SAF；导出失败或用户取消则不删除，除非用户二次确认跳过）；备份成功后提示一次并确认后删除、清理设置键、写日志。`BackupExport` 需扩展 OTP/icons 支持，否则记为已知限制。
+- **发布编排已定（t31）**：本变更与 `coui-kit-migration` **同一发布**；共享文件（`Helpers.kt`、`app/build.gradle.kts`、`preview.yml`、`android-build` action、`strings.xml`）串行，见 `docs/design/michongs-coui-release-orchestration.md` 与 `tasks.md` 的「发布编排」。
+- **批次组织（t29 后）**：批次 1–4 同一发布批次、发布验证在批次 5；现行 CI/真机清单为 tasks 1.7 / 1.8 / 2.10 / 2.11 / 3.12 / 4.7 / 5.1 / 5.3（上表已按此更新）。
+- **升级说明 / CHANGELOG**：声明「本版本不提供回退包；升级会自动导出备份」。
+- **最终核验 / 评审（t32 / t33）**：`docs/design/michongs-coui-release-verification-report.md`（t32 通过，无阻塞项）与 t33 评审 pass；t32 的 H1–H5 与 t33 两条非阻塞观察已在 t34 集成中处理；最终 CI/真机清单与 `docs/design/michongs-coui-release-orchestration.md` §4 的合并验证矩阵一致。
+
+### 待决项与已知限制
+
+- 无遗留开放问题（回退形态已由用户确认：不提供回退包 + 升级前自动导出全量备份）。
+- 已知限制：`BackupExport` 目前不支持 OTP 与 icons 导出，需扩展，否则至少导出 profiles + routes + settings + ipLists；x86_64 仅验证构建、不进 Release。
+- 本变更不涉及 COUI toolkit 切换本身（独立变更 `openspec/changes/coui-kit-migration/`，同一发布）；本变更删除的 coui 页面只按现状删除。
+
 ## 0. 结论先行
+
+> 以下为 2026-12-14 评估结论原文。其中「不建议直接换核」「自补 xray-core 依赖」「优先移植 Smart 引擎思想」已被用户决策否决，订正见 §0.0。
 
 - **不建议直接换核**。fork 的移动面是上游 libbox（gRPC daemon + CommandServer/CommandClient），与 ThroneCore 的 `io.throneproj.mobile` JNI 面**不兼容**；且 fork android 产物**无 xray-core、无 mieru/测速/Lua/scan/warp/诊断 JNI**，OpenVPN/OpenConnect 在 android tags 下是 stub，ABI 仅 arm64-v8a。
 - **推荐路径 C（ shim 重基）**：fork sing-box 源码 + 自维护一层 Throne 兼容 JNI（把 ThroneCore 的移动层移植到 fork 基线），保留 Throne 全部 UI/测试/备份语义；xray 相关能力要么自补 xray-core 依赖、要么产品侧降级。
@@ -81,6 +182,8 @@
 ## 4. 迁移路径
 
 ### 路径 A：直接换 AAR（不可行）
+
+> 订正：Release 确无 AAR，但源码可用 gomobile bind 自建；否决理由是 JNI 面不兼容与功能缺口，不是 AAR 不可得。见 §0.0。
 fork 不发 AAR；其 libbox 为 gRPC daemon 形态，与 Throne JNI 面不兼容；§3 缺口全中。**否决**。
 
 ### 路径 B：双核共存（仅过渡验证）
@@ -103,6 +206,8 @@ fork android-bin 作 root 辅助内核（eBPF 分流/Smart proxy-only）。普�
 
 ## 5. 阶段计划（路径 C）
 
+> 已被 `openspec/changes/michongs-core-migration/tasks.md` 的批次 1–5 取代（t29 撤掉 flavor 批次后为 5 批）。
+
 | 阶段 | 内容 | 出口准则 |
 |---|---|---|
 | P0 冻结基线 | 锁定 fork tag + ThroneCore ref；建 shim 仓库骨架；CI 双矩阵 Go 1.26/1.27 | shim 编译通过（arm64） |
@@ -122,6 +227,8 @@ fork android-bin 作 root 辅助内核（eBPF 分流/Smart proxy-only）。普�
 - **回退**：shim 与 ThroneCore 双 AAR 共存开关（BuildConfig flavor），灰度异常一键回 ThroneCore；备份格式不变保证可回退。
 
 ## 7. 验收清单
+
+> 已被 `tasks.md` 各批次的 CI/真机验证步骤与 `docs/design/michongs-core-decision.md` §9 取代。
 
 - [ ] 三包（arm64/armv7/x86_64）CI 产出 + apksigner/zipalign 通过
 - [ ] 主实例起停/暂停/唤醒/网络切换/分应用/VPN 授权全回归

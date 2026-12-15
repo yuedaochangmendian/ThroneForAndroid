@@ -105,7 +105,7 @@ internal suspend fun saveRawJsonProfile(
     ProfileManager.updateOutbound(e)
 }
 
-/** Errors of the schema check; 0 also when there is no schema for the roots (Xray shapes, unknown types). */
+/** Errors of the schema check; 0 also when there is no schema for the roots (unknown types). */
 private fun schemaErrorCount(
     context: Context,
     text: String,

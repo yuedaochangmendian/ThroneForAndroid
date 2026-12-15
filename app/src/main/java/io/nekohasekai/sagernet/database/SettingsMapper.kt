@@ -6,16 +6,11 @@ import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.OutboundChecks
 import io.nekohasekai.sagernet.outbound.OutboundFactory
-import io.nekohasekai.sagernet.outbound.common.upgradeXrayConfig
 import io.nekohasekai.sagernet.outbound.config.GeneratorSettings
 import io.nekohasekai.sagernet.outbound.config.MemberCheck
 import io.nekohasekai.sagernet.outbound.config.RoutingInput
-import io.nekohasekai.sagernet.outbound.config.SelectorGroup
-import io.nekohasekai.sagernet.outbound.config.SelectorMember
-import io.nekohasekai.sagernet.outbound.config.SelectorStore
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
-import io.nekohasekai.sagernet.outbound.types.AutoSelector
 import io.nekohasekai.sagernet.outbound.types.Custom
 import io.nekohasekai.sagernet.route.RouteDns
 import io.nekohasekai.sagernet.route.RouteProfile
@@ -33,26 +28,17 @@ import java.util.concurrent.Executors
 object SettingsMapper {
 
     /**
-     * [profile] (by default that of current_route_id, the first profile when it is gone), the rule-set list, the
-     * tracked groups of auto-selectors and, in :bg, the core's member check.
+     * [profile] (by default that of current_route_id, the first profile when it is gone), the rule-set list and, in
+     * :bg, the core's member check.
      */
     fun routingInput(profile: RouteProfile = RouteManager.current()): RoutingInput = RoutingInput(
         profile,
         RouteManager.catalog(),
-        selectorStore(),
         if (SagerNet.application.isBgProcess) CoreMemberCheck else null,
     )
 
-    /** GroupsRepo / ProfilesRepo for the auto-selector plan; each group is read once per store. */
-    fun selectorStore(): SelectorStore = DatabaseSelectorStore()
-
     /** The core half of IsValid where the core is loaded (:bg), else null. */
     fun memberCheck(): MemberCheck? = if (SagerNet.application.isBgProcess) CoreMemberCheck else null
-
-    /** The outbound layer's lookups into the database (autoselector.cpp:9-15 DisplayAddress); once per process. */
-    fun installOutboundHooks() {
-        AutoSelector.groupNames = AutoSelector.GroupNames { gid -> SagerDatabase.groupDao.getById(gid)?.displayName() }
-    }
 
     /** The DNS fields come from [dns], the routing profile's own DNS (RouteDns::Current), when given. */
     fun generatorSettings(dns: RouteDns? = null): GeneratorSettings {
@@ -121,7 +107,6 @@ object SettingsMapper {
             clashApiListen = DataStore.coreBoxClashListenAddr,
             clashApiPort = if (clashApi > 0) clashApi else -clashApi,
             clashApiSecret = DataStore.coreBoxClashApiSecret,
-            xrayLogLevel = DataStore.xrayLogLevel,
             testUrl = DataStore.testUrl,
             directTestUrl = DataStore.directTestUrl,
             exitThrough = DataStore.exitThrough,
@@ -170,53 +155,15 @@ object SettingsMapper {
         h2MaxConcurrentStreams = DataStore.h2MaxConcurrentStreams,
         quicInitialPacketSize = DataStore.quicInitialPacketSize,
         quicDisablePathMtuDiscovery = DataStore.quicDisablePathMtuDiscovery,
-        xrayMuxConcurrency = DataStore.xrayMuxConcurrency,
-        xrayMuxMaxConnections = DataStore.xrayMuxMaxConnections,
-        xrayMuxXudpConcurrency = DataStore.xrayMuxXudpConcurrency,
-        xrayMuxXudpProxyUDP443 = DataStore.xrayMuxXudpProxyUdp443,
-        xrayMuxDefaultOn = DataStore.xrayMuxDefaultOn,
-        xrayUseSystemCA = DataStore.xrayUseSystemCa,
         defaultDomainStrategy = DataStore.outboundDomainStrategy,
         directDnsDisableIpv6 = dns?.directDnsDisableIpv6 ?: DataStore.directDnsDisableIpv6,
         useDnsObject = DataStore.useDnsObject,
         routeOwnsDns = dns != null,
     )
 
-    /** xray_vless_preference for link and subscription imports (utils.cpp:50-70). */
-    fun xrayVlessPreference(): OutboundFactory.XrayVlessPreference =
-        OutboundFactory.XrayVlessPreference.entries.getOrNull(DataStore.xrayVlessPreference)
-            ?: OutboundFactory.DEFAULT_XRAY_VLESS_PREFERENCE
-
-    private class DatabaseSelectorStore : SelectorStore {
-        private val groups = HashMap<Long, SelectorGroup?>()
-
-        override fun group(gid: Long): SelectorGroup? {
-            if (groups.containsKey(gid)) return groups[gid]
-            return load(gid).also { groups[gid] = it }
-        }
-
-        private fun load(gid: Long): SelectorGroup? {
-            val group = (if (gid > 0) SagerDatabase.groupDao.getById(gid) else null) ?: return null
-            val rows = SagerDatabase.proxyDao.getByGroup(gid).associateBy { it.id }
-            // Group::DisplayedProfiles (AutoSelectorPlan.cpp): the pins, then the kept sort or the custom order.
-            val ids = rows.keys.toList()
-            val arrangement = if (group.keepsSorted()) ids else ProfileManager.orderedMembers(group.customOrder, ids)
-            val pins = group.pinned.filterTo(LinkedHashSet()) { it in rows }
-            val members = (pins.toList() + arrangement.filter { it !in pins }).map { id ->
-                val row = rows.getValue(id)
-                SelectorMember(row.id, row.outbound, row.latency, row.latencyAt, row.testCountry.orEmpty())
-            }
-            val landing = group.landingProxyId.takeIf { it > 0 } ?: -1L
-            val front = group.frontProxyId.takeIf { it > 0 } ?: -1L
-            fun outbound(id: Long): Outbound? = if (id > 0) SagerDatabase.proxyDao.getById(id)?.outbound else null
-            return SelectorGroup(group.id, group.name, landing, front, outbound(landing), outbound(front), members)
-        }
-    }
-
     /**
      * IsValid (generate.cpp:2466-2525) on the loaded core, ten members at a time like invalidProfileIDs: a sing-box
-     * member alone in `outbounds` / `endpoints` with the log level, an Xray one alone in an Xray config, a custom Xray
-     * full config without its inbounds (a missing geo asset is left to fail at start, where it can be named).
+     * member alone in `outbounds` / `endpoints` with the log level.
      */
     private object CoreMemberCheck : MemberCheck {
         override fun rejected(members: List<Pair<Long, Outbound>>, ctx: BuildContext): Map<Long, String> {
@@ -235,27 +182,6 @@ object SettingsMapper {
 
         private fun coreError(outbound: Outbound, ctx: BuildContext, logLevel: String): String? = try {
             when {
-                outbound.isXrayFullConfig() -> {
-                    val config = (outbound as Custom).configObject()
-                    config.remove("inbounds")
-                    upgradeXrayConfig(config)
-                    try {
-                        Mobile.checkXrayConfig(config.toCompact())
-                        null
-                    } catch (e: Exception) {
-                        val message = e.message.orEmpty()
-                        if (message.contains("geoip.dat") || message.contains("geosite.dat")) null else message
-                    }
-                }
-
-                outbound.isXray() -> {
-                    val built = outbound.buildXray(ctx)
-                    if (!built.ok) built.error else {
-                        Mobile.checkXrayConfig(jsonObjectOf("outbounds" to JsonArray.of(built.json)).toCompact())
-                        null
-                    }
-                }
-
                 else -> {
                     val built = outbound.buildChecked(ctx)
                     when {

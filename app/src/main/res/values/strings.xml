@@ -67,17 +67,7 @@
     <string name="enable_fakedns">Enable FakeDNS</string>
     <string name="fakedns_message">Other apps may need a restart to reconnect to the network after the proxy stops</string>
     <string name="connection_test_url">Latency test URL</string>
-    <string name="speed_test_settings">Speed test</string>
-    <string name="speed_test_mode">Speed test mode</string>
-    <string name="speed_test_mode_download_upload">Download + upload</string>
-    <string name="speed_test_mode_download">Download only</string>
-    <string name="speed_test_mode_upload">Upload only</string>
-    <string name="speed_test_mode_simple_download">Simple download</string>
-    <string name="speed_test_timeout_ms">Speed test timeout (ms)</string>
-    <string name="simple_download_url">Simple download URL</string>
     <string name="speed_test_url_invalid">Enter a valid HTTP or HTTPS URL</string>
-    <string name="speed_test_confirm_title">Run speed test?</string>
-    <string name="speed_test_confirm_message">Speed testing can use significant data. Profiles are tested one at a time through their own proxy.</string>
     <!-- proxy category -->
     <string name="profile_name">Profile name</string>
     <string name="server_address">Server</string>
@@ -162,7 +152,6 @@
     <string name="action_shadowsocks" translatable="false">Shadowsocks</string>
     <string name="action_vmess" translatable="false">VMess</string>
     <string name="action_trojan" translatable="false">Trojan</string>
-    <string name="action_mieru" translatable="false">Mieru</string>
     <string name="action_naive" translatable="false">Naïve</string>
     <string name="action_anytls" translatable="false">AnyTLS</string>
     <string name="action_hysteria" translatable="false">Hysteria</string>
@@ -444,7 +433,6 @@
     <string name="xdrive_front_address_hint">Optional domain front: the storage API is dialed at this address while TLS still names the API host.</string>
     <string name="xdrive_front_port">Front port</string>
     <string name="xdrive_segment_bytes">Segment bytes</string>
-    <string name="xdrive_segment_bytes_hint">Largest upload per file, in bytes. Xray caps it at 16 MiB.</string>
     <string name="xdrive_flush_interval">Flush interval (ms)</string>
     <string name="xdrive_flush_interval_hint">How long writes are gathered before an upload.</string>
     <string name="xdrive_poll_interval">Poll interval (ms)</string>
@@ -458,7 +446,6 @@
     <string name="xdrive_session_ttl">Session TTL (s)</string>
     <string name="xdrive_session_ttl_hint">How long an idle session lives before its files are cleaned up.</string>
     <string name="xdrive_concurrency">Concurrency</string>
-    <string name="xdrive_concurrency_hint">Parallel storage requests per stream. Xray caps it at 64.</string>
     <string name="xdrive_s3_endpoint">Endpoint</string>
     <string name="xdrive_s3_endpoint_hint">The S3 API URL, such as https://s3.us-east-1.amazonaws.com or a MinIO or R2 endpoint.</string>
     <string name="xdrive_s3_region">Region</string>
@@ -471,41 +458,8 @@
     <string name="xdrive_s3_secret_key">Secret access key</string>
     <string name="xdrive_s3_session_token">Session token</string>
     <string name="xdrive_s3_session_token_hint">Optional: the session token of temporary credentials.</string>
-    <string name="xray_kcp_settings">mKCP settings</string>
-    <string name="xray_kcp_tuning">mKCP tuning</string>
-    <string name="xray_kcp_mtu">MTU</string>
-    <string name="xray_kcp_mtu_hint">Largest packet mKCP sends, in bytes, from 21 to 8192.</string>
-    <string name="xray_kcp_tti">TTI (ms)</string>
-    <string name="xray_kcp_tti_hint">How often mKCP sends, in milliseconds, from 10 to 1000.</string>
-    <string name="xray_kcp_uplink_capacity">Uplink capacity (MB/s)</string>
-    <string name="xray_kcp_uplink_capacity_hint">Most data sent per second; 0 means very little.</string>
-    <string name="xray_kcp_downlink_capacity">Downlink capacity (MB/s)</string>
-    <string name="xray_kcp_downlink_capacity_hint">Most data received per second; 0 means very little.</string>
-    <string name="xray_kcp_cwnd_multiplier">CWND multiplier</string>
-    <string name="xray_kcp_cwnd_multiplier_hint">Multiplies how many packets may be in flight at once.</string>
-    <string name="xray_kcp_max_sending_window">Max sending window (bytes)</string>
-    <string name="xray_kcp_max_sending_window_hint">Most data waiting to be sent or acknowledged; at least the MTU.</string>
-    <string name="xray_xdns_resolvers">Resolvers</string>
-    <string name="xray_xdns_resolvers_hint">One per line. Replaces the resolvers in Finalmask; empty keeps them.</string>
-    <string name="xray_pinned_peer_cert_sha256">Pinned peer certificate SHA256</string>
-    <string name="xray_verify_peer_cert_by_name">Verify peer certificate by name</string>
-    <string name="xray_ech_config_list">ECH config list</string>
-    <string name="xray_ech_config_list_hint">A base64 ECHConfigList, or domain+DoH URL to let Xray fetch it (e.g. cloudflare-ech.com+https://8.8.8.8/dns-query)</string>
     <string name="reality_settings">REALITY settings</string>
     <string name="reality_spider_x">SpiderX</string>
-    <string name="xray_mux_concurrency">Concurrency</string>
-    <string name="xray_mux_concurrency_hint">Streams one connection carries before another opens. 0 uses Xray\'s 8, and -1 sends TCP outside the mux.</string>
-    <string name="xray_mux_max_connections_hint">Keep at most this many connections, for TCP and for XUDP each. Once every one carries Concurrency streams, new streams join the least busy one. Empty means no limit.</string>
-    <string name="xray_mux_no_limit">No limit</string>
-    <string name="xray_mux_xudp_concurrency">XUDP concurrency</string>
-    <string name="xray_mux_xudp_concurrency_hint">UDP streams per connection, on connections of their own. 0 shares the TCP connections, and -1 gives each UDP flow its own connection.</string>
-    <string name="xray_mux_xudp_proxy_udp443">UDP/443</string>
-    <string name="xray_mux_udp443_reject">Reject</string>
-    <string name="xray_mux_udp443_allow">Allow</string>
-    <string name="xray_mux_udp443_skip">Skip</string>
-    <string name="xray_mux_udp443_reject_sum">Reject: UDP to port 443, mostly QUIC, is refused so browsers fall back to TCP (Xray\'s default)</string>
-    <string name="xray_mux_udp443_allow_sum">Allow: UDP to port 443 is carried through the mux</string>
-    <string name="xray_mux_udp443_skip_sum">Skip: UDP to port 443 is sent outside the mux</string>
     <string name="ss_plugin">SIP003 plugin</string>
     <string name="ss_plugin_opts">Plugin options</string>
     <string name="hysteria_server_ports">Port hopping ranges</string>
@@ -541,9 +495,6 @@
     <string name="ssh_client_version">Client version</string>
     <string name="use_quic">Use QUIC</string>
     <string name="congestion_control">Congestion control</string>
-    <string name="mieru_server_ports">Server ports</string>
-    <string name="mieru_multiplexing">Multiplexing</string>
-    <string name="mieru_traffic_pattern">Traffic pattern</string>
     <string name="wireguard_reserved">Reserved</string>
     <string name="reserved_hint">Three numbers, one per line</string>
     <string name="wireguard_system">System interface</string>
@@ -560,9 +511,6 @@
     <string name="amnezia_max_handshake_attempts">Max handshake attempts</string>
     <string name="amnezia_random_trailers">Random trailers</string>
     <string name="amnezia_disable_cookies">Disable cookies</string>
-    <string name="trusttunnel_custom_sni">Custom SNI</string>
-    <string name="trusttunnel_client_random">Client random</string>
-    <string name="trusttunnel_health_check">Health check</string>
     <string name="dial_settings">Dial settings</string>
     <string name="dial_connect_timeout">Connect timeout</string>
     <string name="dial_tcp_fast_open">TCP Fast Open</string>
@@ -573,60 +521,12 @@
     <string name="masque_disable_version_fallback">Disable version fallback</string>
     <string name="raw_json_summary">Edit every field of this profile as JSON</string>
     <string name="raw_json">Raw JSON</string>
-    <string name="openvpn_static_challenge">Static challenge</string>
-    <string name="openvpn_ca_certificate">CA certificate</string>
     <string name="client_certificate">Client certificate</string>
     <string name="client_key">Client key</string>
-    <string name="openconnect_server_path">Server path</string>
-    <string name="openconnect_flavor">Flavor</string>
-    <string name="openconnect_auth_group">Auth group</string>
     <string name="custom_config_type">Config type</string>
     <string name="action_vless">VLESS</string>
-    <string name="action_vless_xray">VLESS (Xray)</string>
-    <string name="action_trusttunnel">TrustTunnel</string>
-    <string name="action_dnstt">DNSTT / VayDNS</string>
-    <string name="action_masterdns">MasterDNS</string>
-    <string name="dns_tunnel_mode">Mode</string>
-    <string name="dns_tunnel_domain">Domain</string>
-    <string name="dns_tunnel_domain_hint">The domain delegated to the tunnel server, for example t.example.com.</string>
-    <string name="dns_tunnel_resolvers">Resolvers</string>
-    <string name="dns_tunnel_resolvers_hint">One per line. Empty uses the system resolver.</string>
-    <string name="dns_tunnel_resolver_strategy">Strategy</string>
-    <string name="dnstt_mode_vaydns_compat">VayDNS (dnstt-compatible)</string>
-    <string name="dnstt_public_key">Public key</string>
-    <string name="dnstt_record_type">Record type</string>
-    <string name="dnstt_client_id_size">Client ID size</string>
-    <string name="dnstt_max_qname_len">Max QNAME length</string>
-    <string name="dnstt_payload">Payload per query</string>
-    <string name="dnstt_payload_bytes">%1$s bytes</string>
-    <string name="dnstt_tcp_fallback">Retry truncated replies over TCP</string>
-    <string name="dnstt_backend">Backend</string>
-    <string name="dnstt_backend_type">Type</string>
-    <string name="dnstt_backend_none">None (chain only)</string>
-    <string name="dnstt_idle_timeout">Idle timeout</string>
-    <string name="dnstt_keepalive_interval">Keepalive interval</string>
-    <string name="dnstt_rps">Queries per second</string>
-    <string name="masterdns_domains">Domains</string>
-    <string name="masterdns_mode_tcp">TCP / custom chain</string>
-    <string name="masterdns_encryption_key">Key</string>
-    <string name="masterdns_transfer">Transfer</string>
-    <string name="masterdns_duplication">Duplication</string>
-    <string name="masterdns_setup_duplication">Setup duplication</string>
-    <string name="masterdns_upload_compression">Upload compression</string>
-    <string name="masterdns_download_compression">Download compression</string>
-    <string name="masterdns_base64_response">Base64-encoded replies</string>
-    <string name="masterdns_mtu_min_upload">Min upload</string>
-    <string name="masterdns_mtu_max_upload">Max upload</string>
-    <string name="masterdns_mtu_min_download">Min download</string>
-    <string name="masterdns_mtu_max_download">Max download</string>
-    <string name="masterdns_mtu_test_retries">MTU test retries</string>
-    <string name="masterdns_mtu_test_timeout">MTU test timeout</string>
-    <string name="masterdns_mtu_test_parallelism">MTU test parallelism</string>
-    <string name="masterdns_mtu_auto_remove_low">Drop resolvers below the minimum MTU</string>
     <string name="action_direct">Direct</string>
     <string name="action_masque">MASQUE</string>
-    <string name="action_openvpn">OpenVPN</string>
-    <string name="action_openconnect">OpenConnect</string>
     <string name="edit_as_json">Edit as JSON</string>
     <string name="raw_json_invalid">The JSON is not a valid profile of this type</string>
     <string name="project_website">Project website</string>
@@ -675,7 +575,6 @@
     <string name="cag_dns_servers">Servers</string>
     <string name="cag_cache">Cache</string>
     <string name="cag_mux_sing_box">Multiplex (sing-box)</string>
-    <string name="cag_mux_xray">Multiplex (Xray)</string>
     <string name="cag_utls">uTLS</string>
     <string name="cag_h2_quic">HTTP/2 and QUIC</string>
     <string name="cag_url_test">Latency test</string>
@@ -683,7 +582,6 @@
     <string name="cag_logging">Logging</string>
     <string name="cag_statistics">Statistics</string>
     <string name="cag_clash_api">Clash API</string>
-    <string name="cag_xray">Xray</string>
     <string name="cag_security">Security</string>
     <string name="cag_ntp">NTP</string>
     <string name="skip_delete_confirmation">Skip delete confirmation</string>
@@ -760,7 +658,6 @@
     <string name="net_use_proxy_sum">Send subscription and update requests through the local proxy</string>
     <string name="net_insecure">Ignore TLS errors</string>
     <string name="net_insecure_sum">Disable certificate checking for subscription and update requests</string>
-    <string name="xray_log_level">Xray log level</string>
     <string name="log_buffer_size">Log buffer size (kb)</string>
     <string name="enable_stats">Connection statistics</string>
     <string name="enable_stats_sum">Track connections and their processes</string>
@@ -785,45 +682,8 @@
     <string name="dashboard_unreachable">Nothing answers on 127.0.0.1:%1$d (%2$s). Reload the service after changing the sing-box API settings. A profile with a custom full config serves the dashboard only when its own config has an api service on that port.</string>
     <string name="dashboard_http_error">The core answered with HTTP %1$d.</string>
     <string name="dashboard_no_webview">The dashboard needs Android System WebView, which is missing or disabled on this device.</string>
-    <string name="xray_vless_preference">Xray VLESS preference</string>
-    <string name="xray_vless_xhttp_only">XHTTP only</string>
-    <string name="xray_vless_xhttp_and_reality">XHTTP and REALITY</string>
-    <string name="xray_vless_all">All VLESS</string>
-    <string name="xray_geo_assets">Xray geo assets</string>
-    <string name="xray_geo_assets_sum">geoip.dat and geosite.dat for Xray configs with geoip: or geosite: rules</string>
-    <string name="xray_geo_assets_action">Geo assets</string>
-    <string name="xray_geo_note">Downloaded automatically when an Xray config with geoip: or geosite: rules starts or is tested.</string>
-    <string name="xray_geo_source">Source</string>
-    <string name="xray_geo_source_custom">Custom</string>
-    <string name="xray_geo_geoip_url">geoip.dat URL</string>
-    <string name="xray_geo_geosite_url">geosite.dat URL</string>
-    <string name="xray_geo_invalid_url">Not an http(s) URL: %s</string>
-    <string name="xray_geo_files">Files</string>
-    <string name="xray_geo_files_sum">Tap a file to download it again</string>
-    <string name="xray_geo_status_installed">Installed · %1$s · %2$s</string>
-    <string name="xray_geo_status_missing">Not installed, downloaded when a config needs it</string>
-    <string name="xray_geo_download_now">Download now</string>
-    <string name="xray_geo_download_now_sum">Both files from the selected source</string>
-    <string name="xray_geo_download_title">Download geo assets</string>
-    <string name="xray_geo_downloading">Downloading %s…</string>
-    <string name="xray_geo_download_done">Downloaded %s.</string>
-    <string name="xray_geo_downloading_percent">Downloading %1$s… %2$d%%</string>
-    <string name="xray_geo_downloading_bytes">Downloading %1$s… %2$s</string>
-    <string name="xray_geo_download_failed">Could not download %1$s from %2$s: %3$s</string>
-    <string name="xray_geo_http_status">the server replied HTTP %d</string>
-    <string name="xray_geo_empty_response">the server returned an empty response</string>
-    <string name="xray_geo_save_failed">could not save %s</string>
-    <string name="xray_geo_aborted">aborted</string>
-    <string name="xray_geo_not_downloadable">An Xray config needs %s, which cannot be downloaded automatically: only geoip.dat and geosite.dat have a source.</string>
-    <string name="xray_geo_start_download_failed">%s\nCheck the source in Settings › Core › Xray geo assets, or connect with another profile and use Download now there.</string>
-    <string name="xray_geo_some_category">a category</string>
-    <string name="xray_geo_missing_category">The Xray config \"%1$s\" needs \"%2$s\", but the installed %3$s does not contain it. Downloading it again from the same source will not help: choose a source that provides it in Settings › Core › Xray geo assets.</string>
-    <string name="xray_geo_missing_file">The Xray config \"%1$s\" needs %2$s, which is not installed. Download it in Settings › Core › Xray geo assets.</string>
-    <string name="xray_geo_test_warning_title">Xray configs left untested</string>
     <string name="skip_cert_sum">Skip TLS certificate verification by default (allowInsecure)</string>
     <string name="use_mozilla_certs">Use Mozilla certificate store</string>
-    <string name="xray_use_system_ca">Trust system certificates in Xray</string>
-    <string name="xray_use_system_ca_sum">Xray verifies servers only against its built-in root certificates. Turn this on to also trust Android\'s system root certificates; certificates you installed yourself are not included. A profile or Xray config that sets useSystemCA itself keeps its own value.</string>
     <string name="enable_ntp">NTP client</string>
     <string name="enable_ntp_sum">Sync the core\'s clock with an NTP server</string>
     <string name="ntp_server_address">Server</string>
@@ -1096,7 +956,6 @@
     <string name="grp_skip_auto_update">Skip automatic update</string>
     <string name="grp_import_sub_route">Use the subscription\'s routing profile</string>
     <string name="grp_import_sub_route_tip">Saves the subscription\'s Happ routing as this group\'s routing profile; its DNS is ignored</string>
-    <string name="grp_no_auto_selector">An auto selector moves server on its own, so it cannot hold a fixed front/landing slot.</string>
 
     <!-- Advanced Subscription Settings (dialog_edit_group_advanced) -->
     <string name="grp_advanced">Advanced</string>
@@ -1205,9 +1064,6 @@
 
     <!-- Group actions (mainwindow_profiles.cpp) -->
     <string name="subs_no_invalid">No invalid profiles found.</string>
-    <string name="subs_resolved">Resolved %1$d of %2$d domain server addresses.</string>
-    <string name="resolve_domain_failed">Failed to resolve %1$s: %2$s</string>
-    <string name="resolve_domains_failed">Failed to resolve domains: %1$s</string>
     <string name="subs_unknown_action">Unknown group action: %1$s</string>
 
     <!-- profiles screen -->
@@ -1218,16 +1074,12 @@
     <string name="profiles_update_subscription">Update subscription</string>
     <string name="profiles_test_url">URL test</string>
     <string name="profiles_test_ip">IP &amp; country test</string>
-    <string name="profiles_test_speed">Speed test</string>
-    <string name="profiles_test_speed_current">Speed test current connection</string>
     <string name="profiles_test_stop">Stop testing</string>
     <string name="profiles_remove">Remove</string>
     <string name="profiles_remove_duplicates">Duplicates</string>
     <string name="profiles_remove_unavailable">Unavailable</string>
     <string name="profiles_remove_invalid">Invalid</string>
     <string name="profiles_remove_insecure">Insecure configs</string>
-    <string name="profiles_resolve_domains">Resolve domains</string>
-    <string name="profiles_resolve_domain">Resolve domain</string>
     <string name="profiles_sort">Sort</string>
     <string name="profiles_sort_ascending">Ascending</string>
     <string name="profiles_sort_descending">Descending</string>
@@ -1251,7 +1103,6 @@
     <string name="confirm_clear">Clear</string>
     <string name="confirm_restore">Restore</string>
     <string name="confirm_replace">Replace</string>
-    <string name="confirm_resolve">Resolve</string>
     <plurals name="confirm_more_names">
         <item quantity="one">and %d more</item>
         <item quantity="other">and %d more</item>
@@ -1274,8 +1125,6 @@
     </plurals>
     <string name="confirm_remove_invalid">Remove invalid profiles?</string>
     <string name="confirm_remove_invalid_message">The profiles in %s that the core rejects are removed.</string>
-    <string name="confirm_resolve_domains">Resolve domains?</string>
-    <string name="confirm_resolve_domains_message">The domain server addresses in %s are replaced with their resolved IPs.</string>
     <string name="confirm_clear_test_results">Clear test results?</string>
     <string name="confirm_clear_traffic">Clear traffic statistics?</string>
     <string name="confirm_clear_group">Clear profiles?</string>
@@ -1340,7 +1189,6 @@
     <!-- test panel -->
     <string name="test_panel_kind_url">URL test</string>
     <string name="test_panel_kind_ip">IP &amp; country</string>
-    <string name="test_panel_kind_speed">Speed test</string>
     <string name="test_panel_title">%1$s · %2$s</string>
     <string name="test_panel_scope_selected">%d selected profiles</string>
     <string name="test_panel_scope_current">Current connection</string>
@@ -1363,7 +1211,6 @@
     <string name="test_panel_fastest_so_far">Fastest so far</string>
     <string name="test_panel_fastest">Fastest</string>
     <string name="test_panel_countries">Countries</string>
-    <string name="test_panel_completed">Completed</string>
     <string name="test_panel_distinct_ips">%d distinct exit IPs</string>
     <string name="test_panel_more">+%d more</string>
     <string name="test_panel_ms">%d ms</string>
@@ -1394,7 +1241,6 @@
     <string name="test_panel_failure_core_died">The test process stopped unexpectedly</string>
 
     <string name="test_panel_action_sort_latency">Sort by latency</string>
-    <string name="test_panel_action_sort_speed">Sort by speed</string>
     <string name="test_panel_action_remove">Remove unavailable (%d)</string>
     <string name="test_panel_action_connect_fastest">Connect to fastest</string>
     <string name="test_panel_action_select_fastest">Select fastest</string>
@@ -1405,216 +1251,34 @@
     <string name="test_panel_sort_busy">A sort is already in progress</string>
     <string name="test_panel_selected">Selected %s</string>
 
-    <string name="test_panel_stage_discovery">Finding a server</string>
-    <string name="test_panel_stage_latency">Measuring ping</string>
-    <string name="test_panel_stage_download">Downloading</string>
-    <string name="test_panel_stage_upload">Uploading</string>
-    <string name="test_panel_stage_complete">Done</string>
     <string name="test_panel_stage_cancelled">Stopped</string>
-    <string name="test_panel_stage_error">Failed</string>
-    <string name="test_panel_ping">ping %d ms</string>
 
     <string name="test_panel_progress_description">%1$d of %2$d done: %3$d working, %4$d failed</string>
     <string name="test_panel_histogram_description">Latency: %1$d up to 100 ms, %2$d up to 300 ms, %3$d over 300 ms, %4$d failed</string>
-    <string name="test_panel_chart_description">Download %1$s, upload %2$s</string>
     <string name="test_panel_select_description">Select %1$s, %2$s</string>
     <string name="test_panel_country_description">%1$s: %2$d</string>
 
     <!-- test engine -->
     <string name="test_engine_kind_url">URL test</string>
     <string name="test_engine_kind_ip">Exit IP test</string>
-    <string name="test_engine_kind_speed">Speed test</string>
     <string name="test_engine_title">%1$s · %2$s</string>
     <string name="test_engine_scope_current">Current connection</string>
-    <string name="test_engine_progress">%1$d / %2$d</string>
     <string name="test_engine_progress_counts">%1$d / %2$d · %3$d OK · %4$d failed</string>
-    <string name="test_engine_speed_line">%1$s ↓ %2$s ↑ %3$s</string>
     <string name="test_engine_ip_current_unsupported">IP test of the running connection is not supported</string>
     <string name="test_engine_fg_busy">Working in the background…</string>
     <string name="test_engine_fg_subscriptions">Updating subscriptions…</string>
 
     <!-- auto selector -->
     <!-- Add menu and editor (edit_autoselector.ui / .cpp) -->
-    <string name="action_auto_selector">Auto selector</string>
-    <string name="autosel_title">Auto selector</string>
-    <string name="autosel_group">Profiles from</string>
-    <string name="autosel_group_archived">%s (archived)</string>
-    <string name="autosel_group_missing">Missing group (#%d)</string>
-    <string name="autosel_groups_none">No group selected</string>
-    <string name="autosel_name_filter">Only names matching</string>
-    <string name="autosel_name_filter_tip">Optional regular expression, matched anywhere in the profile name and ignoring case. Only profiles whose name matches are used.\nPick several: germany|nl\nLeave some out: ^(?!.*(germany|🇩🇪)).*$ uses every name that contains neither.</string>
-    <string name="autosel_name_filter_empty">Every profile in the group</string>
-    <string name="autosel_balance">Share traffic between the best profiles</string>
-    <string name="autosel_balance_tip">Off by default: one profile carries everything and the rest stand by. Turn on to spread traffic over the profiles that are confirmed working.</string>
-    <string name="autosel_pinned">Preferred profile</string>
-    <string name="autosel_pinned_summary">%s — chosen by you, so the selector stays on it while it works</string>
-    <string name="autosel_pinned_missing">a profile that no longer exists</string>
-    <string name="autosel_use_automatic">Use automatic</string>
-    <string name="autosel_use_automatic_tip">Stop preferring this profile and let the selector choose on measurements again.</string>
-    <string name="autosel_plan">Profiles</string>
-    <string name="autosel_plan_calculating">Checking the group…</string>
-    <string name="autosel_plan_counts">%1$d of %2$d profiles in the group can be used; %3$d would run.</string>
-    <string name="autosel_plan_counts_groups">%1$d of %2$d profiles in the %3$d groups can be used; %4$d would run.</string>
-    <plurals name="autosel_plan_missing_groups">
-        <item quantity="one">%d tracked group no longer exists and is skipped.</item>
-        <item quantity="other">%d tracked groups no longer exist and are skipped.</item>
-    </plurals>
-    <string name="autosel_plan_skipped">Skipped: %s.</string>
-    <string name="autosel_plan_skip_item">%1$d %2$s</string>
-    <string name="autosel_list_separator">", "</string>
-    <string name="autosel_plan_truncated">More than %d profiles match, so only the best-ranked ones are kept.</string>
-    <string name="autosel_plan_reused">%d have a recent test result that will be reused.</string>
-    <string name="autosel_plan_needs_ranking">The rest will be measured as the selector starts: it runs as soon as enough profiles work, and switches to the full ranking once all are measured.</string>
-    <string name="autosel_error_no_group">Auto selector points at a group that no longer exists</string>
-    <string name="autosel_error_no_tracked_group">Auto selector tracks no group</string>
-    <string name="autosel_error_no_members">Auto selector has no usable members</string>
-    <string name="autosel_skip_missing">missing profile</string>
-    <string name="autosel_skip_meta">chain or auto selector</string>
-    <string name="autosel_skip_core_transitions">needs too many core switches</string>
-    <string name="autosel_skip_extra_core">extra-core profile</string>
-    <string name="autosel_skip_full_config">full config profile</string>
-    <string name="autosel_skip_malformed">config does not parse</string>
-    <string name="autosel_skip_tailscale">Tailscale profile</string>
-    <string name="autosel_skip_management">OpenVPN or OpenConnect profile</string>
-    <string name="autosel_skip_name">filtered out by name</string>
-    <string name="autosel_skip_country">filtered out by country</string>
-    <string name="autosel_skip_xray_chained">Xray full config cannot be combined with the group\'s proxies</string>
-    <string name="autosel_skip_unsupported">type this build cannot use</string>
-    <string name="autosel_advanced">Advanced</string>
-    <string name="autosel_advanced_show">Everything here has a working default. Open it only if you want to tune how the selector measures and switches.</string>
-    <string name="autosel_advanced_hide">Hide the advanced options</string>
-    <string name="autosel_cat_membership">Which profiles to use</string>
-    <string name="autosel_country_filter">Only countries</string>
-    <string name="autosel_country_filter_tip">Comma-separated country codes, empty means any. Put ! before a code to exclude that country instead, e.g. !RU uses every country but Russia. Uses the country found by the IP test, so profiles that were never IP-tested are skipped while this is set.</string>
-    <string name="autosel_country_filter_empty">Any country (e.g. DE,NL,FR or !RU)</string>
-    <string name="autosel_build_limit">Run the best</string>
-    <string name="autosel_build_limit_tip">How many profiles are loaded into the running config. The selector switches between these instantly, with no reconnect. Higher costs more memory and startup time.</string>
-    <string name="autosel_cat_health">Health checks</string>
-    <string name="autosel_expected">Keep ready</string>
-    <string name="autosel_expected_tip">How many profiles are kept confirmed working at all times, so a failure can be covered instantly. These are also the ones traffic is shared between when balancing is on.</string>
-    <string name="autosel_interval">Check interval</string>
-    <string name="autosel_interval_tip">How often the top-ranked profiles are measured again.</string>
-    <string name="autosel_cat_switching">Switching</string>
-    <string name="autosel_tolerance">Switch tolerance</string>
-    <string name="autosel_tolerance_tip">Another profile must be at least this much faster before the selector moves to it. Higher values mean fewer switches.</string>
-    <string name="autosel_max_rtt">Maximum latency</string>
-    <string name="autosel_max_rtt_tip">Profiles slower than this are used only when no faster one works.</string>
-    <string name="autosel_no_limit">No limit</string>
-    <string name="autosel_interrupt">Drop connections when a profile fails</string>
-    <string name="autosel_interrupt_tip">Open connections move at once instead of finishing on the failed profile. Moving to a faster profile and balance rotations never drop connections.</string>
-    <string name="autosel_cat_balance">Load balancing</string>
-    <string name="autosel_balance_mode">Mode</string>
-    <string name="autosel_balance_hint_off">The best profile carries all traffic; the other ready profiles are kept verified so one can take over instantly.</string>
-    <string name="autosel_balance_hint_rotate">New connections move to another good profile on each rotation; open ones are left alone and finish where they started. Traffic is counted exactly.</string>
-    <string name="autosel_balance_hint_connection">Every new connection may take a different profile. Widest spread, but your exit IP changes mid-session and per-profile traffic becomes approximate.</string>
-    <string name="autosel_cat_endpoints">Test endpoints</string>
-    <string name="autosel_test_url">Test URL</string>
-    <string name="autosel_test_url_tip">Fetched through each profile to measure it. Leave empty to use the global latency test URL.</string>
-    <string name="autosel_test_url_empty">Global latency test URL (%s)</string>
-    <string name="autosel_connectivity_url">Connectivity URL</string>
-    <string name="autosel_connectivity_url_tip">Fetched WITHOUT the proxy to tell a dead internet connection apart from dead servers, and to notice the moment it comes back. Leave empty to inherit \"Direct test URL\" from Settings › Testing, and empty there too to rely on the system\'s network state. A URL that turns out to be blocked can only delay a resume by a few minutes; it can never keep the selector paused.</string>
-    <string name="autosel_connectivity_url_empty">Direct test URL (%s)</string>
-    <string name="autosel_connectivity_url_none">Not set: the system\'s network state is used</string>
-    <string name="autosel_name_empty">Name cannot be empty.</string>
-    <string name="autosel_select_group">Select at least one group for this auto selector to track.</string>
-    <plurals name="autosel_profiles">
-        <item quantity="one">%d profile</item>
-        <item quantity="other">%d profiles</item>
-    </plurals>
-    <plurals name="autosel_seconds">
-        <item quantity="one">%d s</item>
-        <item quantity="other">%d s</item>
-    </plurals>
-    <plurals name="autosel_milliseconds">
-        <item quantity="one">%d ms</item>
-        <item quantity="other">%d ms</item>
-    </plurals>
 
     <!-- Runtime (:bg) -->
-    <string name="autosel_notification_measuring">%1$s: measuring %2$d profiles…</string>
-    <string name="autosel_notice_not_running">No auto selector is running.</string>
-    <string name="autosel_notice_not_in_pool">That profile is not in the running pool.</string>
-    <string name="autosel_notice_pinned">Now using your chosen profile.</string>
-    <string name="autosel_notice_automatic">Back to automatic — the selector will choose again.</string>
-    <string name="autosel_notice_select_failed">Could not change the profile: %s</string>
-    <string name="autosel_notice_rechecking">Re-checking every profile…</string>
-    <string name="autosel_notice_recheck_failed">Could not re-check the profiles: %s</string>
-    <string name="autosel_notice_subscription">The subscription replaced profiles it was running on — rebuilding.</string>
-    <string name="autosel_notice_exhausted">Every running profile stopped working — rebuilding from the next best candidates.</string>
 
     <!-- Status line (AutoSelectorView::summary / detail) -->
-    <string name="autosel_status_measuring">Auto selector: measuring %d profiles…</string>
-    <string name="autosel_status_starting">Auto selector starting — checking %d profiles</string>
-    <string name="autosel_status_probing">Auto selector checking profiles (%1$d/%2$d measured)</string>
-    <string name="autosel_status_paused">Auto selector paused — no network connection (%d profiles held)</string>
-    <string name="autosel_status_no_working">Auto selector — no working profile out of %d, still checking</string>
-    <string name="autosel_status_on_working">Auto selector on %1$s (%2$d of %3$d working)</string>
-    <string name="autosel_status_switched">, switched %s</string>
-    <string name="autosel_status_stopped">Auto selector stopped</string>
-    <string name="autosel_detail_health">%1$d profiles: %2$s</string>
-    <string name="autosel_detail_working">%d working</string>
-    <string name="autosel_detail_cooling">%d cooling down</string>
-    <string name="autosel_detail_untested">%d not checked yet</string>
-    <string name="autosel_detail_checking">%d being checked</string>
-    <string name="autosel_detail_balancing">balancing over %d</string>
-    <string name="autosel_never">never</string>
-    <string name="autosel_just_now">just now</string>
-    <string name="autosel_ago_seconds">%ds ago</string>
-    <string name="autosel_ago_minutes">%dm ago</string>
-    <string name="autosel_ago_hours">%dh ago</string>
-    <string name="autosel_ago_days">%dd ago</string>
 
     <!-- Stats screen (DialogAutoSelector) -->
-    <string name="autosel_stats_title">Auto selector stats</string>
-    <string name="autosel_stats_not_running">No auto selector is running.</string>
-    <string name="autosel_stats_last_build">Last run %1$s with %2$d profiles.</string>
-    <string name="autosel_stats_never_built">It has not run yet.</string>
-    <string name="autosel_stats_empty">No profiles to show yet.</string>
-    <string name="autosel_stats_no_problems">No profile has a problem.</string>
-    <string name="autosel_edit">Edit auto selector</string>
-    <string name="autosel_only_problems">Only show profiles with problems</string>
-    <string name="autosel_use_this">Use this profile</string>
-    <string name="autosel_use_this_tip">Keeps this profile in use instead of letting the ranking choose. It stays a preference, not a lock: if the profile stops working the selector still moves on, and comes back to your choice once it recovers.</string>
-    <string name="autosel_back_to_automatic">Back to automatic</string>
-    <string name="autosel_check_all">Check all now</string>
-    <string name="autosel_footer_suspended">Checks are paused because this device has no network connection. No profile is being blamed for it, and the ranking is frozen until the connection returns.</string>
-    <string name="autosel_footer_last_round">Last check round %s.</string>
-    <string name="autosel_footer_next_round">Next in %ds.</string>
-    <string name="autosel_footer_pinned_using">Using %s because you chose it.</string>
-    <string name="autosel_footer_pinned_other">You chose %s, but it is not working right now, so the selector picked another. It will go back to yours once it recovers.</string>
-    <string name="autosel_footer_last_switch_reason">Last switch %1$s (%2$s).</string>
-    <string name="autosel_footer_exhausted">Nothing is working right now — if this holds, the selector will rebuild from the next best profiles.</string>
-    <string name="autosel_note_pinned_selected">your choice, carrying traffic now</string>
-    <string name="autosel_note_pinned_unusable">your choice, but not usable right now</string>
-    <string name="autosel_note_pinned">your choice</string>
-    <string name="autosel_note_selected">carrying traffic now</string>
-    <string name="autosel_note_missing">This profile no longer exists.</string>
-    <string name="autosel_note_cooldown">failed to connect, retrying in %ds</string>
-    <string name="autosel_note_cooldown_now">failed to connect</string>
-    <string name="autosel_note_dead">every check failed</string>
-    <string name="autosel_note_qualified">ready to take over</string>
-    <string name="autosel_note_checking">check in progress</string>
-    <string name="autosel_note_queued">queued for checking</string>
-    <string name="autosel_note_failures">%1$d of %2$d checks failed</string>
-    <string name="autosel_state_ok">Working</string>
-    <string name="autosel_state_degraded">Unstable</string>
-    <string name="autosel_state_untested">Not checked</string>
-    <string name="autosel_state_dead">Failing</string>
-    <string name="autosel_state_cooldown">Paused</string>
-    <string name="autosel_ms">%d ms</string>
-    <string name="autosel_last_ok_short">OK %s</string>
-    <string name="autosel_row_state">Status: %s</string>
-    <string name="autosel_row_latency">Latency: %1$d ms (best %2$d ms, worst %3$d ms)</string>
-    <string name="autosel_row_checks">Checks: %1$d / %2$d ok</string>
-    <string name="autosel_row_connects">Connects: %1$d / %2$d ok</string>
-    <string name="autosel_row_last_ok">Last OK: %s</string>
-    <string name="autosel_row_error">Last error: %s</string>
-    <string name="autosel_row_tested">Last URL test: %1$s, %2$s</string>
-    <string name="autosel_row_untested">No URL test result yet.</string>
 
     <!-- WARP -->
     <!-- Settings › Routing › Exit (the desktop Exit tab) -->
-    <string name="cag_warp">Cloudflare WARP</string>
     <string name="warp_settings">Exit</string>
     <string name="exit_through">Exit through</string>
     <string name="exit_server">Selected profile</string>
@@ -1623,8 +1287,6 @@
     <string name="warp_mode_wireguard" translatable="false">WireGuard</string>
     <string name="warp_mode_masque" translatable="false">MASQUE</string>
     <string name="warp_mode_amnezia" translatable="false">AmneziaWG</string>
-    <string name="warp_amnezia_generating">Generating the AmneziaWG QUIC signature…</string>
-    <string name="warp_amnezia_missing">AmneziaWG has no QUIC signature yet: tap Generate WARP config.</string>
     <string name="warp_endpoint">Endpoint</string>
     <string name="warp_private_key">Private key</string>
     <string name="warp_public_key">Public key</string>
@@ -1635,31 +1297,11 @@
     <string name="warp_http_version">HTTP version</string>
     <string name="warp_http3_fallback">HTTP/3 (fallback to HTTP/2)</string>
     <string name="warp_http3_only">HTTP/3 only</string>
-    <string name="warp_registration">Registration</string>
-    <string name="warp_generate">Generate WARP config</string>
     <string name="generating">Generating…</string>
-    <string name="warp_generate_success">Success!</string>
-    <string name="warp_generate_failed">Failed to generate WARP config</string>
-    <string name="warp_api_hosts">Registration domains</string>
-    <string name="warp_api_hosts_message">One domain per line. They are tried in order and the first one that accepts the registration is used. Leave empty to use %s.</string>
-    <string name="warp_api_tls_fragment_title">TLS fragmentation for WARP registration</string>
-    <string name="warp_api_tls_fragment_note">Applies only when registration connects directly, not through a running profile.</string>
-    <string name="warp_not_generated">WARP is enabled but its config has not been generated. Generate it in Settings › Routing › WARP.</string>
 
     <!-- WireGuard / MASQUE profile editors -->
-    <string name="warp_generate_identity">Generate WARP identity</string>
-    <string name="warp_generate_identity_wireguard_sum">Generate a Cloudflare WARP account and fill the key, address and endpoint fields above</string>
-    <string name="warp_generate_identity_masque_sum">Register a new Cloudflare WARP device for MASQUE and fill the key, address and server fields above</string>
-    <string name="warp_identity_failed">Failed to generate WARP identity</string>
-    <string name="warp_wireguard_profile_name" translatable="false">WARP</string>
-    <string name="warp_masque_profile_name" translatable="false">WARP MASQUE</string>
 
     <!-- Registration -->
-    <string name="warp_tos_message"><![CDATA[Generating a WARP identity registers a new device with Cloudflare.<br><br>Do you accept the <a href="%1$s">Cloudflare WARP terms of service</a>?]]></string>
-    <string name="warp_proxy_not_started">Request with proxy but no profile started.</string>
-    <string name="warp_core_unreachable">Failed to reach the core.</string>
-    <string name="warp_quic_signature_invalid">The core returned an invalid QUIC signature.</string>
-    <string name="warp_quic_signature_failed">Failed to generate WARP QUIC signature: %1$s</string>
 
     <!-- Routing quick switch -->
     <string name="warp_disable">Disable WARP</string>
@@ -1678,7 +1320,6 @@
 
     <!-- Settings › Presets -->
     <string name="preset_mux_default_on_sum">Multiplex profiles whose Multiplex setting is left on \"Keep default\"</string>
-    <string name="preset_xray_mux_default_on_sum">Multiplex Xray profiles whose Mux setting is left on \"Keep default\"</string>
     <string name="preset_fragment_implementation_sum">%s\nWhich ClientHello fragmentation profiles use: built-in (sing-box tls.fragment) or custom (dialer-level fragmentation)</string>
     <string name="preset_fragment_size_message">Custom implementation only: bytes per ClientHello fragment, as a range min-max (e.g. 10-100).</string>
     <string name="preset_fragment_sleep_message">Custom implementation only: milliseconds to sleep between fragment bursts, as a range min-max (e.g. 2-5).</string>
@@ -1718,7 +1359,6 @@
     </plurals>
     <string name="json_save_anyway">Save anyway</string>
     <string name="json_show_problems">Show problems</string>
-    <string name="xray_finalmask">Finalmask</string>
 
     <!-- backup (.thrbackup) -->
     <!-- Tools › Backup (the desktop's .thrbackup, dialog_basic_settings.cpp) -->
@@ -2025,7 +1665,6 @@
     <!-- A2 import/parsing -->
     <string name="cipher_suites">Cipher suites</string>
     <string name="cipher_suites_hint">TLS 1.2 cipher suite names, one per line (\':\' or \',\' also separate them). A uTLS fingerprint ignores them; use the \"unsafe\" fingerprint (Go\'s own TLS stack) to apply them.</string>
-    <string name="xray_cipher_suites_hint">cipherSuites: colon-separated TLS 1.2 cipher suite names, including Go\'s insecure ones. Only applied with the \"unsafe\" fingerprint.</string>
     <string name="show_config_security">Show config security</string>
     <string name="show_config_security_sum">Show each config\'s security next to its type in the proxy list, e.g. \"Trojan (WebSocket+TLS)\". Insecure configs are marked with a warning sign.</string>
 
@@ -2065,6 +1704,7 @@
     <string name="sub_http_version_title">Subscription HTTP version</string>
     <string name="sub_http_version_tip">Auto uses HTTP/2 when the server offers it.</string>
     <string name="sub_respect_server_interval_title">Use the update interval sent by the server</string>
+    <string name="validation_import_unsupported_core_discarded">the legacy core configurations are no longer supported and were discarded.</string>
     <string name="subs_url_changed">The URL of %1$s changed during the update, so the result was discarded.</string>
     <string name="subs_web_page">The server returned a web page instead of a subscription. If it is a CAPTCHA or a bot check, try another TLS version, HTTP version or user agent in the group\'s Advanced settings.</string>
     <string name="subs_tls_unsupported">The selected TLS version is not supported on this system.</string>
@@ -2087,11 +1727,6 @@
     <string name="dashboard_update_webview">Update WebView</string>
     <string name="dashboard_open_anyway">Open anyway</string>
     <!-- B1 diagnostics/awg -->
-    <string name="amnezia_quic_signature">Generate QUIC signature…</string>
-    <string name="amnezia_quic_signature_sum">Fills the signature packets with the first QUIC packets Chrome would send to the given domain, so the handshake starts like an HTTP/3 connection to it. Generated locally; nothing is sent. Replaces I1–I5.</string>
-    <string name="amnezia_quic_signature_title">QUIC signature</string>
-    <string name="amnezia_quic_signature_domain">Domain to imitate</string>
-    <string name="amnezia_quic_signature_failed">Failed to generate QUIC signature</string>
     <string name="settings_diagnostics">Diagnostics</string>
     <string name="settings_diagnostics_sum">Performance profile of the core</string>
     <string name="diagnostics_profile">Performance profile</string>
@@ -2186,7 +1821,6 @@
     <string name="validation_max_chars">Must be at most %1$s characters long.</string>
     <string name="validation_min_chars">Must be at least %1$s characters long.</string>
     <string name="validation_uuid">Must be a UUID, for example 123e4567-e89b-12d3-a456-426614174000.</string>
-    <string name="validation_xray_id">Must be a UUID, or a custom ID of at most 30 bytes.</string>
     <string name="validation_list_or">%1$s or %2$s</string>
     <string name="validation_url_scheme">Must be a URL starting with %1$s.</string>
     <string name="validation_url">Not a valid URL.</string>
@@ -2212,7 +1846,6 @@
     <string name="validation_server_port_missing">The server port is missing.</string>
     <string name="validation_refused_extracore">Refused to import an Extra Core profile: it would run a program on this device.</string>
     <string name="validation_refused_chain">Refused to import a Proxy Chain profile: its hops are profiles of another installation.</string>
-    <string name="validation_refused_autoselector">Refused to import an Auto Selector profile: the group it tracks belongs to another installation.</string>
     <plurals name="validation_import_imported">
         <item quantity="one">Imported %1$d profile.</item>
         <item quantity="other">Imported %1$d profiles.</item>
@@ -2241,10 +1874,6 @@
     <string name="validation_import_singbox_endpoint_named">sing-box endpoint \"%1$s\"</string>
     <string name="validation_import_singbox_outbound_index">sing-box outbound #%1$s</string>
     <string name="validation_import_singbox_outbound_named">sing-box outbound \"%1$s\"</string>
-    <string name="validation_import_xray_outbound_index">Xray outbound #%1$s</string>
-    <string name="validation_import_xray_outbound_named">Xray outbound \"%1$s\"</string>
-    <string name="validation_import_xray_config_index">Xray config #%1$s</string>
-    <string name="validation_import_xray_config_named">Xray config \"%1$s\"</string>
     <string name="validation_import_clash_proxy_index">Clash proxy #%1$s</string>
     <string name="validation_import_clash_proxy_named">Clash proxy \"%1$s\"</string>
     <string name="validation_import_sip008_server">SIP008 server #%1$s</string>
@@ -2256,12 +1885,8 @@
         <item quantity="one">Only the first user of %1$d was imported.</item>
         <item quantity="other">Only the first user of %1$d was imported.</item>
     </plurals>
-    <string name="validation_import_xray_unstorable">A VLESS profile cannot store this setting, so it was ignored. Such an outbound is kept as written only when nothing else in it needs fixing.</string>
-    <string name="validation_import_xray_rename_protects">Rename this key to \"%1$s\": Throne reads only that spelling, and dropping its value would weaken the connection\'s security.</string>
-    <string name="validation_import_xray_rename">Rename this key to \"%1$s\": Throne reads only that spelling, so its value was ignored.</string>
-    <string name="validation_import_xray_verbatim">Imported as a custom Xray outbound to keep %1$s, which a VLESS profile would drop.</string>
     <string name="validation_import_json_syntax">Not valid JSON: %1$s at line %2$s, column %3$s.</string>
-    <string name="validation_import_json_unrecognized">Not a sing-box, Xray, SIP008 or Clash config.</string>
+    <string name="validation_import_json_unrecognized">Not a sing-box, SIP008 or Clash config.</string>
     <string name="validation_import_unparsed">Could not be parsed.</string>
     <string name="validation_import_empty_object">Empty object.</string>
     <string name="validation_import_missing_type">Missing \"type\".</string>
@@ -2276,19 +1901,11 @@
     <string name="validation_import_clash_unsupported">Unsupported Clash type \"%1$s\".</string>
     <string name="validation_import_core_clash_network">the Clash network \"%1$s\" could not be converted</string>
     <string name="validation_import_core_http_header_tls">sing-box cannot send the raw TCP HTTP header over TLS</string>
-    <string name="validation_import_core_xhttp">XHTTP runs only in the Xray core, for VLESS</string>
+    <string name="validation_import_core_xhttp">XHTTP is not supported in this build</string>
     <string name="validation_import_core_singbox_transport">sing-box has no \"%1$s\" transport</string>
-    <string name="validation_import_core_xray_config_outbound">outbound %1$s: %2$s</string>
-    <string name="validation_import_core_xray_protocol">Xray has no \"%1$s\" outbound</string>
-    <string name="validation_import_core_xray_transport">Xray has no \"%1$s\" transport</string>
-    <string name="validation_import_core_xray_reality">Xray runs REALITY only over RAW, XHTTP and gRPC</string>
-    <string name="validation_import_core_xray_security">Xray has no \"%1$s\" security</string>
-    <string name="validation_import_core_xray_masque">Xray runs the masque transport only in a masque outbound</string>
     <string name="validation_import_wg_no_private_key">The [Interface] section has no PrivateKey.</string>
     <string name="validation_import_wg_no_public_key">The [Peer] section has no PublicKey.</string>
     <string name="validation_import_kind_wireguard">WireGuard config</string>
-    <string name="validation_import_kind_openvpn">OpenVPN config</string>
-    <string name="validation_import_kind_openconnect">OpenConnect profile</string>
     <string name="validation_import_link_lowercase">Write the link type in lower case: \"%1$s://\", not \"%2$s://\".</string>
     <string name="validation_import_link_unsupported">Unsupported link type \"%1$s://\".</string>
     <string name="validation_import_link_damaged_url">The link is damaged: it is not a valid URL.</string>
@@ -2324,11 +1941,11 @@
     <string name="validation_dns_port_missing">The port is missing after the colon.</string>
     <string name="validation_dns_port">\"%1$s\" is not a valid port; use a number from 1 to 65535.</string>
     <string name="validation_tls_pin_hex">Each pin must be a SHA-256 in hexadecimal (64 characters, colons allowed).</string>
-    <string name="validation_tls_cipher_insecure">sing-box refuses this suite because Go lists it as insecure (CBC-SHA256, RC4, 3DES and RSA key exchange); only VLESS profiles running on Xray can use it.</string>
+    <string name="validation_tls_cipher_insecure">sing-box refuses this suite because Go lists it as insecure (CBC-SHA256, RC4, 3DES and RSA key exchange).</string>
     <string name="validation_tls_cipher_unknown">Unknown cipher suite. Use Go\'s names, for example TLS_AES_128_GCM_SHA256.</string>
     <string name="validation_tls_fingerprint_unknown">Unknown fingerprint \"%1$s\". Use chrome, firefox, safari, ios, android, edge, 360, qq, random, randomized or unsafe.</string>
     <string name="validation_tls_version_order">The minimum TLS version is above the maximum.</string>
-    <string name="validation_tls_reality_key_required">REALITY needs the server\'s public key (43 characters, as printed by xray x25519).</string>
+    <string name="validation_tls_reality_key_required">REALITY needs the server\'s public key (43 characters).</string>
     <string name="validation_tls_reality_key_padding">Remove the trailing = padding.</string>
     <string name="validation_tls_pem_certificate">Paste the certificate as PEM text, starting with -----BEGIN CERTIFICATE-----.</string>
     <string name="validation_tls_pem_private_key">Paste the private key as PEM text, starting with -----BEGIN PRIVATE KEY-----.</string>
@@ -2343,7 +1960,7 @@
     <string name="validation_tls_spoof_needs_domain">TLS spoof needs a domain name as the SNI. Enter one in SNI, or set TLS Spoof to Off.</string>
     <string name="validation_tls_spoof_same_sni">The spoof SNI must differ from the real SNI.</string>
     <string name="validation_tls_spoof_ignored">TLS spoof is skipped while TLS fragment or record fragment is on with a uTLS fingerprint.</string>
-    <string name="validation_tls_reality_pqv">sing-box cannot verify the REALITY ML-DSA-65 key, and ignoring it would weaken the server check. Only VLESS profiles running on Xray support it.</string>
+    <string name="validation_tls_reality_pqv">sing-box cannot verify the REALITY ML-DSA-65 key, and ignoring it would weaken the server check.</string>
     <string name="validation_tls_reality_short_id_build">The REALITY short ID is invalid: it must be at most 16 hexadecimal characters, an even number of them.</string>
     <string name="validation_transport_headers_pairs">The headers must alternate names and values separated by |, for example User-Agent|curl, so they were ignored.</string>
     <string name="validation_transport_type">sing-box does not support the transport \"%1$s\". Use ws, httpupgrade, http, grpc or quic.</string>
@@ -2357,76 +1974,8 @@
     <string name="validation_quic_initial_packet_size">Must be 0 (the default) or from 1200 to 1452.</string>
     <string name="validation_dial_unmodelled">These dial options are not supported and were ignored: %1$s.</string>
     <string name="validation_dial_detour">To reach this server through another one, build a chain profile instead of a detour.</string>
-    <string name="validation_xray_download_network">The download leg must use XHTTP too: write \"network\": \"xhttp\".</string>
-    <string name="validation_xray_download_address">Add the download server\'s address, for example \"address\": \"dl.example.com\".</string>
-    <string name="validation_xray_download_port">Must be a port number from 1 to 65535, written without quotes, for example \"port\": 443.</string>
-    <string name="validation_xray_headers_pairs">The headers must alternate names and values separated by |, for example User-Agent|curl, so they were ignored.</string>
-    <string name="validation_xray_extra_invalid">The extra value is not a valid JSON object, so it was ignored.</string>
-    <string name="validation_xray_extra_top_level_ignored">Xray reads only host, path and mode next to extra, so these keys were ignored.</string>
-    <string name="validation_xray_finalmask_json">The finalmask value is not valid JSON (%1$s), so it was ignored.</string>
-    <string name="validation_xray_finalmask_object">The finalmask value must be a JSON object, so it was ignored.</string>
-    <string name="validation_xray_network">Throne does not support the Xray transport \"%1$s\". Use raw, xhttp, ws, httpupgrade, grpc, kcp or xdrive.</string>
-    <string name="validation_xray_security">Xray does not support the security \"%1$s\". Use none, tls or reality.</string>
-    <string name="validation_xray_reality_network">REALITY works only with the raw, xhttp or grpc transport.</string>
-    <string name="validation_xray_reality_hellogolang">REALITY cannot use the hellogolang fingerprint; choose another one.</string>
-    <string name="validation_xray_fingerprint">Xray does not know the fingerprint \"%1$s\". Use chrome, firefox, safari, ios, android, edge, 360, qq, random, randomized or unsafe.</string>
-    <string name="validation_xray_cipher_unknown">Xray ignores the unknown cipher suite \"%1$s\".</string>
-    <string name="validation_xray_cipher_need_unsafe">Cipher suites only take effect with the unsafe fingerprint.</string>
-    <string name="validation_xray_pinned_sha256">Must be a SHA-256 in hexadecimal (64 characters, colons allowed).</string>
-    <string name="validation_xray_ech_config">Must be a base64 ECHConfigList, or domain+https://dns/dns-query to fetch it over DNS.</string>
-    <string name="validation_xray_ech_domain">Fetching ECH over DNS needs a domain SNI; otherwise write it as domain+https://dns/dns-query.</string>
-    <string name="validation_xray_spiderx">Must start with /, for example /search?q=1.</string>
-    <string name="validation_xray_headers_host">Remove the Host header and put the host in the Host field instead.</string>
-    <string name="validation_xray_padding_bounds">Both bounds must be greater than 0, for example 100-1000.</string>
-    <string name="validation_xray_uplink_placement_mode">Cookie and header placement need the packet-up mode.</string>
-    <string name="validation_xray_uplink_get_mode">GET uploads need the packet-up mode.</string>
-    <string name="validation_xray_session_length">Set a session ID length that starts above 0, for example 8-16.</string>
-    <string name="validation_xray_session_room">The table and length allow too few session IDs; use a longer length (for example 8-16) or a larger table.</string>
-    <string name="validation_xray_session_ascii">The table must contain only ASCII characters.</string>
-    <string name="validation_xray_xmux_exclusive">Set either Max Connections or Max Concurrency, not both.</string>
-    <string name="validation_xray_vless_encryption_none">Write none when the server does not use VLESS encryption.</string>
-    <string name="validation_xray_vless_encryption_format">Must be none, or the mlkem768x25519plus string the server gives.</string>
-    <string name="validation_xray_vless_encryption_mode">The part after mlkem768x25519plus must be native, xorpub or random.</string>
-    <string name="validation_xray_vless_encryption_rtt">The part after the mode must be 1rtt or 0rtt.</string>
-    <string name="validation_xray_vless_encryption_key">Each key in the string must be URL-safe base64 of 32 or 1184 bytes, without padding.</string>
-    <string name="validation_xray_vless_encryption_padding_order">Put the padding parts before the keys.</string>
-    <string name="validation_xray_vless_encryption_mlkem">A 1184-byte key in the string is not a valid ML-KEM-768 key: copy the string from the server again.</string>
-    <string name="validation_xray_vless_encryption_no_key">The string has no key: copy the whole string the server gives.</string>
-    <string name="validation_xray_vless_padding_format">Each padding part must be three numbers joined by dashes, like 100-111-1111.</string>
-    <string name="validation_xray_vless_padding_first">The first padding part needs a chance of at least 100 and lengths of at least 35, like 100-111-1111.</string>
-    <string name="validation_xray_vless_padding_total">The padding lengths can add up to more than 65553 bytes.</string>
-    <string name="validation_xray_vless_vision">XTLS Vision needs the raw network with TLS or REALITY, or VLESS encryption: change the network or security, or clear the flow.</string>
-    <string name="validation_xray_xdrive_no_link">XDRIVE has no share-link format. Import the server\'s JSON configuration instead.</string>
-    <string name="validation_xray_xdrive_service">Must be google-drive, s3, template or local.</string>
-    <string name="validation_xray_xdrive_folder_local">Enter the directory both ends share.</string>
-    <string name="validation_xray_xdrive_folder_drive">Enter the ID of the Google Drive folder both ends share.</string>
-    <string name="validation_xray_xdrive_secrets">Google Drive needs the client ID, client secret and refresh token.</string>
-    <string name="validation_xray_xdrive_template">The template service needs a template describing the storage API.</string>
-    <string name="validation_xray_xdrive_front_port_alone">The front port is used only together with a front address.</string>
-    <string name="validation_xray_xdrive_encryption">XDRIVE needs VLESS encryption: enter the mlkem768x25519plus string the server gives.</string>
-    <string name="validation_xray_xdrive_flow">XDRIVE does not support a flow; clear it.</string>
-    <string name="validation_xray_xdrive_mux">Xray always multiplexes XDRIVE, so Off has no effect.</string>
-    <string name="validation_xray_xdrive_s3_prefix_empty">Enter the key prefix both ends share in the bucket.</string>
-    <string name="validation_xray_xdrive_s3_prefix">The key prefix must be relative, without empty, \".\" or \"..\" parts, backslashes or control characters.</string>
-    <string name="validation_xray_xdrive_s3_secrets">S3 needs the access key ID and the secret access key; the session token is optional.</string>
-    <string name="validation_xray_xdrive_s3_keys_control">The S3 keys cannot contain control characters.</string>
-    <string name="validation_xray_xdrive_s3_access_key">The access key ID cannot contain spaces, commas or slashes.</string>
-    <string name="validation_xray_xdrive_s3_endpoint_empty">Enter the S3 endpoint URL, such as https://s3.example.com.</string>
-    <string name="validation_xray_xdrive_s3_endpoint">The endpoint must be an http or https URL without credentials, query or fragment.</string>
-    <string name="validation_xray_xdrive_s3_region">The signing region cannot contain spaces, commas, slashes or control characters.</string>
-    <string name="validation_xray_xdrive_s3_bucket_empty">Enter the bucket both ends share.</string>
-    <string name="validation_xray_xdrive_s3_bucket">The bucket name cannot be \".\" or \"..\", nor contain slashes, backslashes or control characters.</string>
-    <string name="validation_xray_xdrive_s3_bucket_dns">Virtual-hosted addressing needs a DNS-compatible bucket name: lowercase letters, digits, dots and hyphens.</string>
-    <string name="validation_xray_xdrive_s3_bucket_ip">Virtual-hosted addressing needs a DNS endpoint, not an IP address. Turn on path-style addressing instead.</string>
-    <string name="validation_xray_kcp_header_unknown">Xray does not know the mKCP header type \"%1$s\", so it was ignored.</string>
-    <string name="validation_xray_kcp_window_mtu">Must be at least the MTU (%1$s).</string>
-    <string name="validation_xray_xdns_domains">Add the tunnel domain the server answers for, for example \"domains\": [{\"names\": [\"t.example.com\"]}].</string>
-    <string name="validation_xray_xdns_resolver_scheme">Use udp://, tcp:// or https:// resolver addresses.</string>
-    <string name="validation_xray_xdns_doh_tls">A DoH resolver needs \"tlsConfig\", for example \"tlsConfig\": {\"serverName\": \"dns.google\"}.</string>
-    <string name="validation_xray_xdns_server_name">Set \"serverName\" in tlsConfig: over HTTP/2 Xray does not take it from the URL, so the TLS handshake fails.</string>
-    <string name="validation_xray_xdns_resolvers">Add a DNS resolver to send the tunnel\'s queries through, for example \"resolvers\": [{\"addrs\": [\"udp://8.8.8.8:53\"]}]; without one Xray cannot connect.</string>
-    <string name="validation_xray_xdns_last">The xdns mask must be the last udp mask: it sends the DNS queries itself, so Xray skips the masks after it.</string>
-    <string name="validation_xray_xdns_resolver_list">The resolver IP list belongs to another installation, so it was not imported.</string>
+    <string name="validation_link_finalmask_json">The finalmask value is not valid JSON (%1$s), so it was ignored.</string>
+    <string name="validation_link_finalmask_object">The finalmask value must be a JSON object, so it was ignored.</string>
     <string name="validation_hysteria_hop_minimum">Port hopping needs at least 5s between hops, for example 30s.</string>
     <string name="validation_hysteria_hop_maximum_zero">Needs a Hop Interval above 0 as well, for example 30s with a maximum of 60s.</string>
     <string name="validation_hysteria_hop_maximum_shorter">Must not be shorter than Hop Interval.</string>
@@ -2451,20 +2000,6 @@
     <string name="validation_naive_extra_headers_format">Write each header as Name=\"value\", for example X-Username=\"user\" X-Password=\"pass\".</string>
     <string name="validation_naive_header_name">Header name \"%1$s\": %2$s</string>
     <string name="validation_naive_header_line">A header line without a name and a colon was ignored; write each line as Name: value.</string>
-    <string name="validation_trusttunnel_client_random">Use 1 to 32 bytes in hex, optionally followed by /mask of the same length, for example a0b0/f0f0.</string>
-    <string name="validation_trusttunnel_credentials">TrustTunnel needs both a username and a password.</string>
-    <string name="validation_trusttunnel_client_random_ech">Client random cannot be combined with ECH.</string>
-    <string name="validation_trusttunnel_custom_sni_ech">Custom SNI cannot be combined with ECH.</string>
-    <string name="validation_trusttunnel_custom_sni_disable_sni">Custom SNI cannot be combined with Disable SNI.</string>
-    <string name="validation_trusttunnel_reality">Client random and custom SNI cannot be combined with REALITY.</string>
-    <string name="validation_trusttunnel_client_random_utls">Client random cannot be combined with the custom uTLS fingerprint.</string>
-    <plurals name="validation_trusttunnel_extra_addresses">
-        <item quantity="one">The link lists %1$d more server address; only the first one was imported.</item>
-        <item quantity="other">The link lists %1$d more server addresses; only the first one was imported.</item>
-    </plurals>
-    <string name="validation_mieru_port_range_bounds">Ports must be from 1 to 65535.</string>
-    <string name="validation_mieru_port_range_order">The range starts after it ends; write it as %1$s-%2$s.</string>
-    <string name="validation_mieru_traffic_pattern_padding">The = padding at the end is missing; copy the whole pattern.</string>
     <string name="validation_snell_version">Only Snell versions 4, 5 and 6 are supported.</string>
     <string name="validation_snell_obfs_unsupported">Unsupported obfuscation; Snell can use only none, http or tls.</string>
     <string name="validation_snell_network_unknown">Unknown network, so both TCP and UDP are used. Use tcp or udp.</string>
@@ -2491,110 +2026,6 @@
     <string name="validation_wg_no_endpoint">The [Peer] section has no Endpoint such as vpn.example.com:51820.</string>
     <string name="validation_wg_peers">Only the first of the %1$s peers is used.</string>
     <string name="validation_wg_address_required">At least one local address is required, for example 10.0.0.2/32.</string>
-    <string name="validation_oc_server_path_query">Remove the part from ? or #; the server takes only a path such as /vpn.</string>
-    <string name="validation_oc_server_path_percent" formatted="false">A % must start an escape such as %20.</string>
-    <string name="validation_oc_mtu_floor">The core raises values below 576 to 576.</string>
-    <string name="validation_oc_fingerprint_colons">Write the fingerprint without colons between the bytes, or as sha1:, sha256: or pin-sha256:.</string>
-    <string name="validation_oc_fingerprint_pin">After pin-sha256: write the base64 SHA-256 of the public key (44 characters).</string>
-    <string name="validation_oc_fingerprint_hex">Use at least 4 hexadecimal characters of the fingerprint (up to %1$s).</string>
-    <string name="validation_oc_dpd_floor">The core raises values below 2s to 2s.</string>
-    <string name="validation_oc_certificate_needs_key">Add the key that belongs to this certificate.</string>
-    <string name="validation_oc_key_needs_certificate">Add the certificate that belongs to this key.</string>
-    <string name="validation_oc_form_entry_target">Needs a submission key, or a form ID and a field name.</string>
-    <string name="validation_oc_form_entry_promoted">A promoted field is asked for when connecting, so it cannot also have a value.</string>
-    <string name="validation_oc_token_secret_both">Set the token secret either directly or as a file, not both.</string>
-    <string name="validation_oc_token_secret_missing">The software token needs its secret, directly or as a file.</string>
-    <string name="validation_oc_token_unused">Without a token mode these settings are not used or saved; pick a mode or clear them.</string>
-    <string name="validation_oc_token_counter">Only hotp tokens use the counter.</string>
-    <string name="validation_oc_mobile_partial">Fill in all three mobile fields or leave them all empty.</string>
-    <string name="validation_oc_compression_disabled">Compression is disabled, so the mode must be empty or stateless.</string>
-    <string name="validation_oc_otp_removed">Removed the link to a one-time password entry.</string>
-    <string name="validation_oc_csd_wrapper_removed">Removed the CSD wrapper path from the imported profile; set it again in Raw JSON if you trust it.</string>
-    <string name="validation_oc_hip_wrapper_removed">Removed the HIP wrapper path from the imported profile; set it again in Raw JSON if you trust it.</string>
-    <string name="validation_oc_tncc_wrapper_removed">Removed the TNCC wrapper path from the imported profile; set it again in Raw JSON if you trust it.</string>
-    <string name="validation_oc_profile_empty">Empty OpenConnect profile.</string>
-    <string name="validation_oc_anyconnect_no_usable_host">The AnyConnect profile has no host entry this endpoint can use.</string>
-    <string name="validation_oc_no_options">No OpenConnect options found.</string>
-    <string name="validation_oc_no_server">No OpenConnect server address found.</string>
-    <string name="validation_oc_protocol_unsupported">The OpenConnect protocol \"%1$s\" is not supported; use anyconnect, nc, gp, pulse, f5 or fortinet.</string>
-    <string name="validation_oc_compression_unknown">Unknown compression mode, ignored: %1$s</string>
-    <string name="validation_oc_reported_os_unknown">Unknown reported OS, ignored: %1$s</string>
-    <string name="validation_oc_token_mode_unsupported">Unsupported token mode, ignored: %1$s</string>
-    <string name="validation_oc_form_entry_format">Expected --form-entry=FORM:OPTION=VALUE, ignored: %1$s</string>
-    <string name="validation_oc_proxy_ignored">Configure a proxy through Throne\'s chain instead, ignored: %1$s</string>
-    <string name="validation_oc_option_unknown">Unknown OpenConnect option, ignored: %1$s</string>
-    <string name="validation_oc_dpd_raised">Raised %1$s %2$s to 2s, the shortest interval the endpoint uses.</string>
-    <string name="validation_oc_anyconnect_dtd">An AnyConnect profile carrying a DTD is not accepted.</string>
-    <string name="validation_oc_anyconnect_malformed">Malformed AnyConnect profile: %1$s</string>
-    <string name="validation_oc_anyconnect_no_hosts">The AnyConnect profile lists no host entry.</string>
-    <string name="validation_oc_host_no_address">Skipped a host entry without an address.</string>
-    <string name="validation_oc_host_ipsec">Skipped \"%1$s\": IKEv2/IPsec is not spoken by the OpenConnect endpoint.</string>
-    <string name="validation_oc_host_unreadable">Skipped an unreadable host address: %1$s</string>
-    <string name="validation_ovpn_interval_min">Must be 0 or at least 1s.</string>
-    <string name="validation_ovpn_cipher_colons">Separate the ciphers with commas, not colons.</string>
-    <string name="validation_ovpn_cipher_name">Not an OpenVPN cipher name. Use a name such as AES-256-GCM, CHACHA20-POLY1305 or AES-256-CBC.</string>
-    <string name="validation_ovpn_fingerprint">Use the certificate\'s SHA-256 fingerprint: 64 hexadecimal characters, colons allowed.</string>
-    <string name="validation_ovpn_key_usage">Use a hexadecimal key usage value such as a0 or 88.</string>
-    <string name="validation_ovpn_eku">Use a name such as TLS Web Server Authentication or an OID such as 1.3.6.1.5.5.7.3.1.</string>
-    <string name="validation_ovpn_empty_entry">Remove the empty entry between two colons.</string>
-    <string name="validation_ovpn_tls_cipher">\"%1$s\" is not a TLS 1.2 cipher suite the core supports, for example ECDHE-RSA-AES256-GCM-SHA384.</string>
-    <string name="validation_ovpn_tls_group">\"%1$s\" is not a TLS group the core supports. Use X25519, P-256, P-384 or P-521, separated by colons.</string>
-    <string name="validation_ovpn_fragment">Must be 0 (off) or at least 68.</string>
-    <string name="validation_ovpn_remote_brackets">Write the IPv6 address without brackets.</string>
-    <string name="validation_ovpn_static_unused">Static key mode does not use this setting; clear it or switch the mode to TLS.</string>
-    <string name="validation_ovpn_cipher_static_only">Only static key mode uses Cipher; in TLS mode list the cipher under Data Ciphers.</string>
-    <string name="validation_ovpn_key_direction_static_only">Key direction applies only to static key mode; for tls_auth set the control channel wrap direction.</string>
-    <string name="validation_ovpn_static_key_static_only">Only static key mode uses a static key; clear it or switch the mode to static_key.</string>
-    <string name="validation_ovpn_static_key_missing">Static key mode needs the static key, pasted or as a file.</string>
-    <string name="validation_ovpn_static_cipher_missing">Static key mode needs a cipher, for example AES-256-CBC.</string>
-    <string name="validation_ovpn_static_cipher_cbc">Static key mode supports only the CBC ciphers, such as AES-256-CBC, and NONE.</string>
-    <string name="validation_ovpn_static_address_missing">Static key mode needs the tunnel address, for example 10.8.0.2/24.</string>
-    <string name="validation_ovpn_static_peer4_missing">Add the IPv4 peer address for the IPv4 tunnel address.</string>
-    <string name="validation_ovpn_static_peer6_missing">Add the IPv6 peer address for the IPv6 tunnel address.</string>
-    <string name="validation_ovpn_static_address4_missing">The IPv4 peer address needs an IPv4 tunnel address.</string>
-    <string name="validation_ovpn_static_address6_missing">The IPv6 peer address needs an IPv6 tunnel address.</string>
-    <string name="validation_ovpn_tls_verification">TLS mode needs the CA certificate or a peer fingerprint to verify the server.</string>
-    <string name="validation_ovpn_client_key_missing">Add the client key that belongs to this certificate.</string>
-    <string name="validation_ovpn_client_certificate_missing">Add the client certificate that belongs to this key.</string>
-    <string name="validation_ovpn_material_conflict">Set both pasted and as a file; keep only one of them.</string>
-    <string name="validation_ovpn_wrap_static">Static key mode does not use the control channel wrap; clear its key.</string>
-    <string name="validation_ovpn_wrap_type_missing">Pick the control channel wrap type for this key: tls_auth, tls_crypt or tls_crypt_v2.</string>
-    <string name="validation_ovpn_wrap_key_missing">The control channel wrap needs its key, pasted or as a file.</string>
-    <string name="validation_ovpn_wrap_direction">The key direction applies only to tls_auth.</string>
-    <string name="validation_ovpn_remote_certificate">Use either the remote certificate EKU or the remote certificate TLS role, not both.</string>
-    <string name="validation_ovpn_tls_versions">The maximum TLS version is below the minimum, which is 1.2 unless set.</string>
-    <string name="validation_ovpn_mss_value_disabled">MSS clamping is disabled; clear the MSS fix value or enable it.</string>
-    <string name="validation_ovpn_mss_mode_disabled">MSS clamping is disabled; clear the MSS fix mode or enable it.</string>
-    <string name="validation_ovpn_mss_mode_value">The MSS fix mode needs an MSS fix value.</string>
-    <string name="validation_ovpn_ping_restart_disabled">Ping restart is disabled; clear the restart time or enable it.</string>
-    <string name="validation_ovpn_renegotiate_disabled">Renegotiation is disabled; clear the interval or enable it.</string>
-    <string name="validation_ovpn_otp_removed">Removed the link to a one-time password entry.</string>
-    <string name="validation_ovpn_note_ignored">Ignored %1$s %2$s: %3$s</string>
-    <string name="validation_ovpn_note_unreadable_value">Ignored an unreadable value: %1$s %2$s</string>
-    <string name="validation_ovpn_note_empty">Empty OpenVPN configuration.</string>
-    <string name="validation_ovpn_note_connection_no_remote">&lt;connection&gt; block without a remote, skipped.</string>
-    <string name="validation_ovpn_note_fingerprint">Ignored an unreadable peer fingerprint: %1$s</string>
-    <string name="validation_ovpn_note_pkcs12">PKCS#12 bundles are not supported; export the CA, certificate and key as PEM.</string>
-    <string name="validation_ovpn_note_inline_block">Ignored inline block: &lt;%1$s&gt;</string>
-    <string name="validation_ovpn_note_server_config">This is an OpenVPN server configuration (%1$s), not a client profile.</string>
-    <string name="validation_ovpn_note_tap">TAP (layer 2) tunnels are not supported; only `dev tun` profiles can be imported.</string>
-    <string name="validation_ovpn_note_mode_server">This is an OpenVPN server configuration (mode server), not a client profile.</string>
-    <string name="validation_ovpn_note_server_transport">`proto %1$s` is a server transport.</string>
-    <string name="validation_ovpn_note_unknown_transport">Unknown transport: proto %1$s</string>
-    <string name="validation_ovpn_note_ipv6_address">Ignored an unreadable IPv6 interface address: %1$s</string>
-    <string name="validation_ovpn_note_credentials_file">Credentials live in %1$s; enter them in the profile editor.</string>
-    <string name="validation_ovpn_note_crl_dir">A hash-directory CRL is not supported; point `crl-verify` at a PEM or DER file.</string>
-    <string name="validation_ovpn_note_route_symbolic">Ignored a symbolic route target: route %1$s</string>
-    <string name="validation_ovpn_note_route_unreadable">Ignored an unreadable route: %1$s</string>
-    <string name="validation_ovpn_note_redirect_flag">redirect-gateway flag has no sing-box equivalent: %1$s</string>
-    <string name="validation_ovpn_note_unsupported">Not supported by the OpenVPN endpoint, ignored: %1$s</string>
-    <string name="validation_ovpn_note_unknown">Unknown OpenVPN directive, ignored: %1$s</string>
-    <string name="validation_ovpn_note_client_cert_off">`%1$s` turns the client certificate off; it was dropped and the server has to accept password login.</string>
-    <string name="validation_ovpn_note_cert_without_key">`cert` without a `key`: add the private key, or `client-cert-not-required` for password-only login.</string>
-    <string name="validation_ovpn_note_key_without_cert">`key` without a `cert`: add the client certificate.</string>
-    <string name="validation_ovpn_note_no_remote">No `remote` server in the OpenVPN configuration.</string>
-    <string name="validation_ovpn_note_interface_address">Ignored an unreadable interface address: %1$s</string>
-    <string name="validation_ovpn_note_eku_replaces">`remote-cert-eku` replaces `remote-cert-tls`; the latter was dropped.</string>
     <string name="validation_custom_json_comments">Comments are not allowed in the JSON.</string>
     <string name="validation_custom_type_missing">Add the outbound type, for example \"type\": \"socks\".</string>
     <string name="validation_custom_protocol_missing">Add the protocol, for example \"protocol\": \"vless\".</string>
@@ -2607,14 +2038,9 @@
     <string name="validation_custom_wrapper_path">Removed the %1$s wrapper path from the imported configuration; add it back only if you trust that program.</string>
     <string name="validation_custom_opens_port">Removed from the imported configuration: it would open a port on this device that other devices could reach.</string>
     <string name="validation_custom_writes_file">Removed from the imported configuration: it would write a file on this device at a path the sender chose.</string>
-    <string name="validation_custom_xray_reverse">Removed the reverse proxy from the imported configuration: it would let the server reach this device and its network.</string>
     <string name="validation_custom_inbound_removed">Removed this inbound from the imported configuration: it could let other devices connect through this device. Only tun inbounds and local proxies that listen on 127.0.0.1 or ::1 are kept.</string>
     <string name="validation_custom_clash_api">Removed the Clash API from the imported configuration: web pages and programs on this device could use it to control the core, and its external_ui setting downloads files.</string>
     <string name="validation_custom_v2ray_api">Removed the V2Ray API from the imported configuration: Throne\'s core is built without it and would not start, and it would open a statistics port on this device.</string>
-    <string name="validation_custom_xray_inbounds">Removed the inbounds from the imported configuration: Throne adds its own local inbound, and these could let other devices connect through this device.</string>
-    <string name="validation_custom_xray_env">Removed the environment variables from the imported configuration: they would apply to Throne\'s core and to the programs it starts.</string>
-    <string name="validation_custom_xray_geodata">Removed the geodata updater from the imported configuration: it would download files from addresses the sender chose and replace files in Throne\'s folder.</string>
-    <string name="validation_custom_xray_webhook">Removed the webhook from this routing rule: it would send the details of every matching connection to an address the sender chose.</string>
     <string name="validation_autoselector_countries">Use two-letter country codes separated by commas, for example DE,NL,FR; put ! before a code to exclude that country, for example !RU.</string>
     <string name="validation_chain_empty">Add at least one profile to the chain.</string>
     <string name="validation_ss_plugin_opts_dangling">A backslash at the end has nothing to escape.</string>
@@ -2630,7 +2056,7 @@
     <string name="validation_vmess_security_unknown">Unknown security, so auto was used. Use auto, none, zero, aes-128-gcm, chacha20-poly1305 or aes-128-cfb.</string>
     <string name="validation_vmess_packet_encoding_unknown">Unknown packet encoding, so none was used. Use packetaddr or xudp.</string>
     <string name="validation_vmess_tls_mode">Unsupported TLS mode; a VMess link can use only tls, reality or none.</string>
-    <string name="validation_vless_flow_udp443">sing-box does not support xtls-rprx-vision-udp443; use xtls-rprx-vision, or the Xray VLESS type.</string>
+    <string name="validation_vless_flow_udp443">sing-box does not support xtls-rprx-vision-udp443; use xtls-rprx-vision.</string>
     <string name="validation_vless_flow_vision">XTLS Vision works only with TLS or REALITY directly over TCP: turn on TLS and set the network to tcp, or clear the flow.</string>
     <string name="validation_socks_version_unknown">Unknown SOCKS version, so SOCKS5 was used. Use 4, 4a or 5.</string>
     <string name="validation_socks_v4_password">SOCKS4 sends no password, so it is ignored.</string>
@@ -2657,41 +2083,8 @@
     <string name="validation_resolver_import_limit">Only the first %1$s resolvers were kept.</string>
     <string name="validation_resolver_list_foreign">The resolver IP list belongs to another installation, so it was not imported.</string>
     <string name="validation_link_too_long">The link is too long.</string>
-    <string name="validation_dnst_not_link">Not a dnst:// link.</string>
-    <string name="validation_dnst_no_transport">The link does not name the tunnel type.</string>
-    <string name="validation_dnst_ssh_key_unreadable">The SSH private key in the link could not be read; it was ignored.</string>
-    <string name="validation_dns_tunnel_domain_required">Enter the tunnel domain, for example t.example.com.</string>
-    <string name="validation_dns_tunnel_domain_delegated">Use the domain name delegated to the tunnel server, for example t.example.com.</string>
-    <string name="validation_dns_tunnel_unsupported">This DNS tunnel type is not supported.</string>
-    <string name="validation_dns_tunnel_no_backend">The link does not name the service behind the tunnel.</string>
-    <string name="validation_dns_tunnel_backend_unsupported">This service behind the tunnel is not supported.</string>
     <string name="validation_use_true_false">Use true or false.</string>
     <string name="validation_must_be_number">Must be a number.</string>
-    <string name="validation_dnstt_public_key">Use the server\'s public key: 64 hexadecimal digits, as the server prints it.</string>
-    <string name="validation_dnstt_record_type_classic">The classic dnstt wire only uses TXT records.</string>
-    <string name="validation_dnstt_client_id_classic">The classic dnstt wire always uses 8-byte client IDs.</string>
-    <string name="validation_dnstt_mtu">Each query would carry %1$s bytes, fewer than the %2$s the tunnel needs: use a shorter domain or a longer maximum QNAME length.</string>
-    <string name="validation_dnstt_keepalive">The keepalive interval must be shorter than the idle timeout.</string>
-    <string name="validation_dnstt_chain_only">Without a backend, only a profile chained over this one can use the tunnel.</string>
-    <string name="validation_dnstt_one_backend">Use only one of socks, shadowsocks and ssh.</string>
-    <string name="validation_dnstt_slipnet_resolver_transport">The resolver\'s transport is unknown, so it is used over UDP.</string>
-    <string name="validation_slipnet_version">This SlipNet link version is not supported.</string>
-    <string name="validation_slipnet_short">The link is damaged: it is shorter than its version allows.</string>
-    <string name="validation_slipnet_newer">This link comes from a newer SlipNet version; check the imported settings.</string>
-    <string name="validation_slipnet_noizdns">NoizDNS was imported as plain DNSTT: its server accepts that, but without NoizDNS\'s DPI evasion.</string>
-    <string name="validation_slipnet_type">This SlipNet profile type is not supported.</string>
-    <string name="validation_slipnet_encrypted">Encrypted SlipNet links cannot be read: export the profile from SlipNet without encryption.</string>
-    <string name="validation_masterdns_method_id">Unknown encryption method: use a number from 0 to 5.</string>
-    <string name="validation_masterdns_backend">MasterDNS only carries a SOCKS or a custom service.</string>
-    <string name="validation_masterdns_proxy_link">The link also carries a proxy to run over the tunnel; import that proxy separately and chain it over this profile.</string>
-    <string name="validation_masterdns_format">This MasterDNS link format is not supported.</string>
-    <string name="validation_masterdns_version">This MasterDNS link version is not supported.</string>
-    <string name="validation_masterdns_config_unreadable">The link is damaged: its client configuration cannot be read.</string>
-    <string name="validation_masterdns_protocol_type">Unknown protocol type: use SOCKS5 or TCP.</string>
-    <string name="validation_masterdns_timeout_seconds">Use a number of seconds above 0.</string>
-    <string name="validation_masterdns_unsupported_keys">Settings this profile does not support were ignored.</string>
-    <string name="validation_masterdns_key">Enter the encryption key the server uses.</string>
-    <string name="validation_masterdns_mtu_range">The minimum MTU %1$s is above the maximum %2$s.</string>
     <string name="validation_route_domain_scheme">Write only the domain, without a scheme such as https://; as written, this never matches.</string>
     <string name="validation_route_domain_spaces">A domain has no spaces in it, so this never matches.</string>
     <string name="validation_route_domain_path">Write only the domain, without a path; as written, this never matches.</string>
@@ -2704,7 +2097,6 @@
     <string name="validation_route_outbound_invalid">Not a valid outbound; pick another one.</string>
     <string name="validation_route_outbound_missing">The outbound profile no longer exists; pick another one.</string>
     <string name="validation_route_outbound_unroutable">Routing rules cannot use \"%1$s\": extra core profiles and full configs are not supported. Pick another outbound.</string>
-    <string name="validation_route_outbound_xray_full_config_group">An Xray full config used in a routing rule cannot have a group front or landing proxy.</string>
     <string name="validation_route_outbound_chain_empty">The chain \"%1$s\" has no hops; pick another outbound.</string>
     <string name="validation_route_outbound_chain_hop">Routing rules cannot use the chain \"%1$s\": a hop of it is missing, another chain, an extra core profile or a full config. Pick another outbound.</string>
     <string name="validation_route_port_range_field">A range goes in port_range, written like 1000:2000.</string>
@@ -2747,14 +2139,9 @@
     <string name="validation_header_lines">Write each header as two lines: its name, then its value.</string>
     <string name="validation_ech_resolver_dhcp">A dhcp:// resolver cannot fetch the ECH config, so the default one is used. Use a udp://, tls:// or https:// address.</string>
     <string name="validation_hysteria_obfs_password">Obfuscation needs a password; without one, it is off.</string>
-    <string name="validation_oc_flavor_reported_os">This protocol does not accept the reported OS \"%1$s\" set in Raw JSON.</string>
     <string name="validation_chain_hops">Hops</string>
     <string name="validation_chain_hop_chain">Hop %1$d is a chain; a chain cannot be a hop of another chain.</string>
     <string name="validation_chain_custom_full_config">A custom sing-box config cannot be a hop; only custom outbounds can.</string>
-    <string name="validation_chain_xray_full_configs">Only one custom Xray config can be in a chain.</string>
-    <string name="validation_chain_xray_full_config_mixed">A custom Xray config cannot share a chain with other Xray profiles.</string>
-    <string name="validation_chain_xray_full_config_last">A custom Xray config can only be the final hop; move it to the top of the list.</string>
-    <string name="validation_chain_transitions">The chain switches between sing-box and Xray too often; keep the Xray hops together, between sing-box hops.</string>
     <plurals name="validation_chain_dropped">
         <item quantity="one">%1$d hop no longer exists, so it was left out; saving removes it.</item>
         <item quantity="other">%1$d hops no longer exist, so they were left out; saving removes them.</item>
@@ -2799,12 +2186,6 @@
     <string name="dns_server_list_primary">Also resolves proxy server addresses</string>
     <string name="dns_server_list_empty">Add at least one server.</string>
     <string name="dns_server_drag">Drag to reorder</string>
-    <string name="trusttunnel_client_random_auth_key">Client random key</string>
-    <string name="trusttunnel_client_random_auth_key_hint">Hex key of the server\'s client_random_auth_key rule; use instead of Client random</string>
-    <string name="validation_trusttunnel_client_random_pair">Use either Client Random or Client Random Key, not both.</string>
-    <string name="validation_trusttunnel_auth_key_disable_sni">Client Random Key cannot be combined with Disable SNI.</string>
-    <string name="validation_trusttunnel_auth_key_mixed_case_sni">Client Random Key cannot be combined with mixed-case SNI.</string>
-    <string name="validation_trusttunnel_auth_key_sni">Client Random Key needs a domain name as the SNI; set Custom SNI or the TLS server name.</string>
     <string name="dial_quic_opener">QUIC Opener</string>
     <string name="dial_quic_opener_sum">Sends one decoy packet before each new UDP flow, so networks that block QUIC by its first packet let the real handshake through. It helps HTTP/3 carriers (MASQUE, Hysteria2, TUIC). It does nothing when the profile dials through another profile.</string>
     <string name="profiles_pin">Pin</string>
@@ -2857,7 +2238,6 @@
     <string name="route_tester_steps">Matched rules</string>
     <string name="route_tester_rule">Rule %1$d</string>
     <string name="route_tester_rule_named">“%1$s”</string>
-    <string name="route_tester_xray_bridge">Xray bridge (Throne)</string>
     <string name="route_tester_sniff">Sniff (Throne)</string>
     <string name="route_tester_resolve">Domain resolve (Throne)</string>
     <string name="route_tester_dns_hijack">DNS hijack (Throne)</string>
@@ -2879,59 +2259,8 @@
     <string name="route_tester_error">Error: %1$s</string>
 
     <!-- Auto selector: priority tiers, failback and passive scoring -->
-    <string name="autosel_strategy">Choose</string>
-    <string name="autosel_strategy_latency">Fastest</string>
-    <string name="autosel_strategy_priority">In priority order</string>
-    <string name="autosel_strategy_latency_tip">Fastest: always use the best measured profile out of all of them.</string>
-    <string name="autosel_strategy_priority_tip">In priority order: try the tiers below from the top. The selector stays on the highest tier that has a working profile, and moves back up once a higher tier works again.</string>
-    <string name="autosel_tier_add">Add tier</string>
-    <string name="autosel_tiers_hint">A profile belongs to the first tier it matches, and profiles that match none come last. The selector uses the highest tier that has a working profile and, inside it, the best measured one.</string>
-    <string name="autosel_tier_title">Tier %d</string>
-    <string name="autosel_tier_group">Group</string>
-    <string name="autosel_tier_names">Names matching</string>
-    <string name="autosel_tier_any_group">Any group</string>
-    <string name="autosel_tier_any_name">any name</string>
-    <string name="autosel_tier_names_tip">Optional regular expression, matched anywhere in the profile name and ignoring case, for example ^DE or germany|nl.</string>
-    <string name="autosel_tier_remove">Remove</string>
-    <string name="autosel_tier_move_up">Move up</string>
-    <string name="autosel_tier_move_down">Move down</string>
-    <string name="autosel_tier_everything_else">everything else</string>
-    <string name="autosel_tier_missing_group">missing group</string>
-    <string name="autosel_tier_names_matching">names matching %s</string>
-    <string name="autosel_tier_any_profile">any profile</string>
-    <string name="autosel_tier_fallback">tier %d</string>
-    <string name="autosel_tier_short">T%d</string>
-    <string name="autosel_passive">Learn from real connections</string>
-    <string name="autosel_passive_tip">Also judge profiles by the connections your apps make through them, not only by health checks. A connection counts as failed when it gets no reply at all or cannot connect. When recent connections through a profile fail at least as often as they succeed, three times or more, the profile is set aside even though its checks pass: for a minute, twice as long each time it happens again, up to 16 minutes. Each website also sticks with the profile that last worked for it and avoids one that just failed it. While real traffic flows, fewer health checks are sent.</string>
-    <string name="autosel_balance_hint_priority">In priority order, traffic is only spread over the ready profiles of the tier in use.</string>
-    <string name="autosel_plan_by_tier">By tier: %s.</string>
-    <string name="autosel_plan_tier_count">%1$s → %2$d</string>
-    <string name="autosel_plan_tier_empty">No usable profile belongs to tier %s.</string>
-    <string name="autosel_plan_tiers_empty">No usable profile belongs to tiers %s.</string>
-    <string name="autosel_plan_tier_crowded">Too few profiles may run to cover every tier, so tier %s runs none.</string>
-    <string name="autosel_plan_tiers_crowded">Too few profiles may run to cover every tier, so tiers %s run none.</string>
-    <string name="autosel_plan_truncated_tiers">More than %d profiles match, so only the best-ranked ones of each tier are kept.</string>
     <string name="validation_autoselector_tier_match">Pick a group or enter a name pattern for this tier.</string>
     <string name="validation_autoselector_tier_count">Add at least one tier to choose in priority order.</string>
-    <string name="autosel_status_on_tier">Auto selector on %1$s, tier %2$d (%3$d of %4$d working)</string>
-    <string name="autosel_detail_suspect">%d suspect</string>
-    <string name="autosel_state_suspect">Suspect</string>
-    <string name="autosel_note_recovering_checks">recovering — %1$d of %2$d checks passed</string>
-    <string name="autosel_note_recovering_in">recovering — moving back in %ds</string>
-    <string name="autosel_note_recovering">recovering</string>
-    <string name="autosel_note_suspect_in">real connections failing — retried in %ds</string>
-    <string name="autosel_note_suspect">real connections failing — retried soon</string>
-    <string name="autosel_footer_tier">Using tier %1$d: %2$s.</string>
-    <string name="autosel_footer_failback">It moves back up once a profile from a higher tier passes %1$d checks in a row and goes %2$d s without a failure.</string>
-    <plurals name="autosel_footer_sites">
-        <item quantity="one">Learning from real connections: %d site remembers a profile.</item>
-        <item quantity="other">Learning from real connections: %d sites remember a profile.</item>
-    </plurals>
-    <string name="autosel_row_tier">Tier: %1$d (%2$s)</string>
-    <string name="autosel_row_traffic">Real traffic: %1$d ok / %2$d failed</string>
-    <string name="autosel_traffic_first_reply">Time to the first reply: %d ms on average, recent connections counting most.</string>
-    <string name="autosel_traffic_first_reply_none">Time to the first reply: none yet.</string>
-    <string name="autosel_traffic_recent">Recently %1$d answered and %2$d failed, older connections counting less. The profile is set aside once failures reach 3 and are at least as many as the answers.</string>
     <string name="chain_test_hops">Test Hops</string>
     <string name="chain_test_hops_sum">Tests each hop on its own and through every hop above it, without saving the chain</string>
     <string name="chain_step_testing">Testing each hop on its own and through the hops above it…</string>
@@ -2960,7 +2289,7 @@
     <string name="chain_step_hop_missing">A hop of the chain no longer exists</string>
     <string name="chain_step_group_proxy_missing">The group\'s front or landing proxy no longer exists</string>
     <string name="chain_step_group_proxy_invalid">The group\'s front or landing proxy is not valid; the log has the details</string>
-    <string name="chain_step_untestable">Chains with a custom Xray config hop cannot be tested</string>
+    <string name="chain_step_untestable">Chains with a custom full-config hop cannot be tested</string>
     <string name="service_check">Service check</string>
     <string name="service_check_results">Service check results</string>
     <string name="service_check_confirm">This checks %d profiles. Each one sends about 20 requests to the checked services. Continue?</string>
@@ -2993,17 +2322,6 @@
     <string name="service_category_social">Social</string>
     <string name="service_category_reputation">IP reputation</string>
     <string name="service_category_other">Other</string>
-    <string name="validation_chain_selector_twice">A chain can hold only one auto selector.</string>
-    <string name="validation_chain_selector_custom">An auto selector cannot share a chain with a custom config.</string>
-    <string name="validation_selector_group_custom">An auto selector\'s group cannot use an extra core profile or a custom config as its front or landing proxy.</string>
-    <string name="chain_step_selector">Chains with an auto selector cannot be tested hop by hop; test its members instead</string>
-    <string name="autosel_status_paused_upstream">Auto selector paused — no network connection, or the chain hops in front of it are down (%d profiles held)</string>
-    <string name="autosel_notice_exhausted_upstream">Every running profile stopped working through the hops in front of it — rebuilding with the next candidates.</string>
-    <string name="validation_route_outbound_selector">Autoselector profiles cannot be used as route rule outbound. They are inherently too heavy to be used as auxiliary outbounds.</string>
-    <string name="validation_route_outbound_chain_selector">Routing rules cannot use the chain \"%1$s\": it holds an auto selector, so it can only be started. Pick another outbound.</string>
-    <string name="route_outbound_chain_selector">The routing profile sends traffic to %1$s, which holds an auto selector; such a chain can only be started, not used in routing rules</string>
-    <string name="xray_full_config_tag_clash">The custom Xray config uses the tag \"%1$s\", which Throne also generates for another Xray profile; rename it in the custom config</string>
-    <string name="xray_full_config_selector_clash">The custom Xray config\'s selector \"%1$s\" also matches \"%2$s\", which Throne generates for another Xray profile; make the selector more specific in the custom config</string>
     <string name="grp_filter_countries">Countries</string>
     <string name="grp_filter_countries_tip">Exit countries to keep, e.g. HK,JP, or to remove, e.g. !RU.</string>
     <string name="grp_filter_countries_hint">e.g. HK,JP or !RU</string>
@@ -3021,30 +2339,6 @@
     <string name="subs_country_testing">Testing the exit country of %1$d profiles of %2$s for its country rules. On a large group this takes a while.</string>
     <string name="subs_country_untested_kept">%1$d profiles without a test result were kept; the next update tests them again.</string>
     <string name="subs_after_country_test">After the country test of %1$s:</string>
-    <string name="channel_vpn_sign_in">VPN sign-in</string>
-    <string name="vpn_auth_notification_title">%1$s: sign-in required</string>
-    <string name="vpn_auth_notification_text">Tap to sign in.</string>
-    <string name="vpn_auth_refused_title">%1$s: sign-in refused</string>
-    <string name="vpn_auth_refused_text">The server refused the sign-in.</string>
-    <string name="vpn_auth_title">Sign-in required</string>
-    <string name="vpn_auth_answer">Answer</string>
-    <string name="vpn_auth_sign_in">Sign in</string>
-    <string name="vpn_auth_server_message">The VPN server sent a message.</string>
-    <string name="vpn_auth_open_url_hint">Finish signing in at the address below. The connection continues on its own once the server accepts it.</string>
-    <string name="vpn_auth_open_browser">Open in browser</string>
-    <string name="vpn_auth_done">Done</string>
-    <string name="vpn_auth_browser_unsupported">This server asks for single sign-on in a browser, which is not supported yet. Cancel here and use direct credentials, or set an authentication cookie in the profile.</string>
-    <string name="vpn_auth_unsupported">Unsupported sign-in request: %1$s</string>
-    <string name="vpn_auth_refused">Sign-in refused</string>
-    <string name="vpn_auth_failed">Connection failed</string>
-    <string name="vpn_auth_refused_hint">The endpoint stays down until the profile restarts. Restarting drops every open connection.</string>
-    <string name="vpn_auth_close">Close</string>
-    <string name="vpn_auth_restart">Restart profile</string>
-    <string name="vpn_auth_expired">This sign-in request expired.</string>
-    <string name="vpn_auth_expires_in">Expires in %1$s</string>
-    <string name="vpn_auth_submitting">Signing in…</string>
-    <string name="vpn_auth_gone">This sign-in request is no longer pending.</string>
-    <string name="vpn_auth_no_browser">No app can open this address.</string>
     <plurals name="test_inconclusive">
         <item quantity="one">%d profile could not be tested because the network was unavailable.</item>
         <item quantity="other">%d profiles could not be tested because the network was unavailable.</item>
@@ -3094,13 +2388,6 @@
         <item quantity="one">IP list %1$s updated (%2$d entry)</item>
         <item quantity="other">IP list %1$s updated (%2$d entries)</item>
     </plurals>
-    <string name="endpoint_origin_list">IP list \"%1$s\"</string>
-    <string name="endpoint_problem_list_empty">The IP list \"%1$s\" is empty</string>
-    <string name="endpoint_blocker_missing">The profile no longer exists</string>
-    <string name="endpoint_blocker_no_server">%1$s profiles have no single server address to replace</string>
-    <string name="endpoint_blocker_realm">Hysteria2 realm profiles have no fixed server address to replace</string>
-    <string name="endpoint_blocker_gateway">SOCKS profiles that use the network gateway have no fixed server address to replace</string>
-    <string name="endpoint_log_own_address">%1$s dials its own address: %2$s</string>
     <string name="resolver_iplist_gone">the resolver IP list no longer exists</string>
     <string name="resolver_iplist_empty">the resolver IP list \"%1$s\" is empty</string>
     <string name="resolver_iplist_truncated">the resolver IP list \"%1$s\" holds more than %2$s entries; the rest were skipped</string>
@@ -3108,166 +2395,8 @@
         <item quantity="one">%1$d entry of the resolver IP list \"%2$s\" was skipped: a range too large or past the resolver limit</item>
         <item quantity="other">%1$d entries of the resolver IP list \"%2$s\" were skipped: ranges too large or past the resolver limit</item>
     </plurals>
-    <string name="scan_base_not_warp">A WARP scan needs a WARP profile: WireGuard, AmneziaWG or MASQUE</string>
-    <string name="scan_base_warp_build">The WARP profile could not be built</string>
-    <string name="scan_base_choose_tunnel">Choose the DNS tunnel profile to find resolvers for</string>
-    <string name="scan_base_not_tunnel">Only DNSTT, MasterDNS and XDNS profiles can be used to find resolvers</string>
-    <string name="scan_base_copy_failed">The profile could not be copied for the scan</string>
-    <string name="scan_base_tunnel_unusable">The DNS tunnel profile cannot be used to find resolvers</string>
 
     <!-- IP scanner engine: stages, logs, errors, notification -->
-    <string name="scan_blocker_no_server">%1$s profiles have no single server to scan</string>
-    <string name="scan_blocker_realm">Hysteria2 realm profiles have no fixed server to scan</string>
-    <string name="scan_blocker_gateway">SOCKS profiles that use the network gateway have no fixed server to scan</string>
-    <string name="scan_error_already_running">The scan is already running</string>
-    <string name="scan_error_gone">The scan no longer exists</string>
-    <string name="scan_error_profile_unusable">The scan\'s profile cannot be used</string>
-    <string name="scan_error_choose_list">Choose the IP list to scan</string>
-    <string name="scan_error_list_empty">The IP list to scan is empty</string>
-    <string name="scan_error_result_list_empty">The result list is empty</string>
-    <string name="scan_error_pause_first">Pause the scan first</string>
-    <string name="scan_error_profile_invalid">The profile is not valid; the log has the details</string>
-    <string name="scan_error_cannot_point">The profile cannot be pointed at the scanned addresses</string>
-    <string name="scan_error_unexpected">The scan stopped on an unexpected error</string>
-    <string name="scan_error_network_down">Network appears to be down</string>
-    <string name="scan_error_network_down_paused">Network appears to be down; scan paused</string>
-    <string name="scan_error_session_ended">The core ended the scan session early</string>
-    <string name="scan_error_no_progress">The core made no progress on the scan</string>
-    <string name="scan_error_data_check_no_answer">The core did not answer the data check</string>
-    <string name="scan_error_data_check_ended">The core ended the data check early</string>
-    <string name="scan_error_result_list_create">The result list could not be created</string>
-    <string name="scan_error_base_list_gone">The base IP list no longer exists</string>
-    <string name="scan_error_base_list_empty">The base IP list is empty</string>
-    <string name="scan_error_base_list_copy">The base IP list could not be copied</string>
-    <string name="scan_error_base_list_no_target">The base IP list holds no valid target</string>
-    <string name="scan_error_result_list_copy">The result list could not be copied</string>
-    <string name="scan_error_result_list_no_target">The result list holds no valid target</string>
-    <string name="scan_error_result_copy_gone">The copy of the result list is gone; rescan the results again</string>
-    <string name="scan_error_base_copy_gone">The copy of the base IP list is gone; restart the scan</string>
-    <string name="scan_error_service_died">The scan service stopped</string>
-    <string name="scan_error_unreachable">The scan service cannot be reached</string>
-    <string name="scan_warp_error_no_range">The base IP list holds no valid range</string>
-    <string name="scan_warp_error_ipv6_only">The base IP list holds only IPv6 ranges, and this network has no IPv6</string>
-    <string name="scan_apply_gone">The profile was deleted meanwhile.</string>
-    <string name="scan_apply_not_warp">\"%1$s\" is no longer a WARP profile.</string>
-    <string name="scan_snapshot_name">%1$s snapshot</string>
-    <string name="scan_rescan_snapshot_name">%1$s rescan snapshot</string>
-    <string name="scan_stage_preparing">Preparing</string>
-    <string name="scan_stage_probing">Probing</string>
-    <string name="scan_stage_checking_network">Checking network</string>
-    <string name="scan_stage_finding_ports">Finding ports</string>
-    <string name="scan_stage_searching">Searching ranges</string>
-    <string name="scan_stage_checking_data">Checking data</string>
-    <string name="scan_stage_vpn_wait">Waiting for the VPN</string>
-    <string name="scan_log_checking_network">Checking the network</string>
-    <string name="scan_log_preparing_targets">Preparing targets…</string>
-    <string name="scan_log_interception_check">Checking for DNS interception</string>
-    <string name="scan_log_intercepted">This network answers DNS for any address; probing only the system resolvers</string>
-    <string name="scan_log_preflight_none">The tunnel answered through none of the system or profile resolvers; check the profile or the server</string>
-    <string name="scan_log_failures">Failures: %1$s</string>
-    <string name="scan_log_lower_qname">Lower Max QNAME Length in the profile to use the resolvers that pass only short names</string>
-    <string name="scan_log_vpn_wait">Waiting for the VPN to start or stop</string>
-    <string name="scan_log_line">Scan %1$s: %2$s</string>
-    <string name="scan_log_save_failed">Scan %1$s: saving its final state failed</string>
-    <string name="scan_log_network_check_failed">Scan %1$s: network check failed: %2$s</string>
-    <string name="scan_log_stopped">Scan %1$s stopped: %2$s</string>
-    <string name="scan_tally_no_answer">no answer (%1$d)</string>
-    <string name="scan_tally_error_reply">error reply (%1$d)</string>
-    <string name="scan_tally_wrong_answer">wrong answer (%1$d)</string>
-    <string name="scan_tally_name_too_long">name too long (%1$d)</string>
-    <string name="scan_tally_short_names">short names only (%1$d)</string>
-    <string name="scan_tally_other">other (%1$d)</string>
-    <string name="scan_event_start">Testing %1$s (%2$s)</string>
-    <string name="scan_event_fail">%1$s failed %2$s: %3$s</string>
-    <string name="scan_event_dns_ok">%1$s relays the DNS tunnel (%2$d ms)</string>
-    <string name="scan_phase_data_check">data check</string>
-    <string name="scan_warp_log_checking_profile">Checking the WARP profile</string>
-    <string name="scan_warp_log_no_ipv6">This network has no IPv6; skipping the IPv6 ranges</string>
-    <string name="scan_warp_log_ports">Ports answering: %1$s</string>
-    <string name="scan_warp_log_trying_junk">Trying AmneziaWG junk</string>
-    <string name="scan_warp_log_junk_mode">Endpoints answer only with AmneziaWG junk; continuing with junk packets</string>
-    <string name="scan_warp_log_trying_http2">Trying HTTP/2</string>
-    <string name="scan_warp_log_http2_mode">HTTP/3 gets no answer here; continuing over HTTP/2</string>
-    <string name="scan_warp_log_no_ipv6_route">This host has no IPv6 route; skipping the IPv6 ranges</string>
-    <string name="scan_warp_log_ipv6_unreachable">IPv6 is unreachable from this network; skipping the IPv6 ranges</string>
-    <string name="scan_warp_log_no_answer">No endpoint answered the WARP handshake; this network may block it</string>
-    <string name="scan_warp_log_junk_no_data">Endpoints answered only with AmneziaWG junk, and no data flowed through them</string>
-    <string name="scan_warp_log_no_data">Endpoints answered the handshake, but no data flowed through them</string>
-    <string name="scan_warp_log_slow_pass">Nothing confirmed yet; searching again with longer timeouts</string>
-    <string name="scan_notify_finder">Finding WARP endpoints</string>
-    <string name="scan_notify_resolver">Finding resolvers</string>
-    <string name="scan_notify_title">%1$s · %2$s</string>
-    <string name="scan_notify_line">%1$s: %2$s</string>
-    <string name="scan_progress_seconds">%1$d s of %2$d s</string>
-    <string name="scan_progress_count">%1$s / %2$s (%3$d%%)</string>
-    <plurals name="scan_found">
-        <item quantity="one">%d found</item>
-        <item quantity="other">%d found</item>
-    </plurals>
-    <plurals name="scan_removed">
-        <item quantity="one">%d removed</item>
-        <item quantity="other">%d removed</item>
-    </plurals>
-    <plurals name="scan_notify_many">
-        <item quantity="one">%d scan running</item>
-        <item quantity="other">%d scans running</item>
-    </plurals>
-    <plurals name="scan_log_kept">
-        <item quantity="one">No %1$s result answered, so %2$d failed %1$s result was kept</item>
-        <item quantity="other">No %1$s result answered, so %2$d failed %1$s results were kept</item>
-    </plurals>
-    <plurals name="scan_log_preflight">
-        <item quantity="one">Probing %d system or profile resolver</item>
-        <item quantity="other">Probing %d system or profile resolvers</item>
-    </plurals>
-    <plurals name="scan_log_stop_after">
-        <item quantity="one">Found %d new result; stopping as configured</item>
-        <item quantity="other">Found %d new results; stopping as configured</item>
-    </plurals>
-    <plurals name="scan_log_rescued">
-        <item quantity="one">%d result passed only on a retry; the network fails some attempts at random</item>
-        <item quantity="other">%d results passed only on a retry; the network fails some attempts at random</item>
-    </plurals>
-    <plurals name="scan_log_retesting">
-        <item quantity="one">Re-testing %d failed result…</item>
-        <item quantity="other">Re-testing %d failed results…</item>
-    </plurals>
-    <plurals name="scan_log_heavy_loss">
-        <item quantity="one">%d passed with heavy loss</item>
-        <item quantity="other">%d passed with heavy loss</item>
-    </plurals>
-    <plurals name="scan_log_none_removed">
-        <item quantity="one">The tunnel did not answer through the %d result, so it was not removed</item>
-        <item quantity="other">The tunnel answered through none of the %d results, so none was removed</item>
-    </plurals>
-    <plurals name="scan_log_invalid_entries">
-        <item quantity="one">Skipped %d invalid entry</item>
-        <item quantity="other">Skipped %d invalid entries</item>
-    </plurals>
-    <plurals name="scan_warp_log_finding_ports">
-        <item quantity="one">Finding open ports on %d address</item>
-        <item quantity="other">Finding open ports on %d addresses</item>
-    </plurals>
-    <plurals name="scan_warp_log_more_ports">
-        <item quantity="one">None of the usual ports answered; trying %d more</item>
-        <item quantity="other">None of the usual ports answered; trying %d more</item>
-    </plurals>
-    <plurals name="scan_warp_log_round">
-        <item quantity="one">Round %1$d: probing %2$d address</item>
-        <item quantity="other">Round %1$d: probing %2$d addresses</item>
-    </plurals>
-    <plurals name="scan_warp_log_checking_data">
-        <item quantity="one">Checking data through %d endpoint</item>
-        <item quantity="other">Checking data through %d endpoints</item>
-    </plurals>
-    <plurals name="scan_warp_log_confirmed">
-        <item quantity="one">Confirmed %d endpoint</item>
-        <item quantity="other">Confirmed %d endpoints</item>
-    </plurals>
-    <plurals name="scan_warp_log_found">
-        <item quantity="one">Found %d endpoint</item>
-        <item quantity="other">Found %d endpoints</item>
-    </plurals>
 
     <!-- IP lists manager and editor, endpoint and resolver sources -->
     <string name="iplist_manage">Manage IP lists</string>
@@ -3405,132 +2534,15 @@
     </plurals>
     <string name="iplist_missing_list">Missing list</string>
     <string name="iplist_none">None</string>
-    <string name="endpoint_server_address">Server address</string>
-    <string name="endpoint_source">Source</string>
-    <string name="endpoint_mode_own">Own address</string>
-    <string name="endpoint_mode_list">IP list</string>
-    <string name="endpoint_ip_list">IP list</string>
-    <string name="endpoint_hint_connects">Connects to %1$s (%2$s).</string>
-    <string name="endpoint_hint_own_used">%1$s, so the profile\'s own address is used.</string>
-    <string name="resolver_iplist_title">IP list</string>
     <string name="resolver_iplist_hint">Resolvers from this IP list, used after the lines above. Default port: 53.</string>
     <string name="resolver_iplist_missing">This IP list no longer exists, so it adds no resolvers.</string>
     <string name="resolver_limit_warning">Only the first %1$s resolvers are used.</string>
     <string name="resolver_limit_warning_masterdns">Only the first %1$s resolvers are used: MasterDNS takes at most %2$s pairs of domain and resolver.</string>
 
     <!-- WARP finder and resolver scan screens -->
-    <string name="scan_finder_title">Find WARP endpoint</string>
-    <string name="scan_finder_sum">Search for a WARP endpoint that works on this network.</string>
-    <string name="scan_finder_sum_not_warp">Only for Cloudflare WARP profiles.</string>
-    <string name="scan_finder_start_failed">The search could not be started</string>
-    <string name="scan_finder_stopping">Stopping</string>
-    <plurals name="scan_finder_found_in">
-        <item quantity="one">Found %1$d endpoint in %2$d s</item>
-        <item quantity="other">Found %1$d endpoints in %2$d s</item>
-    </plurals>
-    <string name="scan_finder_none_found">No working endpoint found</string>
-    <plurals name="scan_finder_found">
-        <item quantity="one">Found %d</item>
-        <item quantity="other">Found %d</item>
-    </plurals>
-    <string name="scan_finder_junk_notice">Plain WireGuard is blocked on this network, but it gets through with AmneziaWG junk packets. Using an endpoint turns them on.</string>
-    <string name="scan_finder_http2_notice">HTTP/3 is blocked on this network, but HTTP/2 gets through. Using an endpoint turns on the fallback to HTTP/2.</string>
-    <string name="scan_finder_origin_notice">This profile dials %1$s instead of its own address. Using an endpoint switches it back to its own address.</string>
-    <string name="scan_finder_placeholder">Working endpoints appear here</string>
-    <string name="scan_finder_search_again">Search again</string>
-    <string name="scan_finder_use">Use endpoint</string>
-    <string name="scan_finder_filter">Filter</string>
-    <string name="scan_finder_filter_hint">Nodes, e.g. FRA or !DME</string>
-    <string name="scan_finder_filter_tip">Endpoints outside the filter turn gray and the search goes on.</string>
-    <string name="scan_finder_all_filtered">Every endpoint found is outside the node filter</string>
-    <string name="scan_column_endpoint">Endpoint</string>
-    <string name="scan_column_node">Node</string>
-    <string name="scan_column_address">Address</string>
-    <string name="scan_column_port">Port</string>
-    <string name="scan_column_loss">Loss</string>
-    <string name="scan_column_latency">Latency</string>
-    <string name="scan_column_loss_tip">Share of probes left unanswered.</string>
-    <string name="scan_value_ms">%1$d ms</string>
-    <string name="scan_value_percent">%1$d%%</string>
-    <string name="scan_status_running">Running</string>
-    <string name="scan_status_pausing">Pausing…</string>
-    <string name="scan_status_idle">Idle</string>
-    <string name="scan_status_paused">Paused</string>
-    <string name="scan_status_completed">Completed</string>
-    <string name="scan_status_failed">Failed</string>
-    <string name="scan_confirm_discard_progress">This scan stopped partway. Starting over discards its progress. Continue?</string>
-    <plurals name="scan_confirm_keep_results">
-        <item quantity="one">Starting over keeps the %d current result until the first new one replaces it. Continue?</item>
-        <item quantity="other">Starting over keeps the %d current results until the first new one replaces them. Continue?</item>
-    </plurals>
-    <string name="scan_confirm_targets_changed">The targets changed since this scan was paused, so it cannot resume. Start over from the beginning?</string>
-    <string name="scan_start_failed">The scan could not be started.</string>
-    <string name="scan_store_failed">Failed to store the scan.</string>
-    <string name="scan_resolver_title">Find resolvers</string>
-    <string name="scan_resolver_find_sum">Scan for resolvers that relay this profile\'s tunnel, as last saved.</string>
-    <string name="scan_resolver_find_unsaved">Save the profile first; the scan tests the saved profile.</string>
-    <string name="scan_resolver_name">Resolvers for %1$s</string>
-    <string name="scan_resolver_needs_saved">Only a saved DNSTT, MasterDNS or XDNS profile can be used to find resolvers; save the profile first.</string>
-    <string name="scan_resolver_intro">Each address is tried as the only resolver of this profile; those that relay its tunnel are kept.</string>
-    <string name="scan_resolver_base_list">Base IP list</string>
-    <string name="scan_resolver_base_list_tip">Each address is tried as a resolver; the default port is 53.</string>
-    <string name="scan_resolver_select_list">Select an IP list…</string>
-    <plurals name="scan_resolver_list_entries">
-        <item quantity="one">%1$s (%2$d entry)</item>
-        <item quantity="other">%1$s (%2$d entries)</item>
-    </plurals>
-    <string name="scan_resolver_manage">Manage</string>
-    <string name="scan_resolver_stop_after">Stop after (results)</string>
-    <string name="scan_resolver_stop_after_tip">Stop after this many results. Empty: no limit.</string>
-    <string name="scan_resolver_no_limit">No limit</string>
-    <string name="scan_resolver_concurrency">Concurrency</string>
-    <string name="scan_resolver_concurrency_tip">Targets checked at the same time.</string>
-    <string name="scan_resolver_range">Must be from %1$d to %2$d.</string>
-    <string name="scan_resolver_stop_after_invalid">Stop after must be between %1$d and %2$d results; leave it empty for no limit.</string>
-    <string name="scan_resolver_concurrency_invalid">Concurrency must be between %1$d and %2$d.</string>
-    <string name="scan_resolver_pause_first">Pause the scan before changing its settings.</string>
-    <string name="scan_resolver_gone">The scan no longer exists.</string>
-    <string name="scan_resolver_not_saved">The settings could not be saved:\n%1$s\n\nClose without saving?</string>
-    <string name="scan_resolver_results">Results</string>
-    <string name="scan_resolver_no_results">No results yet.</string>
-    <string name="scan_resolver_showing_first">Showing the first %1$d of %2$d results</string>
-    <plurals name="scan_resolver_result_count">
-        <item quantity="one">%d result</item>
-        <item quantity="other">%d results</item>
-    </plurals>
-    <string name="scan_resolver_use">Use as resolvers</string>
-    <string name="scan_resolver_use_tip">Add this list to the profile\'s resolvers.</string>
-    <string name="scan_resolver_save_as">Save as IP list</string>
-    <string name="scan_resolver_save_as_name">Name of the new IP list</string>
-    <string name="scan_resolver_results_name">%1$s results</string>
-    <string name="scan_resolver_list_store_failed">Failed to store the IP list.</string>
-    <plurals name="scan_resolver_saved">
-        <item quantity="one">Saved %1$d entry to the IP list \"%2$s\".</item>
-        <item quantity="other">Saved %1$d entries to the IP list \"%2$s\".</item>
-    </plurals>
-    <string name="scan_resolver_copy">Copy</string>
-    <string name="scan_resolver_copy_tip">Copy the selected entries, or all if none are selected.</string>
-    <plurals name="scan_resolver_copied">
-        <item quantity="one">Copied %d entry</item>
-        <item quantity="other">Copied %d entries</item>
-    </plurals>
-    <string name="scan_resolver_export">Export</string>
-    <string name="scan_resolver_export_failed">Cannot write to: %1$s</string>
-    <string name="scan_resolver_remove">Remove selected</string>
-    <string name="scan_resolver_start">Start</string>
-    <string name="scan_resolver_pause">Pause</string>
-    <string name="scan_resolver_resume">Resume</string>
-    <string name="scan_resolver_from_beginning">Scan from the beginning</string>
-    <string name="scan_resolver_rescan">Rescan current results</string>
-    <string name="scan_resolver_profile_gone">The scan\'s profile was deleted or is no longer a DNS tunnel profile.</string>
-    <string name="scan_resolver_editor_takes">The open editor of \"%1$s\" now takes resolvers from the IP list \"%2$s\"; save the profile there to keep it.</string>
-    <string name="scan_resolver_profile_store_failed">Failed to store the profile.</string>
-    <string name="scan_resolver_profile_takes">\"%1$s\" now takes resolvers from the IP list \"%2$s\".</string>
     <string name="validation_clash_shadowtls_chain">Throne runs %1$s over ShadowTLS as a chain: add a ShadowTLS profile for this server, then a chain with that profile first and a %1$s profile with TLS off second.</string>
     <string name="validation_clash_tls_wrapper">%1$s inside %2$s is not supported.</string>
-    <string name="validation_import_tt_tls_profile">sing-box has no such TLS fingerprint, so the default one is sent.</string>
     <string name="validation_import_singbox_unstorable">Throne cannot store these settings, so they were ignored: %1$s.</string>
-    <string name="validation_import_tt_subscription">TrustTunnel subscription</string>
     <string name="validation_import_clash_provider_linked">The proxy-provider \"%1$s\" was not downloaded; add it as a subscription: %2$s</string>
     <string name="validation_import_clash_provider_unread">The proxy-provider \"%1$s\" was not read.</string>
     <string name="validation_import_clash_dialer_proxy">This profile connects to the server directly, not through \"%1$s\". To keep that, build a chain profile with \"%1$s\" first and this profile last.</string>
@@ -3558,10 +2570,10 @@
     <string name="validation_hysteria_realm_link_id">The realm name must be a single path segment.</string>
     <string name="validation_hysteria_realm_link_lport">sing-box cannot pick the local UDP port, so the system chooses one.</string>
     <string name="validation_hysteria_realm_tls_ignored">Not supported for the realm server, so it was ignored.</string>
-    <string name="validation_hysteria_xray_interval">Not a number of seconds such as 30, or a range such as 30-60.</string>
-    <string name="validation_hysteria_xray_gecko">Its packetSize turns the link\'s salamander obfuscation into gecko, as Xray runs it.</string>
-    <string name="validation_hysteria_xray_reno">sing-box has no Reno congestion control, so BBR is used.</string>
-    <string name="validation_hysteria_xray_remote_ips">sing-box hops between ports only, so these addresses were dropped.</string>
+    <string name="validation_hysteria_compat_interval">Not a number of seconds such as 30, or a range such as 30-60.</string>
+    <string name="validation_hysteria_compat_gecko">Its packetSize turns the link\'s salamander obfuscation into gecko, as the legacy core runs it.</string>
+    <string name="validation_hysteria_compat_reno">sing-box has no Reno congestion control, so BBR is used.</string>
+    <string name="validation_hysteria_compat_remote_ips">sing-box hops between ports only, so these addresses were dropped.</string>
     <string name="validation_masque_link_sign_in">This link is for a MASQUE server that signs in with a password, such as a 3x-ui panel. That needs a generic MASQUE client, which Throne does not have yet; Throne connects only to Cloudflare WARP.</string>
     <string name="validation_masque_link_no_key">The link has no WARP device key. Create a MASQUE profile and use Generate WARP identity instead.</string>
     <string name="validation_masque_link_generic">Ignored; Throne opens a WARP tunnel with Cloudflare\'s own request, without custom headers, host or path.</string>
@@ -3575,33 +2587,10 @@
     <string name="validation_wg_noise_mode">This noise mode is not available, so it was ignored.</string>
     <string name="validation_wg_noise_packets">Throne sends at most five special packets, as I1 to I5; the rest were ignored.</string>
     <string name="validation_wg_masquerade">Throne cannot build this masquerade packet, so none is sent; the server does not need it.</string>
-    <string name="dnstt_handshake_timeout">Handshake timeout</string>
-    <string name="dnstt_resolvers_hint">One per line. Empty uses the system resolver. A tls:// or https:// line takes sni, fp, alpn and insecure options, as in ?sni=dns.example&amp;fp=chrome</string>
-    <string name="validation_dnstt_mtu_domain">Each query would carry %1$s bytes, fewer than the %2$s the tunnel needs: use a shorter domain.</string>
-    <string name="validation_slipnet_locked">Locked SlipNet profiles cannot be imported.</string>
-    <string name="validation_slipnet_passphrase_unreadable">The SSH key passphrase in the link could not be read; it was ignored.</string>
     <string name="anytls_client_metadata">Client metadata</string>
     <string name="validation_anytls_tls_wrapper">AnyTLS inside ShadowTLS, Restls or JLS is not supported.</string>
-    <string name="mieru_server_ports_hint">Extra ports or ranges; add /UDP or /TCP to override the protocol, e.g. 9000-9010,8964/UDP</string>
-    <string name="mieru_handshake">Handshake</string>
-    <string name="mieru_mtu_hint">UDP only, 1280 to 1500. Empty: mieru\'s default.</string>
-    <string name="mieru_preset_fixed_nonce">Fixed Nonce (Mobile DPI)</string>
-    <string name="mieru_preset_fixed_nonce_tip">For DPI that drops new sessions, as on Russian mobile networks.</string>
-    <string name="validation_mieru_binding_protocol">Write /TCP or /UDP after the port.</string>
-    <string name="validation_mieru_hashed_password">The configuration holds only a hashed password; Throne needs the password itself.</string>
-    <string name="validation_mieru_dialer">The SOCKS5 dialer was not imported; chain a SOCKS5 profile in front instead.</string>
-    <plurals name="validation_mieru_more_profiles">
-        <item quantity="one">The configuration has %1$d more profile; only the active one was imported.</item>
-        <item quantity="other">The configuration has %1$d more profiles; only the active one was imported.</item>
-    </plurals>
-    <plurals name="validation_mieru_more_servers">
-        <item quantity="one">The profile lists %1$d more server; only the first one was imported.</item>
-        <item quantity="other">The profile lists %1$d more servers; only the first one was imported.</item>
-    </plurals>
-    <string name="validation_ovpn_scramble">`scramble` is a patched OpenVPN obfuscation that the OpenVPN endpoint does not implement, so the server would refuse every connection.</string>
-    <string name="validation_ovpn_note_proxy">`%1$s` was ignored, so this profile connects to the server directly. To keep the proxy, add it as its own profile and build a chain profile with the proxy first and this profile last.</string>
     <string name="validation_ss_shadow_tls_steps">Throne runs Shadowsocks over ShadowTLS as a chain: add a ShadowTLS profile for this server, then a chain with that profile first and a Shadowsocks profile with this method and password second.</string>
-    <string name="validation_ss_xray_stream">sing-box\'s Shadowsocks has no Xray transports or TLS. Import the server\'s Xray configuration instead.</string>
+    <string name="validation_ss_compat_stream">sing-box\'s Shadowsocks has no the legacy core transports or TLS. Import the server\'s the legacy core configuration instead.</string>
     <string name="validation_uot_version_reset">Unknown UDP over TCP version, so version 2 was used. Use 1 or 2.</string>
     <string name="validation_ss_clash_uot_version">Unknown UDP over TCP version. Use 1 or 2.</string>
     <string name="validation_ss_v2ray_http_upgrade">sing-box\'s v2ray-plugin cannot run HTTPUpgrade, which this server uses.</string>
@@ -3618,11 +2607,6 @@
     <string name="validation_ssh_link_private_key">The private key is neither a PEM block nor base64 of one, so it was ignored.</string>
     <string name="outbound_network">Traffic</string>
     <string name="validation_reality_pqv_singbox">sing-box cannot verify the REALITY ML-DSA-65 key, and ignoring it would weaken the server check. Throne runs %1$s only on sing-box.</string>
-    <string name="validation_trusttunnel_tls_profile">Unknown TLS profile.</string>
-    <string name="validation_trusttunnel_tls_profile_openssl">Throne has no OpenSSL fingerprint, so the default one is used.</string>
-    <string name="validation_trusttunnel_subscription_only">This link holds only a subscription address; add that address as a subscription, or ask your provider for a full link.</string>
-    <string name="validation_trusttunnel_clash_cwnd">Throne\'s TrustTunnel has no cwnd or bbr-profile option, so the core\'s defaults are used.</string>
-    <string name="validation_trusttunnel_name_cert_verify_insecure">With skip-cert-verify on, the certificate is not checked at all. Turn off Allow insecure to check it against this name.</string>
     <string name="tls_handshake_timeout">Handshake timeout</string>
     <string name="validation_tls_ech_config_base64">The ECH config is not valid base64.</string>
     <string name="validation_tls_ech_query_ip">ECH looks its config up by domain name, and the server name is an IP address. Add query-server-name or an ECH config.</string>
@@ -3631,23 +2615,17 @@
     <string name="validation_transport_grpc_custom_path">sing-box cannot dial a custom gRPC path (a service name starting with /), so the connection will fail.</string>
     <string name="validation_mux_brutal_speed">Not a speed such as 100 Mbps.</string>
     <string name="validation_mux_only_tcp">sing-box has no TCP-only multiplex, so UDP goes through the multiplex too instead of the protocol\'s own UDP.</string>
-    <string name="validation_xray_finalmask_layer_list">This finalmask layer must be a list of masks, so it was ignored.</string>
-    <string name="validation_xray_finalmask_no_type">This finalmask entry has no mask type, so it was ignored.</string>
-    <string name="validation_xray_mask_dropped">sing-box does not run this Xray mask, so it was dropped; the server accepts the connection without it.</string>
-    <string name="validation_xray_mask_needed">sing-box cannot run this Xray mask, and the server needs it. Import the server\'s Xray configuration instead.</string>
-    <string name="validation_xray_mask_unknown">Unknown Xray mask, which the server may need. Import the server\'s Xray configuration instead.</string>
-    <string name="validation_xray_quic_params_dropped">sing-box does not read Xray\'s QUIC settings, so they were dropped.</string>
-    <string name="validation_xray_vcn_ignored">sing-box cannot check the certificate against these names, so it checks it against the server name instead.</string>
+    <string name="validation_link_finalmask_layer_list">This finalmask layer must be a list of masks, so it was ignored.</string>
+    <string name="validation_link_finalmask_no_type">This finalmask entry has no mask type, so it was ignored.</string>
+    <string name="validation_link_mask_dropped">sing-box does not run this the legacy core mask, so it was dropped; the server accepts the connection without it.</string>
+    <string name="validation_link_mask_needed">sing-box cannot run this the legacy core mask, and the server needs it. Import the server\'s the legacy core configuration instead.</string>
+    <string name="validation_link_mask_unknown">Unknown the legacy core mask, which the server may need. Import the server\'s the legacy core configuration instead.</string>
+    <string name="validation_link_quic_params_dropped">sing-box does not read the legacy core\'s QUIC settings, so they were dropped.</string>
+    <string name="validation_link_vcn_ignored">sing-box cannot check the certificate against these names, so it checks it against the server name instead.</string>
     <string name="validation_resolver_option_unknown">Unknown option \"%1$s\": use sni, insecure, fp or alpn.</string>
     <string name="validation_resolver_option_repeated">The option \"%1$s\" appears more than once.</string>
     <string name="validation_resolver_options_tls_only">Only tls:// and https:// addresses take options.</string>
     <string name="validation_resolver_tls_dropped">These TLS settings of the resolver are not kept: %1$s.</string>
-    <string name="validation_xray_brutal_hysteria_only">Xray takes brutal only for Hysteria; use force-brutal, bbr or reno.</string>
-    <string name="validation_xray_xdns_domain_key_unknown">Xray does not know this xdns domain setting, so it ignores it.</string>
-    <string name="validation_xray_xdns_alphabet">Must be 32 different letters or digits, the same as on the server; leave it out for the default.</string>
-    <string name="validation_xray_clash_ech_config">Add the server\'s base64 ECH config here: Xray cannot look it up the way mihomo does.</string>
-    <string name="validation_xray_xhttp_mux">Most Xray servers refuse TCP sent through Multiplex over XHTTP, which pools connections itself.</string>
-    <string name="xray_allow_insecure_sum">Skip the certificate check; a pinned certificate or name still applies.</string>
     <string name="material_blur">Material blur</string>
     <string name="material_blur_summary">Real-time background blur (Android 13+)</string>
     <string name="logcat_clear">Clear</string>
@@ -3689,4 +2667,13 @@
     <string name="coui_tab_cycle_hint">Tap to switch</string>
     <string name="coui_diagnostics_stop">Stop</string>
     <string name="coui_diagnostics_share">Share profile</string>
+    <string name="upgrade_cleanup_title">Unsupported profiles</string>
+    <string name="upgrade_cleanup_backup_failed">Automatic backup failed or was cancelled: %s\nNo profiles were deleted. Retry the backup, or choose to skip the backup and delete them.</string>
+    <string name="upgrade_cleanup_backup_cancelled">Cancelled</string>
+    <string name="upgrade_cleanup_skip_backup">Skip backup and delete</string>
+    <string name="upgrade_cleanup_confirm">The core has changed and %1$d profile(s) are no longer supported. They will be deleted after you confirm:\n%2$s</string>
+    <string name="upgrade_cleanup_backup_saved">A full backup was saved: %s</string>
+    <string name="upgrade_cleanup_backup_skipped">The backup was skipped.</string>
+    <string name="upgrade_cleanup_deleted">%d unsupported profile(s) deleted.</string>
+    <string name="upgrade_cleanup_delete_failed">Failed to delete the unsupported profiles: %s</string>
 </resources>

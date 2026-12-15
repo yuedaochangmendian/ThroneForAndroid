@@ -62,7 +62,7 @@ private fun shadowsocksShadowTlsSteps(): String = vtr(R.string.validation_ss_sha
 private fun shadowsocksPlainStream(query: LinkQuery): Boolean {
     fun value(key: String) = QtStrings.trimmed(query.valueFully(key)).lowercase()
     fun refuse(field: String, text: String): Boolean {
-        ParseDiag.error(field, vtr(R.string.validation_ss_xray_stream), text)
+        ParseDiag.error(field, vtr(R.string.validation_ss_compat_stream), text)
         return false
     }
     value("type").let { if (it.isNotEmpty() && it != "tcp" && it != "raw") return refuse("type", it) }

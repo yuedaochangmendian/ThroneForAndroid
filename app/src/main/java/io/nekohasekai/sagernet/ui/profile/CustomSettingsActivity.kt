@@ -8,7 +8,7 @@ import io.nekohasekai.sagernet.outbound.types.Custom
 import io.nekohasekai.sagernet.ui.json.engine.SchemaStore
 import moe.matsuri.nb4a.ui.EditConfigPreference
 
-/** A raw JSON profile in one of the four custom subtypes (sing-box / Xray, outbound / full config). */
+/** A raw JSON profile in one of the two custom subtypes (sing-box outbound / full config). */
 class CustomSettingsActivity : BindingSettingsActivity<Custom>() {
 
     override fun createEntity() = Custom().apply { subtype = Custom.CUSTOM_OUTBOUND }
@@ -23,7 +23,7 @@ class CustomSettingsActivity : BindingSettingsActivity<Custom>() {
 
     /**
      * edit_custom.cpp binds the config text to Checks::CustomConfig, which Custom.validate runs on the untrimmed text;
-     * every issue but the subtype's is about the config, nested Xray paths included.
+     * every issue but the subtype's is about the config.
      */
     override fun issueKey(field: String): String? = if (field == "subtype") null else Key.SERVER_CONFIG
 
@@ -45,7 +45,7 @@ class CustomSettingsActivity : BindingSettingsActivity<Custom>() {
         editConfigPreference?.notifyChanged()
     }
 
-    /** edit_custom.cpp:88-100: sing-box outbound or endpoint, sing-box config, nothing for the Xray subtypes. */
+    /** edit_custom.cpp:88-100: sing-box outbound or endpoint, sing-box config. */
     private fun schemaRoots(subtype: String?): List<String> = when (subtype) {
         Custom.CUSTOM_OUTBOUND -> listOf(SchemaStore.OUTBOUND, SchemaStore.ENDPOINT)
         Custom.CUSTOM_FULL_CONFIG -> listOf(SchemaStore.CONFIG)

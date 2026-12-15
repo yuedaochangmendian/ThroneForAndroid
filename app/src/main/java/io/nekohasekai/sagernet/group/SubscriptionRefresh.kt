@@ -629,7 +629,7 @@ internal object SubscriptionRefresh {
     }
 
     private fun parse(body: String, fileName: String = ""): ProfileImport.Result =
-        ProfileImport.parse(body, SettingsMapper.xrayVlessPreference(), SettingsMapper.buildContext(), fileName)
+        ProfileImport.parse(body, SettingsMapper.buildContext(), fileName)
 
     /** The stored JSON of a type this build cannot parse is kept as is (re-exporting would drop its fields). */
     internal fun contentKey(profile: ProxyEntity): String = SubscriptionReconcile.contentKey(

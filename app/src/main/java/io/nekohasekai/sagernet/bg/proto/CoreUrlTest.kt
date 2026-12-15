@@ -2,11 +2,9 @@ package io.nekohasekai.sagernet.bg.proto
 
 import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.bg.test.TestTags
-import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.completeWith
-import io.nekohasekai.sagernet.outbound.types.Chain
 import io.throneproj.mobile.Instance
 import io.throneproj.mobile.Mobile
 import io.throneproj.mobile.TestRequest
@@ -17,10 +15,10 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * The URL test through the running instance's `proxy` outbound (the stats bar's ISagerNetService.urlTest). With
- * [vpnExit] a failure whose tunnel is up is [ProxyEntity.LATENCY_CONNECT_ONLY]; else one the core marks inconclusive
- * (the default interface was gone or replaced while it ran) is [ProxyEntity.LATENCY_INCONCLUSIVE] (url_test_current,
- * mainwindow_view.cpp:405-433).
+ * The URL test through the running instance's `proxy` outbound (the stats bar's ISagerNetService.urlTest). A failure
+ * the core marks inconclusive (the default interface was gone or replaced while it ran) is
+ * [ProxyEntity.LATENCY_INCONCLUSIVE] (url_test_current, mainwindow_view.cpp:405-433). [vpnExit] is kept for callers
+ * but no longer produces a connect-only verdict.
  */
 suspend fun urlTestCurrent(instance: Instance, core: CoreConfig, url: String, timeoutMs: Int, vpnExit: Boolean): Int {
     val request = TestRequest().apply {
@@ -29,12 +27,10 @@ suspend fun urlTestCurrent(instance: Instance, core: CoreConfig, url: String, ti
         this.timeoutMs = timeoutMs
         maxConcurrency = 1
         core.outboundTags.forEach(::addOutboundTag)
-        if (vpnExit) addVPNEndpointTag(CoreConfig.TAG_PROXY)
     }
     val latency = AtomicInteger(-1)
     val failure = AtomicReference<String?>(null)
     val networkDown = AtomicBoolean(false)
-    val tunnelUp = AtomicBoolean(false)
     TestTags.holding(listOf(TestTags.ofCurrent(core.coreConfig), TestTags.CURRENT)) {
         suspendCancellableCoroutine<Unit> { continuation ->
             Mobile.startURLTest(instance, CoreRuntime.platform, request, object : URLTestHandler {
@@ -47,10 +43,6 @@ suspend fun urlTestCurrent(instance: Instance, core: CoreConfig, url: String, ti
                     }
                 }
 
-                override fun onVPNStatus(tag: String?, connected: Boolean, state: String?, err: String?) {
-                    tunnelUp.set(connected)
-                }
-
                 override fun onDone() {
                     continuation.completeWith(Result.success(Unit))
                 }
@@ -59,7 +51,6 @@ suspend fun urlTestCurrent(instance: Instance, core: CoreConfig, url: String, ti
     }
     val error = failure.get()
     if (error != null && !ProxyEntity.isTestAborted(error)) {
-        if (tunnelUp.get()) return ProxyEntity.LATENCY_CONNECT_ONLY
         if (networkDown.get()) {
             Logs.w("URL test error: $error")
             return ProxyEntity.LATENCY_INCONCLUSIVE
@@ -71,24 +62,13 @@ suspend fun urlTestCurrent(instance: Instance, core: CoreConfig, url: String, ti
 }
 
 /**
- * vpn_exit_endpoint (mainwindow_view.cpp:360-371): [profile] leaves through an OpenVPN or OpenConnect endpoint, a
- * chain through its last hop, so a failed test of its running instance asks for the tunnel verdict of `proxy`.
+ * vpn_exit_endpoint (mainwindow_view.cpp:360-371): no VPN-endpoint protocols remain, so no profile exits through a
+ * tunnel of its own; kept as a constant for the callers in BaseService and ExitIp.
  */
-internal fun exitsThroughVpn(profile: ProxyEntity?): Boolean {
-    val exit = if (profile?.isChain() == true) {
-        (profile.outbound as? Chain)?.list?.lastOrNull()?.let(ProfileManager::getProfile)
-    } else {
-        profile
-    }
-    return exit?.isVpnProfile() == true
-}
+internal fun exitsThroughVpn(profile: ProxyEntity?): Boolean = false
 
-/** What a probe box is started with: the config, its Xray half and the tags to measure. */
+/** What a probe box is started with: the config and the tags to measure. */
 internal fun CoreConfig.applyTo(request: TestRequest) {
     request.coreConfig = coreConfig
-    request.needXray = needXray
-    request.xrayConfig = xrayConfig ?: ""
-    request.xrayOutboundDNSStrategy = xrayDnsStrategy
-    xrayFullConfigs.forEach(request::addXrayFullConfig)
     outboundTags.forEach(request::addOutboundTag)
 }

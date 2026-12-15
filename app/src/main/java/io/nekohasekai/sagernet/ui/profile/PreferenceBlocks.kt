@@ -19,11 +19,8 @@ import io.nekohasekai.sagernet.outbound.common.Ech
 import io.nekohasekai.sagernet.outbound.common.MUX_CUSTOM
 import io.nekohasekai.sagernet.outbound.common.MuxSettings
 import io.nekohasekai.sagernet.outbound.common.QuicChecks
-import io.nekohasekai.sagernet.outbound.common.XRAY_MUX_MAX_COUNT
-import io.nekohasekai.sagernet.outbound.common.XrayMuxSettings
 import io.nekohasekai.sagernet.outbound.common.certificatePinsFromHex
 import io.nekohasekai.sagernet.outbound.common.splitCipherSuites
-import io.nekohasekai.sagernet.outbound.common.xrayXudpProxyUDP443Modes
 import io.nekohasekai.sagernet.outbound.config.DnsServers
 import io.nekohasekai.sagernet.ui.ValidationForm
 import io.nekohasekai.sagernet.validation.Empty
@@ -451,84 +448,6 @@ object MuxBlock {
     }
 }
 
-/**
- * The Xray mux rows, the desktop's XrayMuxSettingsWidget (MuxSettingsWidget.cpp): a profile's Custom mux, and the Xray
- * preset. A row is named by its profile name: concurrency, maxConnections, xudpConcurrency, xudpProxyUDP443.
- */
-object XrayMuxBlock {
-    private val ROWS = listOf("concurrency", "maxConnections", "xudpConcurrency", "xudpProxyUDP443")
-
-    /** Concurrency and XUDP Concurrency: -1 and 0 mean something to Xray, so blank is no value. */
-    val COUNT_RULE = Validation.Rules.int(-1, XRAY_MUX_MAX_COUNT.toLong(), Empty.Required)
-
-    /** Max Connections: blank is 0, no limit. */
-    val MAX_CONNECTIONS_RULE = Validation.Rules.int(0, XRAY_MUX_MAX_COUNT.toLong())
-
-    fun bind(pbm: PreferenceBindingManager, prefix: String = "multiplex") {
-        pbm.muxState(prefix, Rows(prefix))
-    }
-
-    /** XrayMuxSettingsWidget::setSettings / settings: no connection limit shows blank, an unknown UDP/443 mode as Reject. */
-    private class Rows(private val prefix: String) : CustomRows<XrayMuxSettings> {
-        private val store get() = DataStore.profileCacheStore
-
-        private fun number(key: String) = store.getString("$prefix.$key")?.trim()?.toIntOrNull() ?: 0
-
-        override fun write(settings: XrayMuxSettings) {
-            store.putString("$prefix.concurrency", settings.concurrency.toString())
-            store.putString("$prefix.maxConnections", if (settings.max_connections > 0) settings.max_connections.toString() else "")
-            store.putString("$prefix.xudpConcurrency", settings.xudp_concurrency.toString())
-            val mode = settings.xudp_proxy_udp443
-            store.putString("$prefix.xudpProxyUDP443", if (mode in xrayXudpProxyUDP443Modes) mode else xrayXudpProxyUDP443Modes[0])
-        }
-
-        override fun read() = XrayMuxSettings(
-            concurrency = number("concurrency"),
-            max_connections = number("maxConnections"),
-            xudp_concurrency = number("xudpConcurrency"),
-            xudp_proxy_udp443 = store.getString("$prefix.xudpProxyUDP443").orEmpty(),
-        )
-    }
-
-    fun setup(
-        pf: PreferenceFragmentCompat,
-        prefix: String = "multiplex",
-        presets: BuildContext = SettingsMapper.buildContext(),
-    ) = with(pf) {
-        val stateKey = "$prefix.enabled"
-        inputs(pf) { "$prefix.$it" }
-        val rows = ROWS.map { "$prefix.$it" }.toTypedArray()
-        onMenu(stateKey) { setVisible(it == MUX_CUSTOM.toString(), *rows) }
-        presetTriSummary(stateKey, presets.xrayMuxDefaultOn)
-    }
-
-    /** The rows' input types and summaries; [key] maps a row's profile name to the screen's key. */
-    fun inputs(pf: PreferenceFragmentCompat, key: (String) -> String) = with(pf) {
-        signedNumberInput(key("concurrency"), key("xudpConcurrency"))
-        numberInput(key("maxConnections"))
-        findPreference<EditTextPreference>(key("maxConnections"))?.summaryProvider = Preference.SummaryProvider<EditTextPreference> {
-            val text = it.text?.trim().orEmpty()
-            if (text.isEmpty() || text == "0") it.context.getString(R.string.xray_mux_no_limit) else text
-        }
-        // The menu's summary explains the selected mode (the desktop's UDP/443 tooltip).
-        findPreference<ListPreference>(key("xudpProxyUDP443"))?.summaryProvider = Preference.SummaryProvider<ListPreference> {
-            it.context.getString(
-                when (it.value) {
-                    "allow" -> R.string.xray_mux_udp443_allow_sum
-                    "skip" -> R.string.xray_mux_udp443_skip_sum
-                    else -> R.string.xray_mux_udp443_reject_sum
-                },
-            )
-        }
-    }
-
-    /** XrayMuxSettingsWidget::bindValidation: checked while shown, so a profile's rows only under Custom. */
-    fun bindValidation(form: ValidationForm, prefix: String = "multiplex") {
-        form.bind("$prefix.concurrency", COUNT_RULE)
-        form.bind("$prefix.maxConnections", MAX_CONNECTIONS_RULE)
-        form.bind("$prefix.xudpConcurrency", COUNT_RULE)
-    }
-}
 
 /** The QUIC tuning block (`quic.*`) of hysteria, tuic and masque. */
 object QuicBlock {
@@ -608,7 +527,7 @@ object DialBlock {
         pbm.bool("$prefix.reuse_addr")
     }
 
-    /** The one dial field the QUIC protocols' editors show; Xray builds its own dialer, so its editors leave it out. */
+    /** The one dial field the QUIC protocols' editors show. */
     fun bindQuicOpener(pbm: PreferenceBindingManager, prefix: String = "dial") {
         pbm.bool("$prefix.quic_opener")
     }

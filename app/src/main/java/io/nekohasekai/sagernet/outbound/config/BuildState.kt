@@ -6,12 +6,6 @@ import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.types.Custom
-import io.nekohasekai.sagernet.outbound.types.Dnstt
-import io.nekohasekai.sagernet.outbound.types.MasterDns
-import io.nekohasekai.sagernet.outbound.types.OpenConnect
-import io.nekohasekai.sagernet.outbound.types.OpenVpn
-import io.nekohasekai.sagernet.outbound.types.TUNNEL_DNS_NONE
-import io.nekohasekai.sagernet.outbound.types.TUNNEL_DNS_STRICT
 import java.util.TreeMap
 
 /** The tag vocabulary of generate.cpp:43-74. */
@@ -31,7 +25,6 @@ internal object Tags {
     const val DNS_IN = "dns-in"
     const val MIXED_IN = "mixed-in"
     const val TUN_IN = "tun-in"
-    const val XRAY_FULL_CONFIG_IN = Custom.XRAY_FULL_CONFIG_BRIDGE_TAG
 
     const val MAIN_CHAIN_PREFIX = "config"
     const val ROUTE_CHAIN_PREFIX = "route"
@@ -39,7 +32,6 @@ internal object Tags {
     const val SELECTOR_UPSTREAM_PREFIX = "upstream"
     const val CHAIN_SELECTOR = "auto-selector"
     const val TEST_CHAIN_PREFIX = "proxy"
-    const val TEST_XRAY_FULL_PREFIX = "xrayfull"
     const val BRIDGE_PREFIX = "bridge"
 }
 
@@ -56,7 +48,7 @@ internal class DnsRace {
 }
 
 /**
- * bridgeTagFor (generate.cpp): the sing-box inbound the Xray -> sing-box bridge [idx] lands on. Pool members bridging
+ * bridgeTagFor (generate.cpp): the sing-box inbound a chain bridge [idx] lands on. Pool members bridging
  * into one shared upstream repeat its ingress tag, so a repeat takes the count of the ones before it as a suffix.
  */
 internal fun bridgeTagFor(singIngressTags: List<String>, idx: Int): String {
@@ -76,7 +68,7 @@ internal class BridgeConfig(
 
 /**
  * One resolved hop of a chain: the stored profile's outbound, or a synthetic one the generator created (the socks
- * hop into the Xray inbound, generate.cpp:1502-1508, with id -1).
+ * hop into a bridge inbound, generate.cpp:1502-1508, with id -1).
  */
 internal class Hop(val id: Long, val outbound: Outbound)
 
@@ -94,10 +86,9 @@ internal class DomainSelectors {
 
 /**
  * RouteOutboundGroup (generate.cpp): a route outbound's hops wrapped in the landing / front proxy of [group], the
- * route outbound's own group, which a deleted hop then names. [ownXrayInstance]: the outbound is a custom Xray full
- * config, which runs in an Xray instance of its own.
+ * route outbound's own group, which a deleted hop then names.
  */
-internal class RouteOutboundGroup(val hopIds: List<Long>, val group: ChainGroup?, val ownXrayInstance: Boolean = false)
+internal class RouteOutboundGroup(val hopIds: List<Long>, val group: ChainGroup?)
 
 /**
  * BuildPrerequisites (generate.cpp:137-171) as far as Android generates them: no DNS-server hijack selectors, no
@@ -144,42 +135,19 @@ internal fun hopEchResolver(hop: Outbound): String {
 
 /** The per-build state of generate.cpp:180-207 that the sections share; [ports] takes every bridge port reserved. */
 internal class BuildState(val forTest: Boolean, val ports: PortLease) {
-    var singToXrayTransitioned = false
-    var xrayToSingTransitioned = false
-    var proxyUsesXray = false
     val prerequisites = Prerequisites()
 
     var error = ""
     val outbounds = JsonArray()
     val endpoints = JsonArray()
-    val xrayOutbounds = JsonArray()
-    val xrayIngressTags = ArrayList<String>()
     val singIngressTags = ArrayList<String>()
-    val singToXrayBridges = ArrayList<BridgeConfig>()
-    val xrayToSingBridges = ArrayList<BridgeConfig>()
-
-    /** DNS tunnel domains; a loopback stub resolver forwarding them back through the Tun must not reach dns-remote. */
-    val dnsTunnelDomains = ArrayList<String>()
 
     /** dns-ech server tag -> the resolver a hop's ECH fetches its config list through, key-sorted like the desktop's QMap. */
     val echResolvers = TreeMap<String, String>()
 
-    /** OpenVPN / OpenConnect hop tag -> "openvpn" | "openconnect" while its tunnel DNS is on, key-sorted like the desktop's QMap. */
-    val vpnEndpointTags = TreeMap<String, String>()
-
-    /** The tunnel whose DNS takes every query that would go to dns-remote; the last strict main hop wins. */
-    var vpnStrictTag = ""
-
-    /** The tunnels that carry only their advertised routes: as route.final they get the gate rules. */
-    val vpnGateTags = ArrayList<String>()
-
     // BuildConfigResult (generate.h:35-51)
     val coreConfig = JsonObject()
-    var xrayConfig = JsonObject()
-    var isXrayNeeded = false
     var tunIPv4Cidr: String? = null
-    val xrayFullConfigs = ArrayList<String>()
-    var autoSelector: AutoSelectorBuild? = null
     val routeRuleOrigins = ArrayList<RouteRuleOrigin>()
 
     val failed: Boolean get() = error.isNotEmpty()
@@ -190,34 +158,6 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
         if (resolver.isNotEmpty()) echResolvers[echResolverTag(resolver)] = resolver
     }
 
-    /** collectDnsTunnelDomains (generate.cpp). */
-    fun collectDnsTunnelDomains(hop: Outbound) {
-        val domains = when (hop) {
-            is Dnstt -> listOf(hop.domain)
-            is MasterDns -> hop.domains
-            else -> return
-        }
-        for (domain in domains) {
-            // sing-box lower-cases the query name but matches domain_suffix entries verbatim.
-            val name = Hosts.toAceHost(domain.trim()).lowercase().removeSuffix(".")
-            if (name.isNotEmpty() && !dnsTunnelDomains.contains(name)) dnsTunnelDomains.add(name)
-        }
-    }
-
-    /** buildSingboxChain's VPN-endpoint collection (generate_chain.cpp) for a hop rules can name; no auxiliary hops on Android. */
-    fun collectVpnEndpoint(tag: String, hop: Outbound) {
-        val (tunnelDns, gated) = when (hop) {
-            is OpenVpn -> hop.tunnel_dns to hop.only_advertised_routes
-            is OpenConnect -> hop.tunnel_dns to hop.only_advertised_routes
-            else -> return
-        }
-        if (tunnelDns != TUNNEL_DNS_NONE) vpnEndpointTags[tag] = hop.type
-        // Only the main profile owns the remote queries; a routing-rule tunnel keeps to the names it claims.
-        if (tunnelDns == TUNNEL_DNS_STRICT && (tag == Tags.PROXY || tag == Tags.WARP_BYPASS)) vpnStrictTag = tag
-        if (gated) vpnGateTags.add(tag)
-    }
-
-    /** bridgeIngressMismatch (generate.cpp:209-213). */
-    fun bridgeIngressMismatch(): String =
-        if (xrayToSingBridges.size != singIngressTags.size) "xray to sing-box bridges count does not match ingress tags count" else ""
+    /** bridgeIngressMismatch (generate.cpp:209-213): no bridges remain. */
+    fun bridgeIngressMismatch(): String = ""
 }

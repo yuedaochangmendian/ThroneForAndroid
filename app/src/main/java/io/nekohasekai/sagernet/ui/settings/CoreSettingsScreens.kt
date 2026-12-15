@@ -27,7 +27,6 @@ import io.nekohasekai.sagernet.outbound.common.TlsChecks
 import io.nekohasekai.sagernet.ui.GroupSettingsActivity
 import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.ui.profile.MuxBlock
-import io.nekohasekai.sagernet.ui.profile.XrayMuxBlock
 import io.nekohasekai.sagernet.ui.profile.keepUnlistedValue
 import io.nekohasekai.sagernet.ui.test.ServiceCheckSelector
 import io.nekohasekai.sagernet.validation.Empty
@@ -48,12 +47,10 @@ class PresetSettingsFragment : SettingsScreenFragment(R.xml.settings_presets) {
     override fun bind() {
         reloadOn(
             SettingsRegistry.MUX_DEFAULT_ON.key, SettingsRegistry.MUX_PROTOCOL.key, SettingsRegistry.MUX_PADDING.key,
-            SettingsRegistry.XRAY_MUX_DEFAULT_ON.key, SettingsRegistry.XRAY_MUX_XUDP_PROXY_UDP443.key,
             SettingsRegistry.FRAGMENT_DEFAULT_ON.key, SettingsRegistry.TLS_TRICKS_DEFAULT_ON.key,
             SettingsRegistry.UTLS_FINGERPRINT.key, SettingsRegistry.QUIC_DISABLE_PATH_MTU_DISCOVERY.key,
         )
         bindSingBoxMux()
-        bindXrayMux()
 
         // Size and sleep only feed the custom (dialer-level) fragment (dialog_preset_settings.cpp:40-47).
         val implementation = pref<SimpleMenuPreference>(SettingsRegistry.FRAGMENT_IMPLEMENTATION.key)
@@ -145,21 +142,6 @@ class PresetSettingsFragment : SettingsScreenFragment(R.xml.settings_presets) {
         MuxBlock.modeSummary(this, mode.key)
     }
 
-    /** The Xray mux preset, the desktop's XrayMuxSettingsWidget (dialog_preset_settings.cpp:30, 76, 106). */
-    private fun bindXrayMux() {
-        gateInt(SettingsRegistry.XRAY_MUX_CONCURRENCY.key, XrayMuxBlock.COUNT_RULE)
-        gateInt(SettingsRegistry.XRAY_MUX_MAX_CONNECTIONS.key, XrayMuxBlock.MAX_CONNECTIONS_RULE, blankAs = 0)
-        gateInt(SettingsRegistry.XRAY_MUX_XUDP_CONCURRENCY.key, XrayMuxBlock.COUNT_RULE)
-        val keys = mapOf(
-            "concurrency" to SettingsRegistry.XRAY_MUX_CONCURRENCY.key,
-            "maxConnections" to SettingsRegistry.XRAY_MUX_MAX_CONNECTIONS.key,
-            "xudpConcurrency" to SettingsRegistry.XRAY_MUX_XUDP_CONCURRENCY.key,
-            "xudpProxyUDP443" to SettingsRegistry.XRAY_MUX_XUDP_PROXY_UDP443.key,
-        )
-        // After the gates, whose number input is unsigned.
-        XrayMuxBlock.inputs(this) { keys.getValue(it) }
-    }
-
     private fun placeholder(key: String, defaultText: String) {
         pref<EditTextPreference>(key).summaryProvider = DefaultSummaryProvider(defaultText)
     }
@@ -202,23 +184,6 @@ class TestingSettingsFragment : SettingsScreenFragment(R.xml.settings_testing) {
         // A newer desktop's service id stays stored (it runs as "auto" here) instead of being replaced by the menu.
         pref<SimpleMenuPreference>(SettingsRegistry.EXIT_LOOKUP_PROVIDER.key).keepUnlistedValue()
 
-        // Only the URL test treats 0 as its default; the download/upload test would time out at once.
-        gateInt(SettingsRegistry.SPEED_TEST_TIMEOUT_MS.key, { SettingChecks.millis(it, 5000, zeroIsDefault = false) }, reload = false)
-
-        val simpleUrl = pref<EditTextPreference>(SettingsRegistry.SIMPLE_DL_URL.key)
-        simpleUrl.setOnBindEditTextListener { editText ->
-            editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            editText.setSingleLine()
-        }
-        gateText(
-            simpleUrl.key, Validation.Rules.url(SettingChecks.HTTP, Empty.Required), reload = false,
-            invalid = R.string.speed_test_url_invalid, valid = SpeedTestSettings::isValidHttpUrl,
-        )
-        simpleUrl.isEnabled = DataStore.speedTestMode == SpeedTestSettings.SIMPLE_DOWNLOAD
-        pref<SimpleMenuPreference>(SettingsRegistry.SPEED_TEST_MODE.key).setOnPreferenceChangeListener { _, newValue ->
-            simpleUrl.isEnabled = (newValue as String).toIntOrNull() == SpeedTestSettings.SIMPLE_DOWNLOAD
-            true
-        }
         ServiceCheckSelector.bind(pref(ServiceCheckSelector.PREFERENCE_KEY))
     }
 
@@ -255,7 +220,7 @@ class TestingSettingsFragment : SettingsScreenFragment(R.xml.settings_testing) {
 }
 
 /**
- * Logging, statistics, the Clash API, the sing-box API that serves the dashboard, Xray import preference,
+ * Logging, statistics, the Clash API, the sing-box API that serves the dashboard,
  * certificate defaults and the NTP client.
  */
 class CoreSettingsFragment : SettingsScreenFragment(R.xml.settings_core) {
@@ -309,8 +274,8 @@ class CoreSettingsFragment : SettingsScreenFragment(R.xml.settings_core) {
         }
 
         reloadOn(
-            SettingsRegistry.XRAY_LOG_LEVEL.key, SettingsRegistry.ENABLE_STATS.key, SettingsRegistry.SKIP_CERT.key,
-            SettingsRegistry.USE_MOZILLA_CERTS.key, SettingsRegistry.XRAY_USE_SYSTEM_CA.key,
+            SettingsRegistry.ENABLE_STATS.key, SettingsRegistry.SKIP_CERT.key,
+            SettingsRegistry.USE_MOZILLA_CERTS.key,
             SettingsRegistry.NTP_OUTBOUND.key,
         )
 

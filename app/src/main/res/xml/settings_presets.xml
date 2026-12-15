@@ -55,37 +55,6 @@
             app:title="@string/preset_default_on" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="@string/cag_mux_xray">
-        <EditTextPreference
-            app:dialogMessage="@string/xray_mux_concurrency_hint"
-            app:icon="@drawable/ic_baseline_low_priority_24"
-            app:key="xray_mux_concurrency"
-            app:title="@string/preset_concurrency"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:dialogMessage="@string/xray_mux_max_connections_hint"
-            app:icon="@drawable/ic_baseline_low_priority_24"
-            app:key="xray_mux_max_connections"
-            app:title="@string/mux_max_connections" />
-        <EditTextPreference
-            app:dialogMessage="@string/xray_mux_xudp_concurrency_hint"
-            app:icon="@drawable/ic_baseline_low_priority_24"
-            app:key="xray_mux_xudp_concurrency"
-            app:title="@string/xray_mux_xudp_concurrency"
-            app:useSimpleSummaryProvider="true" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
-            app:entries="@array/xray_mux_udp443_entry"
-            app:entryValues="@array/xray_mux_udp443_value"
-            app:icon="@drawable/ic_baseline_block_24"
-            app:key="xray_mux_xudp_proxy_udp443"
-            app:title="@string/xray_mux_xudp_proxy_udp443" />
-        <SwitchPreference
-            app:icon="@drawable/ic_baseline_compare_arrows_24"
-            app:key="xray_mux_default_on"
-            app:summary="@string/preset_xray_mux_default_on_sum"
-            app:title="@string/preset_default_on" />
-    </PreferenceCategory>
-
     <PreferenceCategory app:title="@string/tls_fragment">
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:entries="@array/fragment_implementation_entries"

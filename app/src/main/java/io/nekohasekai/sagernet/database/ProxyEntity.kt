@@ -129,11 +129,6 @@ data class ProxyEntity(
 
     fun isEndpoint(): Boolean = outbound.isEndpoint()
 
-    fun isXray(): Boolean = outbound.isXray()
-
-    /** isVpnProfile (TestRunner.cpp:41-43): an OpenVPN or OpenConnect endpoint, whose tunnel can be up while a probe fails. */
-    fun isVpnProfile(): Boolean = type == "openvpn" || type == "openconnect"
-
     /** The desktop's duplicate key (Profile.cpp:87-90): the JSON link without the tag. */
     fun dedupKey(): String = exportJsonLink(strip = true)
 
@@ -168,10 +163,10 @@ data class ProxyEntity(
     }
 
     /**
-     * TestRunner::applyUrlResult: a result is [latencyMs]; a failed VPN profile whose tunnel is up ([connectOnly]) is
-     * [LATENCY_CONNECT_ONLY], a working result that keeps no error (the desktop logs none for it); a failure while the
-     * local network was down ([inconclusive]) is [LATENCY_INCONCLUSIVE], which keeps no error either; else -1. An
-     * aborted test changes nothing and returns false, so nothing is saved.
+     * TestRunner::applyUrlResult: a result is [latencyMs]; a failure while the local network was down ([inconclusive])
+     * is [LATENCY_INCONCLUSIVE], which keeps no error; else -1. [connectOnly] is kept for callers but no longer writes
+     * [LATENCY_CONNECT_ONLY]; stored -2 rows keep rendering as connect-only. An aborted test changes nothing and
+     * returns false, so nothing is saved.
      */
     fun applyUrlResult(
         latencyMs: Int, error: String, connectOnly: Boolean = false, inconclusive: Boolean = false,
@@ -181,11 +176,6 @@ data class ProxyEntity(
 
             error.isEmpty() -> {
                 recordLatency(latencyMs)
-                testError = null
-            }
-
-            connectOnly -> {
-                recordLatency(LATENCY_CONNECT_ONLY)
                 testError = null
             }
 

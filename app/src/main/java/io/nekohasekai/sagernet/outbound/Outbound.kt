@@ -7,8 +7,6 @@ import io.nekohasekai.sagernet.outbound.common.QuicFields
 import io.nekohasekai.sagernet.outbound.common.TLS_UNSAFE_FINGERPRINT
 import io.nekohasekai.sagernet.outbound.common.Tls
 import io.nekohasekai.sagernet.outbound.common.Transport
-import io.nekohasekai.sagernet.outbound.common.XrayMultiplex
-import io.nekohasekai.sagernet.outbound.common.XrayStreamSetting
 import io.nekohasekai.sagernet.outbound.import.ClashProxy
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
@@ -19,7 +17,6 @@ import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.outbound.link.ParsedLink
 import io.nekohasekai.sagernet.outbound.types.Masque
 import io.nekohasekai.sagernet.outbound.types.Naive
-import io.nekohasekai.sagernet.outbound.types.TrustTunnel
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
@@ -114,7 +111,6 @@ object OutboundChecks {
         // warpmasque falls back to HTTP/2 over TCP unless that is turned off.
         if (out is Masque) return out.http_version == 2 || !out.disable_version_fallback
         if (out.hasQuic()) return false
-        if (out is TrustTunnel) return !out.quic
         if (out is Naive) return !out.quic
         return !out.hasTransport() || out.getTransport().type != "quic"
     }
@@ -176,15 +172,6 @@ abstract class Outbound(@JvmField var type: String) {
 
     /** GetSecurity (Outbound.cpp:72-92): what the profile's own settings give; consumers want [effectiveSecurity]. */
     open fun security(): SecurityInfo {
-        if (isXray()) {
-            val stream = getXrayStream()
-            val transport = if (stream.isXdns()) "XDNS" else displayTransportName(stream.network)
-            return when (stream.security) {
-                "reality" -> SecurityInfo("Reality", transport, SecurityLevel.Secure)
-                "tls" -> SecurityInfo("TLS", transport, SecurityLevel.Secure)
-                else -> SecurityInfo("Raw", transport, SecurityLevel.None)
-            }
-        }
         return securityFromTls(if (hasTransport()) displayTransportName(getTransport().type) else "")
     }
 
@@ -194,8 +181,8 @@ abstract class Outbound(@JvmField var type: String) {
      */
     fun effectiveSecurity(skipCert: Boolean): SecurityInfo {
         var info = security()
-        // TLS::Build and xrayTLS::Build inject skip_cert: naive builds its own TLS object, and custom JSON passes through untouched.
-        if (info.caVerified && (isXray() || (hasTls() && !limitedTls())) && skipCert) {
+        // TLS::Build injects skip_cert: naive builds its own TLS object, and custom JSON passes through untouched.
+        if (info.caVerified && hasTls() && !limitedTls() && skipCert) {
             info = info.copy(label = "Compromised", level = SecurityLevel.Weak, compromised = true)
         }
         if (!info.isDangerous) return info
@@ -229,9 +216,7 @@ abstract class Outbound(@JvmField var type: String) {
         return SecurityInfo("Raw", transport, SecurityLevel.None)
     }
 
-    open fun isXray(): Boolean = false
     open fun isExtraCore(): Boolean = false
-    open fun isXrayFullConfig(): Boolean = false
     open fun hasMux(): Boolean = false
     open fun hasTransport(): Boolean = false
     open fun hasTls(): Boolean = false
@@ -242,15 +227,10 @@ abstract class Outbound(@JvmField var type: String) {
     open fun getQuic(): QuicFields = QuicFields()
     open fun getTransport(): Transport = Transport()
     open fun getMux(): Multiplex = Multiplex()
-    open fun getXrayStream(): XrayStreamSetting = XrayStreamSetting()
-    open fun getXrayMultiplex(): XrayMultiplex = XrayMultiplex()
     open fun isEndpoint(): Boolean = false
     open fun supportsCredentialStrip(): Boolean = false
     open fun stripCredentials() {}
-    open fun buildXray(ctx: BuildContext): BuildResult = BuildResult(JsonObject())
 
-    /** Owns the stream [getXrayStream] returns; a custom Xray outbound runs on Xray but has none. */
-    open fun hasXrayStream(): Boolean = false
 
     /** Base validate's server checks: types without a server of their own, and inputs (port ranges, realm, server lists) that supply it. */
     open fun hasServerEndpoint(): Boolean = true
@@ -295,7 +275,6 @@ abstract class Outbound(@JvmField var type: String) {
         if (hasQuic()) getQuic().validate(issues)
         if (hasMux()) getMux().validate(issues, ctx)
         dial.validate(issues)
-        if (hasXrayStream()) getXrayStream().validate(issues, address, ctx)
     }
 
     /** StripForeignState (Outbound.h): called on every import before [validate]; drops state that only means something on another installation or would run a program. */
@@ -400,10 +379,7 @@ abstract class Outbound(@JvmField var type: String) {
     open fun exportIdentity(): JsonObject {
         if (server.isEmpty()) return exportToJson()
         val obj = jsonObjectOf("server" to server, "server_port" to serverPort)
-        if (isXray()) {
-            val s = getXrayStream().exportIdentity()
-            if (s.isNotEmpty()) obj["stream"] = s
-        } else {
+        run {
             if (hasTls()) {
                 val t = getTls().exportIdentity()
                 if (t.isNotEmpty()) obj["tls"] = t

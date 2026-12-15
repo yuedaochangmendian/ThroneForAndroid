@@ -29,6 +29,13 @@ data class MarkerEntity(
 
         /** Set once the stock test defaults (http gstatic / 5-8s / 10 probes) moved to the current ones. */
         const val TEST_DEFAULTS_2026_12 = "migration.test_defaults_2026_12"
+
+        /**
+         * Set once the upgrade cleanup of profiles the MiChongs core no longer supports has finished (final type set
+         * of tasks 2.6 + 3.8: xrayvless, custom Xray outbound/full config, mieru, trusttunnel, dnstt, masterdns,
+         * openvpn, openconnect, autoselector). A later type-set extension must use a new key so it is scanned again.
+         */
+        const val UNSUPPORTED_PROFILES_REMOVED = "migration.unsupported_profiles_removed"
     }
 
     @androidx.room.Dao

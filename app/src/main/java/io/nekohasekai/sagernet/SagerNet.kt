@@ -21,8 +21,6 @@ import androidx.core.content.getSystemService
 import io.nekohasekai.sagernet.appwidget.Widgets
 import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.bg.SagerConnection
-import io.nekohasekai.sagernet.bg.VpnAuthRuntime
-import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorRuntime
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsMapper
 import io.nekohasekai.sagernet.group.RemoteRouteUpdater
@@ -31,8 +29,8 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.broadcastReceiver
 import io.nekohasekai.sagernet.ktx.isOss
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
-import io.nekohasekai.sagernet.scan.ScannerStartup
 import io.nekohasekai.sagernet.coui.MainActivity
+import io.nekohasekai.sagernet.coui.UnsupportedProfileCleanupFlow
 import io.nekohasekai.sagernet.update.UpdateManager
 import io.nekohasekai.sagernet.utils.*
 import kotlinx.coroutines.DEBUG_PROPERTY_NAME
@@ -61,7 +59,6 @@ class SagerNet : Application(),
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler)
 
         if (isMainProcess || isBgProcess) {
-            SettingsMapper.installOutboundHooks()
             if (isBgProcess) {
                 // The tile, shortcuts, widgets and the boot receiver start the foreground service from here.
                 updateNotificationChannels()
@@ -69,7 +66,6 @@ class SagerNet : Application(),
                 Widgets.push(this)
                 // The core (and its JNI library) is loaded in the :bg process only.
                 CoreRuntime.setup(this)
-                AutoSelectorRuntime.install()
                 // Warm the default-network cache so a box's interface monitor gets its interface synchronously.
                 runOnDefaultDispatcher {
                     DefaultNetworkListener.start(this@SagerNet) {
@@ -112,8 +108,8 @@ class SagerNet : Application(),
             runOnDefaultDispatcher { File(filesDir, "custom_icon").deleteRecursively() }
             RemoteRouteUpdater.schedule()
             SubscriptionScheduler.schedule()
-            ScannerStartup.start()
             Widgets.watchSelection(this)
+            UnsupportedProfileCleanupFlow.start()
         }
 
         if (BuildConfig.DEBUG) {
@@ -217,10 +213,6 @@ class SagerNet : Application(),
                             PlatformNotifications.CHANNEL_WARNINGS,
                             application.getText(R.string.channel_warnings),
                             NotificationManager.IMPORTANCE_DEFAULT
-                        ), NotificationChannel(
-                            VpnAuthRuntime.CHANNEL,
-                            application.getText(R.string.channel_vpn_sign_in),
-                            NotificationManager.IMPORTANCE_HIGH
                         )
                     )
                 )

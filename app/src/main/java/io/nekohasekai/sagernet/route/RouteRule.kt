@@ -726,22 +726,13 @@ class RouteRule {
             if (profiles == null) return ""
             val ent = profiles.get(id) ?: return vtr(R.string.validation_route_outbound_missing)
             val name = ent.displayName()
-            if (ent.isXrayFullConfig()) {
-                val group = profiles.groupOf(id)
-                if (group != null && (group.landingProxyId > 0 || group.frontProxyId > 0)) {
-                    return vtr(R.string.validation_route_outbound_xray_full_config_group)
-                }
-                return ""
-            }
             if (unroutable(ent)) return vtr(R.string.validation_route_outbound_unroutable, name)
-            if (ent.type == "autoselector") return vtr(R.string.validation_route_outbound_selector)
             if (ent.type != "chain") return ""
             val hops = TypeAccess.chainHops(ent)
             if (hops.isEmpty()) return vtr(R.string.validation_route_outbound_chain_empty, name)
             for (hopId in hops) {
                 val hop = profiles.get(hopId)
                 if (hop == null || hop.type == "chain" || unroutable(hop)) return vtr(R.string.validation_route_outbound_chain_hop, name)
-                if (hop.type == "autoselector") return vtr(R.string.validation_route_outbound_chain_selector, name)
             }
             return ""
         }
@@ -749,7 +740,7 @@ class RouteRule {
         /** SingboxOptions::SniffProtocols (Const.hpp), with ntp. */
         val SNIFF_PROTOCOLS = listOf("tls", "http", "quic", "dns", "stun", "bittorrent", "dtls", "ssh", "rdp", "ntp")
 
-        private fun unroutable(o: Outbound): Boolean = o.isExtraCore() || o.isXrayFullConfig() || TypeAccess.isCustomFullConfig(o)
+        private fun unroutable(o: Outbound): Boolean = o.isExtraCore() || TypeAccess.isCustomFullConfig(o)
 
         /** "host:1234", not an IPv6 address. */
         private fun hasPortSuffix(text: String): Boolean {

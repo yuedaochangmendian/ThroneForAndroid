@@ -482,7 +482,7 @@ class Hysteria : Outbound("hysteria") {
         val range = xrayRange(interval)
         val text = jsonNumberText(interval)
         if (range == null) {
-            acceptOptional("$field.interval", vtr(R.string.validation_hysteria_xray_interval), text)
+            acceptOptional("$field.interval", vtr(R.string.validation_hysteria_compat_interval), text)
         } else if (range.first < 5 && range.second > 0) {
             // Xray refuses these as well.
             acceptOptional("$field.interval", vtr(R.string.validation_hysteria_hop_minimum), text)
@@ -506,7 +506,7 @@ class Hysteria : Outbound("hysteria") {
             obfs = JsonValues.toStringValue(jsonField(settings, "password"))
             obfs_type = if (gecko) "gecko" else "salamander"
         } else if (gecko && obfs_type == "salamander") {
-            ParseDiag.warn(field, vtr(R.string.validation_hysteria_xray_gecko), sizeText)
+            ParseDiag.warn(field, vtr(R.string.validation_hysteria_compat_gecko), sizeText)
             obfs_type = "gecko"
         }
         if (gecko && obfs_type == "gecko" && min_packet_size == 0 && max_packet_size == 0) {
@@ -525,7 +525,7 @@ class Hysteria : Outbound("hysteria") {
         var congestion = QtStrings.trimmed(JsonValues.toStringValue(jsonField(params, "congestion"))).lowercase()
         if (!keep("$at.congestion", congestion, Validation.Rules.oneOf(listOf("brutal", "force-brutal", "bbr", "reno")))) congestion = ""
         // The link's own upmbps already picks Brutal for clients that ignore finalmask.
-        if (congestion == "reno" && up_mbps == 0) ParseDiag.warn("$at.congestion", vtr(R.string.validation_hysteria_xray_reno), congestion)
+        if (congestion == "reno" && up_mbps == 0) ParseDiag.warn("$at.congestion", vtr(R.string.validation_hysteria_compat_reno), congestion)
         // sing-box sends with Brutal whenever up is set, so BBR and Reno leave brutalUp out.
         if (up_mbps == 0 && congestion != "bbr" && congestion != "reno") up_mbps = xrayBandwidth("$at.brutalUp", jsonField(params, "brutalUp"))
         if (down_mbps == 0) down_mbps = xrayBandwidth("$at.brutalDown", jsonField(params, "brutalDown"))
@@ -567,7 +567,7 @@ class Hysteria : Outbound("hysteria") {
             if (type == "salamander") {
                 // A second one would obfuscate twice.
                 if (salamander) {
-                    ParseDiag.error(field, vtr(R.string.validation_xray_mask_needed), type)
+                    ParseDiag.error(field, vtr(R.string.validation_link_mask_needed), type)
                     continue
                 }
                 salamander = true
@@ -578,13 +578,13 @@ class Hysteria : Outbound("hysteria") {
                 val ports = xrayPorts(jsonField(settings, "remotePorts"))
                 // intervalLocal alone only renews the local socket.
                 if (ports.isEmpty() || !(modes.contains("intervalremote") || modes.contains("perconnremote"))) {
-                    ParseDiag.warn(field, vtr(R.string.validation_xray_mask_dropped), type)
+                    ParseDiag.warn(field, vtr(R.string.validation_link_mask_dropped), type)
                     continue
                 }
                 finalmaskHops("$field.settings", ports, jsonField(settings, "interval"), modes.contains("intervalremote"))
                 val ips = jsonField(settings, "remoteIPs") as? JsonArray
                 if (ips != null && ips.isNotEmpty()) {
-                    ParseDiag.warn("$field.settings.remoteIPs", vtr(R.string.validation_hysteria_xray_remote_ips), ips.joinToString(",") { JsonValues.toStringValue(it) })
+                    ParseDiag.warn("$field.settings.remoteIPs", vtr(R.string.validation_hysteria_compat_remote_ips), ips.joinToString(",") { JsonValues.toStringValue(it) })
                 }
             }
         }

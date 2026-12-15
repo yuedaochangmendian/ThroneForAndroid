@@ -26,7 +26,6 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.theme.ThemeController
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
-import io.nekohasekai.sagernet.bg.VpnAuthClient
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.backup.BackupEntry
@@ -85,6 +84,11 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /** The SAF picker of the one-time unsupported-profile cleanup's automatic backup. */
+    private val unsupportedCleanupSave = registerForActivityResult(io.nekohasekai.sagernet.ui.SaveDocument("application/octet-stream")) { uri ->
+        UnsupportedProfileCleanupFlow.onBackupSaved(uri)
+    }
+
     private val backupRestore = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runOnDefaultDispatcher {
             try {
@@ -130,6 +134,7 @@ class MainActivity : FragmentActivity() {
 
         if (savedInstanceState == null) {
             firstStart.start()
+            UnsupportedProfileCleanupFlow.start()
             intent?.let(::handleImportIntent)
             intent?.let(::handleNavigationIntent)
             if (intent?.getBooleanExtra(PlatformNotifications.EXTRA_WIFI_PERMISSION, false) == true) {
@@ -182,7 +187,7 @@ class MainActivity : FragmentActivity() {
             }
         }
         if (pendingPickType) {
-            val types = listOf("shadowsocks","vmess","vless","trojan","hysteria","tuic","anytls","shadowtls","ssh","naive","mieru","snell","wireguard","trusttunnel","dnstt","masterdns","direct","masque","openvpn","openconnect","socks","http","xrayvless","chain","autoselector","custom")
+            val types = listOf("shadowsocks","vmess","vless","trojan","hysteria","tuic","anytls","shadowtls","ssh","naive","snell","wireguard","direct","masque","socks","http","chain","custom")
             CouiChoiceDialog(
                 show = true,
                 title = getString(R.string.add_profile),
@@ -243,6 +248,14 @@ class MainActivity : FragmentActivity() {
             )
             null -> Unit
         }
+        UnsupportedProfileCleanupDialogs(onLaunchSave = { name ->
+            try {
+                unsupportedCleanupSave.launch(name)
+            } catch (e: Exception) {
+                io.nekohasekai.sagernet.ktx.Logs.w(e)
+                UnsupportedProfileCleanupFlow.onBackupSaved(null)
+            }
+        })
         val importConfirm = pendingProfileImport
         if (importConfirm != null) {
             CouiConfirmDialog(
@@ -288,7 +301,6 @@ class MainActivity : FragmentActivity() {
                                     SettingsTarget.Subscriptions -> Route.Subscriptions
                                     SettingsTarget.Core -> Route.Core
                                     SettingsTarget.Warp -> Route.Warp
-                                    SettingsTarget.XrayGeo -> Route.XrayGeo
                                     SettingsTarget.Backup -> Route.Backup
                                     SettingsTarget.WebDav -> Route.WebDav
                                     SettingsTarget.About -> Route.About
@@ -456,9 +468,6 @@ class MainActivity : FragmentActivity() {
                 entry<Route.Warp> {
                     XmlSettingsPage("WARP", R.xml.settings_warp, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
                 }
-                entry<Route.XrayGeo> {
-                    XmlSettingsPage(stringResource(R.string.xray_geo_assets), R.xml.settings_xray_geo, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
-                }
                 entry<Route.Backup> {
                     BackupPage(
                         onBack = { nav.pop() },
@@ -478,9 +487,6 @@ class MainActivity : FragmentActivity() {
                             moveTaskToBack(true)
                         }
                     })
-                }
-                entry<Route.VpnAuth> { route ->
-                    VpnAuthPage(tag = route.tag, onDone = { nav.pop() })
                 }
             }
         }
@@ -541,7 +547,7 @@ class MainActivity : FragmentActivity() {
         if (nav == null) {
             // Before the first composition: the shell consumes it once the nav controller exists.
             if (intent.getBooleanExtra(EXTRA_SWITCH, false) || intent.getBooleanExtra(EXTRA_UPDATE, false) ||
-                intent.getBooleanExtra(EXTRA_SCAN, false) || intent.getBooleanExtra(EXTRA_VPN_AUTH, false)
+                intent.getBooleanExtra(EXTRA_SCAN, false)
             ) {
                 pendingNavigation = intent
             }
@@ -554,10 +560,6 @@ class MainActivity : FragmentActivity() {
             }
             intent.getBooleanExtra(EXTRA_UPDATE, false) -> nav.push(Route.Update)
             intent.getBooleanExtra(EXTRA_SCAN, false) -> nav.push(Route.Scanner)
-            intent.getBooleanExtra(EXTRA_VPN_AUTH, false) -> {
-                val tag = intent.getStringExtra(EXTRA_VPN_AUTH_TAG)
-                if (tag != null) nav.push(Route.VpnAuth(tag))
-            }
         }
     }
 
@@ -606,7 +608,6 @@ class MainActivity : FragmentActivity() {
         val result = try {
             io.nekohasekai.sagernet.outbound.`import`.ProfileImport.parse(
                 link,
-                io.nekohasekai.sagernet.database.SettingsMapper.xrayVlessPreference(),
                 io.nekohasekai.sagernet.database.SettingsMapper.buildContext(),
             )
         } catch (e: Exception) {
@@ -619,18 +620,6 @@ class MainActivity : FragmentActivity() {
             pendingProfileImport = profile.displayName() to link
         }
     }
-
-    override fun onStart() {
-        super.onStart()
-        promptVpnSignIn()
-    }
-
-    private fun promptVpnSignIn() {
-        val challenge = VpnAuthClient.unprompted() ?: return
-        VpnAuthClient.markPrompted(challenge)
-        pendingNav?.push(Route.VpnAuth(challenge.tag))
-    }
-
 
     /** The action rows of the settings screens: system settings intents, the JSON editors, the WARP entry. */
     private fun handleSettingsAction(row: SettingRow, nav: io.github.suqi8.coui.kmp.nav.core.NavController) {
@@ -647,7 +636,6 @@ class MainActivity : FragmentActivity() {
             }
             "settingsWarp" -> nav.push(Route.Warp)
             "dnsAdvanced" -> nav.push(Route.DnsAdvanced)
-            "xrayGeoAssets" -> nav.push(Route.XrayGeo)
             "routeProfiles" -> nav.push(Route.RouteProfiles)
             "currentRouteProfile" -> nav.push(Route.RouteProfiles)
             "tunRestoreRanges" -> {
@@ -698,12 +686,6 @@ class MainActivity : FragmentActivity() {
         /** Open the QR scanner (the launcher shortcut). */
         const val EXTRA_SCAN = "openScan"
 
-        /** Open the VPN sign-in prompt of [EXTRA_VPN_AUTH_TAG] (its notification). */
-        const val EXTRA_VPN_AUTH = "openVpnAuth"
-
-        /** The endpoint whose sign-in prompt to open (the View activity's extra key, kept for pending notifications). */
-        const val EXTRA_VPN_AUTH_TAG = "endpointTag"
-
         /** The notification's switch action: the picker, then back out of the app. */
         fun switchIntent(context: android.content.Context): Intent =
             Intent(context, MainActivity::class.java)
@@ -720,13 +702,6 @@ class MainActivity : FragmentActivity() {
         fun scanIntent(context: android.content.Context): Intent =
             Intent(context, MainActivity::class.java)
                 .putExtra(EXTRA_SCAN, true)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-
-        /** The VPN sign-in notification's tap target. */
-        fun vpnAuthIntent(context: android.content.Context, tag: String): Intent =
-            Intent(context, MainActivity::class.java)
-                .putExtra(EXTRA_VPN_AUTH, true)
-                .putExtra(EXTRA_VPN_AUTH_TAG, tag)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
     }
 }

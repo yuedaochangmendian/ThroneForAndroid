@@ -14,6 +14,7 @@ import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.SortInput
+import io.nekohasekai.sagernet.database.UnsupportedProfiles
 import io.nekohasekai.sagernet.database.backup.DesktopSchema.ENTITY_IDS
 import io.nekohasekai.sagernet.database.backup.DesktopSchema.GROUPS
 import io.nekohasekai.sagernet.database.backup.DesktopSchema.GROUPS_ORDER
@@ -27,9 +28,7 @@ import io.nekohasekai.sagernet.database.backup.DesktopSchema.ROUTE_RULES
 import io.nekohasekai.sagernet.database.backup.DesktopSchema.SETTINGS
 import io.nekohasekai.sagernet.group.RemoteRouteUpdater
 import io.nekohasekai.sagernet.group.SubscriptionScheduler
-import io.nekohasekai.sagernet.scan.EndpointSources
 import io.nekohasekai.sagernet.scan.IpListUpdater
-import io.nekohasekai.sagernet.scan.ScannerStartup
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
@@ -88,9 +87,7 @@ object BackupRestore {
                 if (choice.profiles || choice.settings) SubscriptionScheduler.schedule()
                 if (choice.settings) RemoteRouteUpdater.schedule()
                 if (choice.ipLists) {
-                    ScannerStartup.ensureDefaults()
                     IpListUpdater.schedule()
-                    EndpointSources.invalidateDisplayCache()
                 }
             }
             return warnings
@@ -248,6 +245,16 @@ object BackupRestore {
         }
 
         val profiles = stageTable(bak, main, PROFILES, "`id`", warnings, extra = listOf("user_order"))
+        // A profile whose type the core no longer supports is discarded silently (no InvalidOutbound row).
+        val typeIndex = profiles.index("type")
+        val jsonIndex = profiles.index("outbound_json")
+        if (typeIndex >= 0) {
+            profiles.rows.removeAll { row ->
+                val type = row[typeIndex] as? String ?: ""
+                val json = if (jsonIndex >= 0) row[jsonIndex] as? String else null
+                UnsupportedProfiles.isUnsupported(type, json)
+            }
+        }
         val profileId = profiles.index("id")
         val gid = profiles.index("gid")
         var moved = 0

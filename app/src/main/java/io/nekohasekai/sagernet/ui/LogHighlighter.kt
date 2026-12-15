@@ -27,8 +27,8 @@ enum class LogLevel { DEBUG, INFO, WARN, ERROR }
  * after these.
  *
  * Android's lines are CoreLog's "yyyy/MM/dd HH:mm:ss " and the "[Level] " of the core's sink or of Logs, followed by a
- * sing-box line ("[test] " first from a probe box), "xray: " and an Xray message, or the app's "[Tag] " and text. That
- * bracket is the level word; the sing-box or Xray level after it repeats it, so it is muted. Lines without it (stack
+ * sing-box line ("[test] " first from a probe box), or the app's "[Tag] " and text. That
+ * bracket is the level word; the sing-box level after it repeats it, so it is muted. Lines without it (stack
  * trace continuations) go through the desktop's parsers.
  *
  * Reuses its matchers from line to line: one instance per view, on the main thread.
@@ -41,21 +41,16 @@ class LogHighlighter(private val palette: LogPalette) {
             """^(?:([+-]\d{4} \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?) )?(TRACE|DEBUG|INFO|WARN|ERROR|FATAL|PANIC)(?=[\[ ]|$)(\[\d+\])? ?(?:(\[(\d+) \d[\d.m]*s\]) )?(?:[a-z][\w-]*(?:/[\w-]+)?(?:\[[^\]]*\])?: )?"""
         )
 
-        // Xray and Go's standard logger: "yyyy/mm/dd hh:mm:ss[.us]", optional "[Level]", "[id]" and "component/path: ".
-        val XRAY: Pattern = Pattern.compile(
+        // Go's standard logger: "yyyy/mm/dd hh:mm:ss[.us]", optional "[Level]", "[id]" and "component/path: ".
+        val GO_STD: Pattern = Pattern.compile(
             """^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?) (?:\[(Debug|Info|Warning|Error)\] )?(?:(\[(\d+)\]) )?(?:(?:[\w-]+/)+[\w-]+: )?"""
         )
 
         val THRONE: Pattern = Pattern.compile("""^\[([A-Za-z][A-Za-z ]{0,20})\] """)
 
-        // CoreLog's time, whole seconds unlike Xray's own, and the level the sink or Logs wrote the line at.
+        // CoreLog's time, whole seconds, and the level the sink or Logs wrote the line at.
         val ANDROID: Pattern = Pattern.compile(
             """^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) (\[(Trace|Debug|Info|Warning|Error|Fatal|Panic)\]) """
-        )
-
-        // The sink's Xray message: optional "[Level]", "[id]" and "component/path: ".
-        val XRAY_MESSAGE: Pattern = Pattern.compile(
-            """^(?:(\[(?:Debug|Info|Warning|Error)\]) )?(?:(\[(\d+)\]) )?(?:(?:[\w-]+/)+[\w-]+: )?"""
         )
 
         // The class Logs tags the app's own lines with.
@@ -116,14 +111,12 @@ class LogHighlighter(private val palette: LogPalette) {
         }
 
         const val PROBE = "[test] "
-        const val XRAY_SOURCE = "xray: "
     }
 
     private val singBox = SING_BOX.matcher("")
-    private val xray = XRAY.matcher("")
+    private val goStd = GO_STD.matcher("")
     private val throne = THRONE.matcher("")
     private val envelope = ANDROID.matcher("")
-    private val xrayMessage = XRAY_MESSAGE.matcher("")
     private val appTag = APP_TAG.matcher("")
     private val tokens = BODY_TOKENS.matcher("")
     private val addresses = ADDRESS.matcher("")
@@ -243,7 +236,7 @@ class LogHighlighter(private val palette: LogPalette) {
                 bodyStart = throne.end()
             }
 
-            first.isDigit() -> if (envelope.reset(line).lookingAt()) parseAndroid(line) else parseXray(line)
+            first.isDigit() -> if (envelope.reset(line).lookingAt()) parseAndroid(line) else parseGoStd(line)
 
             isSingBoxStart(first) -> if (singBox.reset(line).lookingAt()) {
                 time(singBox, 1)
@@ -259,17 +252,17 @@ class LogHighlighter(private val palette: LogPalette) {
         }
     }
 
-    private fun parseXray(line: String) {
-        if (!xray.reset(line).lookingAt()) return
-        time(xray, 1)
-        if (xray.start(2) >= 0) {
-            level = levelOf(line, xray.start(2), xray.end(2))
-            wordStart = xray.start(2)
-            wordEnd = xray.end(2)
+    private fun parseGoStd(line: String) {
+        if (!goStd.reset(line).lookingAt()) return
+        time(goStd, 1)
+        if (goStd.start(2) >= 0) {
+            level = levelOf(line, goStd.start(2), goStd.end(2))
+            wordStart = goStd.start(2)
+            wordEnd = goStd.end(2)
         }
-        meta(xray, 3)
-        id(xray, 4)
-        bodyStart = xray.end()
+        meta(goStd, 3)
+        id(goStd, 4)
+        bodyStart = goStd.end()
     }
 
     private fun parseAndroid(line: String) {
@@ -280,15 +273,7 @@ class LogHighlighter(private val palette: LogPalette) {
         var at = envelope.end()
         if (line.startsWith(PROBE, at)) at += PROBE.length
         bodyStart = at
-        if (line.startsWith(XRAY_SOURCE, at)) {
-            bodyStart = at + XRAY_SOURCE.length
-            val message = xrayMessage.reset(line).region(bodyStart, line.length)
-            if (!message.lookingAt()) return
-            meta(message, 1)
-            meta(message, 2)
-            id(message, 3)
-            bodyStart = message.end()
-        } else if (at < line.length && isSingBoxStart(line[at]) &&
+        if (at < line.length && isSingBoxStart(line[at]) &&
             singBox.reset(line).region(at, line.length).lookingAt()
         ) {
             for (group in 1..4) meta(singBox, group)

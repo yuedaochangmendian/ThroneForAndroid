@@ -291,12 +291,7 @@ private fun SettingRowView(
             )
         }
         SettingRow.Kind.ACTION -> {
-            // The geo-assets download row carries the official progress capsule while it runs.
-            if (row.key == "xrayGeoDownload") {
-                GeoDownloadRow(row = row, enabled = !disabled)
-            } else {
-                ArrowPreference(title = row.title, summary = row.summary, enabled = !disabled, onClick = onAction)
-            }
+            ArrowPreference(title = row.title, summary = row.summary, enabled = !disabled, onClick = onAction)
         }
         SettingRow.Kind.CATEGORY -> { /* headers are sections */ }
     }
@@ -306,4 +301,4 @@ private fun SettingRowView(
 private val SWITCH_OPENS_PAGE = setOf("proxyApps")
 
 /** Short menus that still open the dialog (a wrong tap must not silently change the log level). */
-private val MENU_ALWAYS_DIALOG = setOf("log_level", "xray_log_level")
+private val MENU_ALWAYS_DIALOG = setOf("log_level")

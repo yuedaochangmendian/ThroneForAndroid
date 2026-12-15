@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.bg.test
 
 import io.nekohasekai.sagernet.bg.ProfileValidator
-import io.nekohasekai.sagernet.bg.XrayGeoAssets
 import io.nekohasekai.sagernet.bg.proto.CoreConfig
 import io.nekohasekai.sagernet.bg.proto.CoreConfigs
 import io.nekohasekai.sagernet.bg.proto.applyTo
@@ -31,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal const val TEST_BATCH_SIZE = 100
 
 /**
- * Probes of one batch running at once (the desktop pool allows 10). Every probe is a whole sing-box, plus Xray when
+ * Probes of one batch running at once (the desktop pool allows 10). Every probe is a whole sing-box;
  * needed, next to the running VPN instance in :bg, and a custom full config brings its own DNS, routes and rule-sets:
  * three keeps the peak around a few hundred MB on 2-4 GB phones while slow probes still overlap.
  */
@@ -123,66 +122,6 @@ internal class ProbeResult(
 )
 
 /** A candidate kept out of a test build: [invalid] when its config fails the core check, else it cannot be measured. */
-internal class Excluded(@JvmField val profileId: Long, @JvmField val reason: String, @JvmField val invalid: Boolean)
-
-/**
- * What the build of [profiles] must leave out: the custom Xray full configs among them first get the geo assets their
- * rules read, then IsValid's core check (generate.cpp:2493-2510), as one config that cannot start takes the whole
- * probe box down with it. A missing asset leaves its profile unmeasured, never failed: it says nothing about the
- * server, and failed results feed auto_clear_unavailable.
- */
-internal suspend fun TestSession.screenXrayFullConfigs(profiles: List<ProxyEntity>): List<Excluded> {
-    // The type first: reading outbound parses the profile and keeps the result on it for the rest of the sweep.
-    val candidates = profiles.mapNotNull { profile ->
-        if (profile.type != "custom") return@mapNotNull null
-        (profile.outbound as? Custom)?.takeIf { it.isXrayFullConfig() }?.let { profile to it }
-    }
-    if (candidates.isEmpty() || cancelled) return emptyList()
-    val excluded = ArrayList<Excluded>()
-    val needs = withContext(Dispatchers.IO) {
-        candidates.associate { (profile, custom) -> profile.id to XrayGeoAssets.needed(listOf(custom.config)) }
-    }
-    val missing = withContext(Dispatchers.IO) { XrayGeoAssets.missing(needs.values.flatten().toSet()) }
-    val failures = if (missing.isEmpty()) emptyMap<String, String>() else ensureAssets(missing)
-    val checked = candidates.filter { (profile, _) ->
-        val failure = needs[profile.id].orEmpty().firstNotNullOfOrNull { failures[it] } ?: return@filter true
-        excluded.add(Excluded(profile.id, failure, invalid = false))
-        false
-    }
-    if (cancelled) return excluded
-    val permits = Semaphore(CHECK_PARALLELISM)
-    val verdicts = coroutineScope {
-        checked.map { (profile, custom) ->
-            async(Dispatchers.IO) { permits.withPermit { ProfileValidator.xrayFullConfigError(custom.config) } }
-        }.awaitAll()
-    }
-    for ((index, error) in verdicts.withIndex()) {
-        if (error == null) continue
-        val (profile, custom) = checked[index]
-        val geo = XrayGeoAssets.describeFailure(error, profile.displayName())
-        if (geo != null) {
-            assetProblem(geo)
-            excluded.add(Excluded(profile.id, geo, invalid = false))
-        } else {
-            excluded.add(Excluded(profile.id, "Invalid Xray ent ${custom.name}: $error", invalid = true))
-        }
-    }
-    return excluded
-}
-
-/**
- * The probe box's own Xray config reads geo assets too when a group's front proxy is a custom Xray full config; a
- * failure is left to the core, which fails the profiles dialing that config, and the session leaves them unmeasured.
- */
-internal suspend fun TestSession.ensureSharedXrayAssets(xrayConfig: String?) {
-    if (xrayConfig == null || cancelled) return
-    val missing = withContext(Dispatchers.IO) { XrayGeoAssets.missing(XrayGeoAssets.needed(listOf(xrayConfig))) }
-    if (missing.isNotEmpty()) ensureAssets(missing)
-}
-
-/** Parallel core checks of Xray full configs (ProfileValidator's parallelism). */
-private const val CHECK_PARALLELISM = 4
-
 /**
  * runLatencyGroup (TestRunner.cpp:307-406) for URL, IP and service tests: batches of [batchSize] profiles, one test
  * build each, its probes at most [MAX_PARALLEL_PROBES] at a time; results are reported in arrival order, a chunk per
@@ -211,14 +150,7 @@ internal abstract class LatencySweep(protected val session: TestSession) {
     }
 
     private suspend fun runBatch(batch: List<ProxyEntity>) = coroutineScope {
-        val excluded = session.screenXrayFullConfigs(batch)
-        if (excluded.isNotEmpty()) {
-            report(excluded.map {
-                if (it.invalid) invalid(it.profileId, it.reason) else ProbeResult(it.profileId, error = it.reason, measured = false)
-            })
-        }
-        val left = excluded.mapTo(HashSet()) { it.profileId }
-        val ids = batch.map { it.id }.filter { it !in left }
+        val ids = batch.map { it.id }
         if (ids.isEmpty()) return@coroutineScope
         val results = Channel<ProbeResult>(Channel.UNLIMITED)
         val gate = Semaphore(MAX_PARALLEL_PROBES)
@@ -268,7 +200,6 @@ internal abstract class LatencySweep(protected val session: TestSession) {
             for ((id, reason) in generated.skipped) {
                 results.trySend(if (isSkipReason(reason)) ProbeResult(id, error = reason, measured = false) else invalid(id, reason))
             }
-            session.ensureSharedXrayAssets(generated.xrayConfig)
             coroutineScope {
                 for (probe in TestProbe.plan(generated)) launch {
                     val failure = TestTags.holding(probe.reportedTags()) {

@@ -12,8 +12,7 @@ import io.nekohasekai.sagernet.validation.Validation
 
 /**
  * One screen for the three sing-box V2Ray-family types (vmess, vless, trojan): the same transport, TLS and
- * multiplex blocks, and a type-specific credential / option subset. The VLESS `encryption` field is Xray-only and
- * lives on [XrayVlessSettingsActivity].
+ * multiplex blocks, and a type-specific credential / option subset.
  */
 abstract class StandardV2RaySettingsActivity<T : Outbound> : BindingSettingsActivity<T>() {
 

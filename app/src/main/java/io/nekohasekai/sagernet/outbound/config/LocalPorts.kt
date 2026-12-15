@@ -9,10 +9,9 @@ import java.net.ServerSocket
 import java.security.SecureRandom
 
 /**
- * The loopback ports a generated config listens on once its box or probe runs, held until [close]. Xray sets
- * SO_REUSEPORT on its listeners, so two live configs of this process dealt the same port would both bind it and
- * cross-wire their traffic: no port is dealt again while a lease holds it. The owner of the box closes the lease with
- * it; a build given none leases for its own duration only.
+ * The loopback ports a generated config listens on once its box or probe runs, held until [close]. Two live configs
+ * of this process dealt the same port would cross-wire their traffic: no port is dealt again while a lease holds it.
+ * The owner of the box closes the lease with it; a build given none leases for its own duration only.
  */
 class PortLease : Closeable {
     internal val ports = ArrayList<Int>()

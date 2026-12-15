@@ -138,54 +138,17 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
         return scanError(proxyList.map { it.outbound })
     }
 
-    /** edit_chain.cpp editChainScanError: the hops above an auto selector and the ones below it are built as two separate chains. */
-    private fun scanError(topFirst: List<Outbound>): String {
-        var selectorAt = -1
-        for ((i, hop) in topFirst.withIndex()) {
-            if (hop.type != "autoselector") continue
-            if (selectorAt >= 0) return getString(R.string.validation_chain_selector_twice)
-            selectorAt = i
-        }
-        if (selectorAt < 0) return segmentError(topFirst)
-        if (topFirst.any { it.isXrayFullConfig() || (it as? Custom)?.isFullConfig() == true }) {
-            return getString(R.string.validation_chain_selector_custom)
-        }
-        // The selector stays in the lower part: an Xray hop below it switches back to sing-box to reach it.
-        return segmentError(topFirst.subList(selectorAt, topFirst.size)).ifEmpty { segmentError(topFirst.subList(0, selectorAt)) }
-    }
+    /** edit_chain.cpp editChainScanError: the chain scan over the hops. */
+    private fun scanError(topFirst: List<Outbound>): String = segmentError(topFirst)
 
     /**
      * edit_chain.cpp editChainSegmentError: generate.cpp's chain scan over the build order, which reads the list
      * bottom-up. The extra-core rules are left out, Android has no extra cores.
      */
     private fun segmentError(topFirst: List<Outbound>): String {
-        val count = topFirst.size
-        var xrayFullConfigs = 0
-        var xrayFullConfigIndex = -1
-        var xrayHops = 0
-        var transitions = 0
-        var customFullConfig = false
-        var inXray = false
-        for (k in 0 until count) {
-            val hop = topFirst[count - 1 - k]
-            val xray = hop.isXray()
-            if (xray != inXray) transitions++
-            inXray = xray
-            if (hop.isXrayFullConfig()) {
-                xrayFullConfigs++
-                xrayFullConfigIndex = k
-            }
-            if (xray) xrayHops++
-            if ((hop as? Custom)?.isFullConfig() == true) customFullConfig = true
+        for (hop in topFirst) {
+            if ((hop as? Custom)?.isFullConfig() == true) return getString(R.string.validation_chain_custom_full_config)
         }
-        if (customFullConfig) return getString(R.string.validation_chain_custom_full_config)
-        if (xrayFullConfigs > 1) return getString(R.string.validation_chain_xray_full_configs)
-        if (xrayFullConfigs > 0 && xrayHops > 0) return getString(R.string.validation_chain_xray_full_config_mixed)
-        // A custom Xray config is reached through its local socks port, so nothing can come after it.
-        if (xrayFullConfigs == 1 && count > 1 && xrayFullConfigIndex != count - 1) {
-            return getString(R.string.validation_chain_xray_full_config_last)
-        }
-        if (transitions > 2) return getString(R.string.validation_chain_transitions)
         return ""
     }
 

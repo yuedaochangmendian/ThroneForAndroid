@@ -4,7 +4,6 @@ import io.nekohasekai.sagernet.bg.AbstractInstance
 import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.bg.RunningRouteRules
 import io.nekohasekai.sagernet.bg.SingBoxDashboard
-import io.nekohasekai.sagernet.bg.XrayGeoAssets
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.RouteManager
@@ -12,7 +11,6 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.isLoopbackPortFree
 import io.nekohasekai.sagernet.ktx.mkPort
 import io.nekohasekai.sagernet.ktx.readableMessage
-import io.nekohasekai.sagernet.outbound.config.AutoSelectorBuild
 import io.nekohasekai.sagernet.outbound.config.GeneratedConfig
 import io.nekohasekai.sagernet.outbound.config.PortLease
 import io.nekohasekai.sagernet.outbound.types.Custom
@@ -40,7 +38,7 @@ abstract class BoxInstance(
     var routeId = 0L
         private set
 
-    /** The bridge ports [config] listens on (Xray may bind them late), no other box's until [close]. */
+    /** The bridge ports [config] listens on, no other box's until [close]. */
     private val ports = PortLease()
 
     fun isInitialized(): Boolean {
@@ -65,14 +63,13 @@ abstract class BoxInstance(
     }
 
     protected open suspend fun loadConfig() {
-        box = Mobile.newInstance(CoreRuntime.platform, core.toStartOptions(config.autoSelector))
+        box = Mobile.newInstance(CoreRuntime.platform, core.toStartOptions())
     }
 
     open suspend fun init() {
         buildConfig()
         core = CoreConfig.from(config, listOf(CoreConfig.TAG_PROXY))
         CoreRuntime.applyLogLevel(config.coreConfig)
-        ensureXrayAssets()
         // Before the start: the core downloads the dashboard itself when it finds the dir empty.
         if (DataStore.apiDashboardEnabled) withContext(Dispatchers.IO) { SingBoxDashboard.install() }
         if (deferRuleSets) {
@@ -84,30 +81,6 @@ abstract class BoxInstance(
         loadConfig()
     }
 
-    /** The geo asset downloads the start waits for; null once they are over. */
-    protected open suspend fun onAssetProgress(progress: XrayGeoAssets.Progress?) {}
-
-    /**
-     * Fetches the data files the Xray configs about to start read (geoip: / geosite: rules) and that are missing;
-     * throws [XrayGeoAssets.DownloadException] naming what could not be had.
-     */
-    private suspend fun ensureXrayAssets() {
-        val configs = listOfNotNull(config.xrayConfig) + config.xrayFullConfigs
-        if (configs.isEmpty()) return
-        val missing = withContext(Dispatchers.IO) { XrayGeoAssets.missing(XrayGeoAssets.needed(configs)) }
-        if (missing.isEmpty()) return
-        val failures = try {
-            XrayGeoAssets.ensure(missing) { onAssetProgress(it) }
-        } finally {
-            withContext(NonCancellable) { runCatching { onAssetProgress(null) } }
-        }
-        if (failures.isNotEmpty()) {
-            throw XrayGeoAssets.DownloadException(
-                failures.values.joinToString("\n"),
-                fetchable = failures.keys.any { it in XrayGeoAssets.FILES },
-            )
-        }
-    }
 
     override fun launch() {
         try {
@@ -144,17 +117,6 @@ class LocalDnsFailedException(val servers: String, cause: Throwable) : Exception
 /** A start that failed on a remote rule-set without a cached copy that could not be downloaded. */
 class RuleSetDownloadFailedException(cause: Throwable) : Exception(cause.message, cause)
 
-internal fun CoreConfig.toStartOptions(autoSelector: AutoSelectorBuild? = null): StartOptions = StartOptions().apply {
+internal fun CoreConfig.toStartOptions(): StartOptions = StartOptions().apply {
     coreConfig = this@toStartOptions.coreConfig
-    needXray = this@toStartOptions.needXray
-    xrayConfig = this@toStartOptions.xrayConfig ?: ""
-    xrayOutboundDNSStrategy = xrayDnsStrategy
-    this@toStartOptions.xrayFullConfigs.forEach(::addXrayFullConfig)
-    // mainwindow_profile_lifecycle.cpp:231-239: the idle window must outlast the probe interval, or the sidecar
-    // restarts every round; full configs stay resident (0).
-    if (autoSelector != null && (needXray || this@toStartOptions.xrayFullConfigs.isNotEmpty())) {
-        xrayLazyStart = true
-        xrayIdleSeconds = maxOf(120, autoSelector.intervalSec * 2)
-        xrayFullIdleSeconds = 0
-    }
 }
