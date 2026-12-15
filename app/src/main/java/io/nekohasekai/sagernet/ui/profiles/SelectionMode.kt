@@ -178,7 +178,6 @@ class SelectionMode(private val host: ConfigurationFragment) {
         when (item.itemId) {
             R.id.action_selection_test_url -> test(TestSpec.KIND_URL, ids)
             R.id.action_selection_test_ip -> test(TestSpec.KIND_IP, ids)
-            R.id.action_selection_test_speed -> test(TestSpec.KIND_SPEED, ids)
             R.id.action_selection_test_service -> {
                 ProfileTests.startServiceProfiles(host, ids, groupId)
                 finish()
@@ -194,7 +193,6 @@ class SelectionMode(private val host: ConfigurationFragment) {
             R.id.action_selection_delete -> delete(ids)
             R.id.action_selection_pin -> pin(ids)
             R.id.action_selection_clear_results -> clearResults(ids)
-            R.id.action_selection_resolve_domain -> resolve(ids)
             R.id.action_selection_clear_traffic -> clearTraffic(ids)
             R.id.action_selection_move -> moveToGroup(ids)
             R.id.action_selection_copy_links -> copyLinks(ids, throne = false)
@@ -236,16 +234,6 @@ class SelectionMode(private val host: ConfigurationFragment) {
                 ProfileManager.clearTestResults(ids)
                 GroupRepo.postReload(gid)
             }
-        }
-    }
-
-    private fun resolve(ids: List<Long>) {
-        if (ids.isEmpty()) return
-        val gid = groupId
-        finish()
-        host.launchIo {
-            val report = SubscriptionClient.resolveProfiles(gid, ids)
-            if (report.isNotBlank()) host.onUi { snackbar(report).show() }
         }
     }
 

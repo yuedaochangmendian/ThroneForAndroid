@@ -2,7 +2,6 @@ package io.nekohasekai.sagernet.ui.test
 
 import android.os.SystemClock
 import io.nekohasekai.sagernet.aidl.ICoreService
-import io.nekohasekai.sagernet.bg.proto.SpeedTestSnapshot
 import io.nekohasekai.sagernet.bg.test.ServiceTestRunner
 import io.nekohasekai.sagernet.bg.test.TestSpec
 import io.nekohasekai.sagernet.database.GroupSort
@@ -21,18 +20,6 @@ internal class TestSessionModel(
 ) {
     val compound = kind == TestSpec.KIND_COMPOUND
 
-    /** The removed "Only country" mode (4) runs as FULL, as the engine does. */
-    var speedMode = TestUiState.SPEED_MODE_FULL
-        set(value) {
-            field = if (value in TestUiState.SPEED_MODE_FULL..TestUiState.SPEED_MODE_SIMPLE_DOWNLOAD) {
-                value
-            } else {
-                TestUiState.SPEED_MODE_FULL
-            }
-        }
-
-    /** Effective `speed_test_timeout_ms`, for the speed test's time-based progress, and `test_concurrent`. */
-    var speedTimeoutMs = 0
     var concurrency = 0
     var session = 0
     var running = true
@@ -82,43 +69,10 @@ internal class TestSessionModel(
     private var windowStart = 0
     private var windowLeft = 0
 
-    private var live: Live? = null
-
-    private class Live(val profileId: Long, val t0: Long) {
-        var name = ""
-        var stage = ""
-
-        /** The budget phase the profile reached ([phaseOf]) and when it began. */
-        var phase = 0
-        var phaseAt = t0
-        var dlBps = 0.0
-        var ulBps = 0.0
-        var dlBytes = 0L
-        var ulBytes = 0L
-        var ping = 0L
-        var server = ""
-        var serverCountry = ""
-        var finished = false
-        val samples = ArrayList<SpeedSample>()
-        var samplesSnapshot: List<SpeedSample> = emptyList()
-        var samplesDirty = false
-
-        fun add(sample: SpeedSample) {
-            if (samples.size >= MAX_SAMPLES) {
-                // Halve the resolution instead of dropping the start of the curve.
-                val kept = samples.filterIndexed { i, _ -> i % 2 == 0 }
-                samples.clear()
-                samples.addAll(kept)
-            }
-            samples.add(sample)
-            samplesDirty = true
-        }
-    }
-
     // URL, IP and service tests run in engine batches of [batch] ids in list order and report no "started" event, so
     // the rows of the batch in flight are shown as testing until all of them reported.
     private val batched: Boolean
-        get() = !testCurrent && kind != TestSpec.KIND_SPEED && kind != TestSpec.KIND_COMPOUND
+        get() = !testCurrent && kind != TestSpec.KIND_COMPOUND
 
     private val batch: Int
         get() = if (kind == TestSpec.KIND_SERVICE) ServiceTestRunner.SERVICE_BATCH_SIZE else BATCH
@@ -145,7 +99,6 @@ internal class TestSessionModel(
         countriesDirty = true
         working.clear()
         rankingDirty = true
-        live = null
         setIds(ids)
     }
 
@@ -192,71 +145,6 @@ internal class TestSessionModel(
         put(profileId, RowState(RowPhase.DONE, error = error, ok = ok, failed = !ok && !aborted))
     }
 
-    fun onSpeedResult(profileId: Long, dl: String, ul: String, latency: Int, country: String, error: String) {
-        val ok = error.isEmpty()
-        val aborted = !ok && ProxyEntity.isTestAborted(error)
-        val id = resolve(profileId)
-        put(
-            id, RowState(
-                RowPhase.DONE, latency = latency, error = error, dlSpeed = dl, ulSpeed = ul, country = country,
-                ok = ok, failed = !ok && !aborted,
-            )
-        )
-        live?.takeIf { it.profileId == id }?.let {
-            it.finished = true
-            it.stage = when {
-                ok -> SpeedTestSnapshot.STAGE_COMPLETE
-                aborted -> SpeedTestSnapshot.STAGE_CANCELLED
-                else -> SpeedTestSnapshot.STAGE_ERROR
-            }
-            if (ok) {
-                bps(dl, 0L).takeIf { v -> v > 0 }?.let { v -> it.dlBps = v }
-                bps(ul, 0L).takeIf { v -> v > 0 }?.let { v -> it.ulBps = v }
-            }
-        }
-    }
-
-    fun onSpeedProgress(snapshot: SpeedTestSnapshot) {
-        val id = resolve(snapshot.profileId)
-        val now = SystemClock.elapsedRealtime()
-        var l = live
-        if (l == null || l.profileId != id) {
-            l = Live(id, now)
-            live = l
-        }
-        if (snapshot.profileName.isNotEmpty() && names[id].isNullOrEmpty()) {
-            names[id] = snapshot.profileName
-            namesRequested.add(id)
-        }
-        l.name = snapshot.profileName.ifEmpty { names[id].orEmpty() }
-        l.stage = snapshot.stage
-        val phase = phaseOf(snapshot.stage)
-        if (phase > l.phase) {
-            l.phase = phase
-            l.phaseAt = now
-        }
-        l.dlBps = bps(snapshot.downloadSpeed, snapshot.downloadBitsPerSecond)
-        l.ulBps = bps(snapshot.uploadSpeed, snapshot.uploadBitsPerSecond)
-        l.dlBytes = snapshot.downloadBytes
-        l.ulBytes = snapshot.uploadBytes
-        l.ping = snapshot.latencyMs
-        l.server = snapshot.serverName
-        l.serverCountry = snapshot.serverCountry
-        if (snapshot.done || snapshot.cancelled) {
-            l.finished = true
-            return
-        }
-        l.finished = false
-        val t = (now - l.t0) / 1000f
-        val uploading = snapshot.stage == SpeedTestSnapshot.STAGE_UPLOAD || snapshot.uploadBytes > 0
-        if (uploading) {
-            l.add(SpeedSample(t, l.ulBps.toFloat(), true))
-        } else if (snapshot.stage == SpeedTestSnapshot.STAGE_DOWNLOAD || snapshot.downloadBytes > 0) {
-            l.add(SpeedSample(t, l.dlBps.toFloat(), false))
-        }
-        markTesting(id)
-    }
-
     fun finish(cancelled: Boolean, failure: TestFailure) {
         running = false
         preparing = false
@@ -269,7 +157,6 @@ internal class TestSessionModel(
         }
         testing = 0
         rowsDirty = true
-        live?.finished = true
     }
 
     fun markRemoved(ids: Collection<Long>) {
@@ -282,14 +169,12 @@ internal class TestSessionModel(
     fun takeMissingNames(): List<Long> {
         val missing = ArrayList<Long>()
         for (r in ranking) if (namesRequested.add(r.profileId)) missing.add(r.profileId)
-        live?.let { if (it.name.isEmpty() && namesRequested.add(it.profileId)) missing.add(it.profileId) }
         return missing
     }
 
     fun putNames(resolved: Map<Long, String>) {
         names.putAll(resolved)
         rankingDirty = true
-        live?.let { if (it.name.isEmpty()) it.name = names[it.profileId].orEmpty() }
     }
 
     fun snapshot(): TestUiState {
@@ -313,17 +198,6 @@ internal class TestSessionModel(
             ranking = ranked.take(TestSessionClient.RANK_LIMIT).map { it.copy(name = names[it.profileId].orEmpty()) }
             rankingDirty = false
         }
-        val l = live
-        val speed = l?.let {
-            if (it.samplesDirty) {
-                it.samplesSnapshot = it.samples.toList()
-                it.samplesDirty = false
-            }
-            SpeedLive(
-                it.profileId, it.name, it.stage, it.dlBps, it.ulBps, it.dlBytes, it.ulBytes, it.ping,
-                it.server, it.serverCountry, it.finished, it.samplesSnapshot,
-            )
-        }
         return TestUiState(
             session = session,
             kind = kind,
@@ -339,7 +213,6 @@ internal class TestSessionModel(
             finishedAt = finishedAt,
             groupId = groupId,
             testCurrent = testCurrent,
-            speedMode = speedMode,
             preparing = preparing,
             stopping = stopping,
             failure = failure,
@@ -349,47 +222,9 @@ internal class TestSessionModel(
             rankable = rankable,
             countries = countries,
             distinctIps = ips.size,
-            speed = speed,
-            testingProgress = testingProgress(),
             removed = if (removed.isEmpty()) emptySet() else removed.toSet(),
             compound = compound,
         )
-    }
-
-    /**
-     * Speed tests advance the testing slot with time over the known maxima of their phases ([phaseBudgets]), jumping
-     * to the next phase when the snapshots show it began early, and stay below [PROGRESS_CAP] until the result.
-     */
-    private fun testingProgress(): TestingProgress? {
-        if (kind != TestSpec.KIND_SPEED || !running) return null
-        val l = live?.takeIf { rows[it.profileId]?.phase == RowPhase.TESTING } ?: return TestingProgress.NONE
-        val budgets = phaseBudgets()
-        val phase = min(l.phase, budgets.size - 1)
-        val before = budgets.take(phase).sum()
-        val all = budgets.sum().toFloat()
-        return TestingProgress(
-            PROGRESS_CAP * before / all, PROGRESS_CAP * (before + budgets[phase]) / all, l.phaseAt, budgets[phase],
-        )
-    }
-
-    /** Longest run of each phase in ms: server discovery, then download and/or upload bounded by the timeout. */
-    private fun phaseBudgets(): List<Long> {
-        val transfer = speedTimeoutMs.toLong().coerceAtLeast(1L)
-        return when (speedMode) {
-            TestUiState.SPEED_MODE_FULL -> listOf(DISCOVERY_MS, transfer, transfer)
-            TestUiState.SPEED_MODE_SIMPLE_DOWNLOAD -> listOf(transfer)
-            else -> listOf(DISCOVERY_MS, transfer)
-        }
-    }
-
-    /** The [phaseBudgets] index a snapshot stage belongs to; "latency" is a transfer that has not moved bytes yet. */
-    private fun phaseOf(stage: String): Int = when {
-        speedMode == TestUiState.SPEED_MODE_SIMPLE_DOWNLOAD -> 0
-        stage == SpeedTestSnapshot.STAGE_UPLOAD && speedMode == TestUiState.SPEED_MODE_FULL -> 2
-        stage == SpeedTestSnapshot.STAGE_LATENCY || stage == SpeedTestSnapshot.STAGE_DOWNLOAD ||
-            stage == SpeedTestSnapshot.STAGE_UPLOAD -> 1
-
-        else -> 0
     }
 
     // A test of the running connection may report under another id than the one we guessed.
@@ -496,25 +331,10 @@ internal class TestSessionModel(
     /** Every working result the session's metric can order, best first. */
     private fun rank(): List<RankedResult> {
         val candidates = working.values
-        return if (kind == TestSpec.KIND_URL) {
-            candidates.filter { it.latency > 0 }.sortedBy { it.latency }
-        } else if (speedMode == TestUiState.SPEED_MODE_UPLOAD) {
-            candidates.sortedByDescending { it.ulBps }
-        } else {
-            candidates.sortedByDescending { it.dlBps }
-        }
+        return candidates.filter { it.latency > 0 }.sortedBy { it.latency }
     }
 
     companion object {
         const val BATCH = 100
-        const val MAX_SAMPLES = 600
-
-        /** getSpeedtestServer (core probe.go): the server list fetch (FetchServersTimeout, 8 s) plus its 4 s ping. */
-        const val DISCOVERY_MS = 12_000L
-
-        const val PROGRESS_CAP = 0.95f
-
-        fun bps(text: String?, parsed: Long): Double =
-            if (parsed > 0) parsed.toDouble() else GroupSort.bitrateToBps(text).coerceAtLeast(0.0)
     }
 }

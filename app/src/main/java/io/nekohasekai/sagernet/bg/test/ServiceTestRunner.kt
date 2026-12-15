@@ -2,7 +2,6 @@ package io.nekohasekai.sagernet.bg.test
 
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.CoreRuntime
-import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorProfiles
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
@@ -65,10 +64,6 @@ internal class ServiceTestRunner(
             return
         }
         val profileId = running.profileId
-        if (ProfileManager.getProfile(profileId)?.type == AutoSelectorProfiles.TYPE) {
-            report(listOf(ProbeResult(profileId, error = ERROR_AUTO_SELECTOR, measured = false)))
-            return
-        }
         if (!prepare(listOf(profileId))) return
         val request = filled(TestRequest())
         val categories = definitions.catalog.categories
@@ -176,7 +171,6 @@ internal class ServiceTestRunner(
         const val SERVICE_REQUEST_TIMEOUT_MS = 10_000
 
         const val ERROR_NO_SERVICES = "no services selected"
-        const val ERROR_AUTO_SELECTOR = "an auto-selector is not service-checked"
 
         /**
          * ServiceChecks::Reaches: the stored [document] is a check from [since] on (epoch seconds) that ran, and found

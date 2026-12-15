@@ -67,7 +67,6 @@ object Key {
     const val WIFI_PERMISSION_ASKED = "wifiPermissionAsked"
     const val SERVICE_ERROR = "serviceError"
     const val SERVICE_ERROR_DNS = "serviceErrorDns"
-    const val SERVICE_ERROR_GEO = "serviceErrorGeo"
     const val SERVICE_ERROR_RULE_SETS = "serviceErrorRuleSets"
     const val START_WITHOUT_RULE_SETS = "startWithoutRuleSets"
 
@@ -95,9 +94,6 @@ object Action {
 
     /** The notification settings changed: the running notification is redrawn without a restart. */
     const val REFRESH_NOTIFICATION = "io.nekohasekai.sagernet.REFRESH_NOTIFICATION"
-
-    /** The auto-selector [EXTRA_PROFILE_ID] goes back to automatic in the running core. */
-    const val AUTO_SELECTOR_AUTOMATIC = "io.nekohasekai.sagernet.AUTO_SELECTOR_AUTOMATIC"
 
     /** The kill switch goes off, from its notification or the settings: a VPN stopped behind it lets go. */
     const val KILL_SWITCH_OFF = "io.nekohasekai.sagernet.KILL_SWITCH_OFF"

@@ -24,7 +24,7 @@ internal object SubscriptionNameFilter {
     val PROTOCOLS: List<Protocol> = listOf(
         Protocol("shadowsocks", R.string.action_shadowsocks, setOf("shadowsocks")),
         Protocol("vmess", R.string.action_vmess, setOf("vmess")),
-        Protocol("vless", R.string.action_vless, setOf("vless", "xrayvless")),
+        Protocol("vless", R.string.action_vless, setOf("vless")),
         Protocol("trojan", R.string.action_trojan, setOf("trojan")),
         Protocol("hysteria", R.string.action_hysteria, setOf("hysteria")),
         Protocol("tuic", R.string.action_tuic, setOf("tuic")),
@@ -35,14 +35,8 @@ internal object SubscriptionNameFilter {
         Protocol("http", R.string.action_http, setOf("http")),
         Protocol("ssh", R.string.action_ssh, setOf("ssh")),
         Protocol("snell", R.string.action_snell, setOf("snell")),
-        Protocol("mieru", R.string.action_mieru, setOf("mieru")),
         Protocol("naive", R.string.action_naive, setOf("naive")),
-        Protocol("trusttunnel", R.string.action_trusttunnel, setOf("trusttunnel")),
         Protocol("masque", R.string.action_masque, setOf("masque")),
-        Protocol("dnstt", R.string.action_dnstt, setOf("dnstt")),
-        Protocol("masterdns", R.string.action_masterdns, setOf("masterdns")),
-        Protocol("openvpn", R.string.action_openvpn, setOf("openvpn")),
-        Protocol("openconnect", R.string.action_openconnect, setOf("openconnect")),
         Protocol("custom", R.string.custom_config, setOf("custom")),
     )
 

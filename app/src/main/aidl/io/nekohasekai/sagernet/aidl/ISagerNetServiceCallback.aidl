@@ -8,6 +8,4 @@ oneway interface ISagerNetServiceCallback {
   void cbSpeedUpdate(in SpeedDisplayData stats);
   void cbTrafficUpdate(in TrafficDataBatch stats);
   void cbSelectorUpdate(long id);
-  void cbAutoSelectorUpdate(String json);
-  void cbVpnAuthUpdate(String json);
 }

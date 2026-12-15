@@ -30,12 +30,6 @@
         <item>3</item>
     </string-array>
 
-    <string-array name="speed_test_modes">
-        <item>@string/speed_test_mode_download_upload</item>
-        <item>@string/speed_test_mode_download</item>
-        <item>@string/speed_test_mode_upload</item>
-        <item>@string/speed_test_mode_simple_download</item>
-    </string-array>
 
     <string-array name="exit_lookup_provider_entries">
         <item>@string/exit_lookup_provider_auto</item>
@@ -110,10 +104,6 @@
 
 
 
-    <string-array name="mieru_protocol">
-        <item>TCP</item>
-        <item>UDP</item>
-    </string-array>
 
     <string-array name="night_mode">
         <item>@string/follow_system</item>
@@ -248,16 +238,6 @@
         <item></item>
         <item>xtls-rprx-vision</item>
     </string-array>
-    <string-array name="xray_flow_entry" translatable="false">
-        <item>none</item>
-        <item>xtls-rprx-vision</item>
-        <item>xtls-rprx-vision-udp443</item>
-    </string-array>
-    <string-array name="xray_flow_value" translatable="false">
-        <item></item>
-        <item>xtls-rprx-vision</item>
-        <item>xtls-rprx-vision-udp443</item>
-    </string-array>
     <string-array name="packet_encoding_value" translatable="false">
         <item></item>
         <item>packetaddr</item>
@@ -277,35 +257,6 @@
         <item>grpc</item>
         <item>httpupgrade</item>
     </string-array>
-    <string-array name="xray_network_entry" translatable="false">
-        <item>RAW</item>
-        <item>XHTTP</item>
-        <item>WebSocket</item>
-        <item>HTTPUpgrade</item>
-        <item>gRPC</item>
-        <item>mKCP</item>
-        <item>XDRIVE</item>
-    </string-array>
-    <string-array name="xray_network_value" translatable="false">
-        <item>raw</item>
-        <item>xhttp</item>
-        <item>ws</item>
-        <item>httpupgrade</item>
-        <item>grpc</item>
-        <item>kcp</item>
-        <item>xdrive</item>
-    </string-array>
-    <string-array name="xray_xdrive_service" translatable="false">
-        <item>google-drive</item>
-        <item>s3</item>
-        <item>template</item>
-        <item>local</item>
-    </string-array>
-    <string-array name="xray_security_entry" translatable="false">
-        <item>none</item>
-        <item>tls</item>
-        <item>reality</item>
-    </string-array>
     <string-array name="mux_mode_entry">
         <item>@string/mux_concurrency</item>
         <item>@string/mux_max_connections</item>
@@ -313,16 +264,6 @@
     <string-array name="mux_mode_value" translatable="false">
         <item>max_streams</item>
         <item>max_connections</item>
-    </string-array>
-    <string-array name="xray_mux_udp443_entry">
-        <item>@string/xray_mux_udp443_reject</item>
-        <item>@string/xray_mux_udp443_allow</item>
-        <item>@string/xray_mux_udp443_skip</item>
-    </string-array>
-    <string-array name="xray_mux_udp443_value" translatable="false">
-        <item>reject</item>
-        <item>allow</item>
-        <item>skip</item>
     </string-array>
     <string-array name="hysteria_auth_type_entry">
         <item>@string/ssh_auth_type_none</item>
@@ -389,146 +330,10 @@
         <item>quic</item>
     </string-array>
     <!-- sing-trusttunnel runs every other name as BBR; a stored alias is kept as an extra entry -->
-    <string-array name="trusttunnel_congestion_control_entry">
-        <item>@string/tri_state_default</item>
-        <item>bbr</item>
-        <item>cubic</item>
-        <item>reno</item>
-    </string-array>
-    <string-array name="trusttunnel_congestion_control_value" translatable="false">
-        <item></item>
-        <item>bbr</item>
-        <item>cubic</item>
-        <item>reno</item>
-    </string-array>
-    <string-array name="dnstt_mode_entry">
-        <item>DNSTT</item>
-        <item>VayDNS</item>
-        <item>@string/dnstt_mode_vaydns_compat</item>
-    </string-array>
-    <string-array name="dnstt_mode_value" translatable="false">
-        <item>dnstt</item>
-        <item>vaydns</item>
-        <item>vaydns_compat</item>
-    </string-array>
-    <string-array name="dnstt_record_type_entry">
-        <item>@string/setting_default</item>
-        <item>TXT</item>
-        <item>NULL</item>
-        <item>CNAME</item>
-        <item>A</item>
-        <item>AAAA</item>
-        <item>MX</item>
-        <item>NS</item>
-        <item>SRV</item>
-        <item>CAA</item>
-    </string-array>
-    <string-array name="dnstt_record_type_value" translatable="false">
-        <item></item>
-        <item>txt</item>
-        <item>null</item>
-        <item>cname</item>
-        <item>a</item>
-        <item>aaaa</item>
-        <item>mx</item>
-        <item>ns</item>
-        <item>srv</item>
-        <item>caa</item>
-    </string-array>
-    <string-array name="dnstt_strategy_entry">
-        <item>@string/setting_default</item>
-        <item>round_robin</item>
-        <item>failover</item>
-        <item>fanout</item>
-    </string-array>
-    <string-array name="dnstt_strategy_value" translatable="false">
-        <item></item>
-        <item>round_robin</item>
-        <item>failover</item>
-        <item>fanout</item>
-    </string-array>
-    <string-array name="dnstt_backend_entry">
-        <item>@string/dnstt_backend_none</item>
-        <item>SOCKS5</item>
-        <item>Shadowsocks</item>
-        <item>SSH</item>
-    </string-array>
-    <string-array name="dnstt_backend_value" translatable="false">
-        <item></item>
-        <item>socks</item>
-        <item>shadowsocks</item>
-        <item>ssh</item>
-    </string-array>
-    <string-array name="masterdns_mode_entry">
-        <item>SOCKS5</item>
-        <item>@string/masterdns_mode_tcp</item>
-    </string-array>
-    <string-array name="masterdns_mode_value" translatable="false">
-        <item>socks5</item>
-        <item>tcp</item>
-    </string-array>
-    <string-array name="masterdns_method_value" translatable="false">
-        <item>none</item>
-        <item>xor</item>
-        <item>chacha20</item>
-        <item>aes-128-gcm</item>
-        <item>aes-192-gcm</item>
-        <item>aes-256-gcm</item>
-    </string-array>
-    <string-array name="masterdns_compression_entry">
-        <item>@string/setting_default</item>
-        <item>@string/tri_state_off</item>
-        <item>zstd</item>
-        <item>lz4</item>
-        <item>zlib</item>
-    </string-array>
-    <string-array name="masterdns_compression_value" translatable="false">
-        <item></item>
-        <item>off</item>
-        <item>zstd</item>
-        <item>lz4</item>
-        <item>zlib</item>
-    </string-array>
-    <string-array name="masterdns_strategy_entry">
-        <item>@string/setting_default</item>
-        <item>round_robin</item>
-        <item>random</item>
-        <item>least_loss</item>
-        <item>lowest_latency</item>
-        <item>hybrid</item>
-        <item>loss_then_latency</item>
-        <item>least_loss_top_random</item>
-        <item>least_loss_top_round_robin</item>
-    </string-array>
-    <string-array name="masterdns_strategy_value" translatable="false">
-        <item></item>
-        <item>round_robin</item>
-        <item>random</item>
-        <item>least_loss</item>
-        <item>lowest_latency</item>
-        <item>hybrid</item>
-        <item>loss_then_latency</item>
-        <item>least_loss_top_random</item>
-        <item>least_loss_top_round_robin</item>
-    </string-array>
     <string-array name="shadowtls_versions" translatable="false">
         <item>1</item>
         <item>2</item>
         <item>3</item>
-    </string-array>
-    <string-array name="mieru_multiplexing_entry">
-        <item>@string/tri_state_default</item>
-        <item>MULTIPLEXING_OFF</item>
-        <item>MULTIPLEXING_LOW</item>
-        <item>MULTIPLEXING_MIDDLE</item>
-        <item>MULTIPLEXING_HIGH</item>
-    </string-array>
-    <string-array name="mieru_multiplexing_value" translatable="false">
-        <item></item>
-        <item>MULTIPLEXING_OFF</item>
-        <item>MULTIPLEXING_LOW</item>
-        <item>MULTIPLEXING_MIDDLE</item>
-        <item>MULTIPLEXING_HIGH</item>
     </string-array>
     <string-array name="snell_versions" translatable="false">
         <item>4</item>
@@ -545,45 +350,13 @@
         <item>2</item>
         <item>3</item>
     </string-array>
-    <string-array name="openvpn_network_entry">
-        <item>@string/tri_state_default</item>
-        <item>UDP</item>
-        <item>TCP</item>
-    </string-array>
-    <string-array name="openvpn_network_value" translatable="false">
-        <item></item>
-        <item>udp</item>
-        <item>tcp</item>
-    </string-array>
-    <string-array name="openconnect_flavor_entry">
-        <item>@string/tri_state_default</item>
-        <item>AnyConnect</item>
-        <item>Juniper (nc)</item>
-        <item>GlobalProtect (gp)</item>
-        <item>Pulse</item>
-        <item>F5</item>
-        <item>Fortinet</item>
-    </string-array>
-    <string-array name="openconnect_flavor_value" translatable="false">
-        <item></item>
-        <item>anyconnect</item>
-        <item>nc</item>
-        <item>gp</item>
-        <item>pulse</item>
-        <item>f5</item>
-        <item>fortinet</item>
-    </string-array>
     <string-array name="custom_subtype_entry" translatable="false">
         <item>sing-box outbound</item>
         <item>sing-box full config</item>
-        <item>Xray outbound</item>
-        <item>Xray full config</item>
     </string-array>
     <string-array name="custom_subtype_value" translatable="false">
         <item>outbound</item>
         <item>fullconfig</item>
-        <item>xrayoutbound</item>
-        <item>xrayfullconfig</item>
     </string-array>
 
     <!-- settings screens (desktop-aligned) -->
@@ -662,18 +435,6 @@
         <item>random</item>
         <item>randomized</item>
         <item>unsafe</item>
-    </string-array>
-    <string-array name="xray_log_level" translatable="false">
-        <item>debug</item>
-        <item>info</item>
-        <item>warning</item>
-        <item>error</item>
-        <item>none</item>
-    </string-array>
-    <string-array name="xray_vless_preference_entries">
-        <item>@string/xray_vless_xhttp_only</item>
-        <item>@string/xray_vless_xhttp_and_reality</item>
-        <item>@string/xray_vless_all</item>
     </string-array>
     <string-array name="ntp_outbound_values" translatable="false">
         <item>direct</item>
@@ -797,22 +558,6 @@
     </string-array>
 
     <!-- auto selector -->
-    <string-array name="autosel_balance_modes">
-        <item>Rotate every 30 s</item>
-        <item>Per connection</item>
-    </string-array>
-    <string-array name="autosel_balance_mode_values" translatable="false">
-        <item>rotate</item>
-        <item>connection</item>
-    </string-array>
-    <string-array name="autosel_strategies" translatable="false">
-        <item>@string/autosel_strategy_latency</item>
-        <item>@string/autosel_strategy_priority</item>
-    </string-array>
-    <string-array name="autosel_strategy_values" translatable="false">
-        <item>latency</item>
-        <item>priority</item>
-    </string-array>
 
     <!-- WARP -->
     <string-array name="warp_mode_entries" translatable="false">
@@ -829,15 +574,5 @@
         <item>@string/warp_http3_fallback</item>
         <item>@string/warp_http3_only</item>
         <item>HTTP/2</item>
-    </string-array>
-    <string-array name="mieru_handshake_entry">
-        <item>@string/tri_state_default</item>
-        <item>HANDSHAKE_STANDARD</item>
-        <item>HANDSHAKE_NO_WAIT</item>
-    </string-array>
-    <string-array name="mieru_handshake_value" translatable="false">
-        <item></item>
-        <item>HANDSHAKE_STANDARD</item>
-        <item>HANDSHAKE_NO_WAIT</item>
     </string-array>
 </resources>

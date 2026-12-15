@@ -2,27 +2,19 @@ package io.nekohasekai.sagernet.ui.settings
 
 import android.content.Context
 import android.util.AttributeSet
-import androidx.lifecycle.lifecycleScope
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceDataStore
-import androidx.preference.SwitchPreference
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.database.SettingValidators
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.ktx.needReload
-import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.outbound.config.ExitThrough
 import io.nekohasekai.sagernet.ui.profile.ProfileSettingsActivity
-import io.nekohasekai.sagernet.ui.warp.WarpClient
-import io.nekohasekai.sagernet.ui.warp.WarpGenerate
-import io.nekohasekai.sagernet.validation.Validation
-import kotlinx.coroutines.launch
 import moe.matsuri.nb4a.ui.SimpleMenuPreference
 
 /**
@@ -30,9 +22,6 @@ import moe.matsuri.nb4a.ui.SimpleMenuPreference
  * WARP settings, which only shape the generated config while WARP is the exit.
  */
 class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
-
-    private var amneziaPending = false
-    private var amneziaError = ""
 
     override fun beforeInflate() {
         // The exit row reads exit_through as it is inflated.
@@ -53,7 +42,6 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
                 DataStore.exitThrough = chosen
                 if (DataStore.serviceState.started) SagerNet.reloadService()
             }
-            if (chosen == ExitThrough.WARP && !WarpClient.isGenerated()) toast(R.string.warp_not_generated)
             true
         }
 
@@ -61,9 +49,8 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         val masque = pref<PreferenceCategory>(KEY_MASQUE)
         val mode = pref<SimpleMenuPreference>(SettingsRegistry.WARP_MODE.key)
         fun showMode(value: String?) {
-            masque.isVisible = value == WarpClient.TUNNEL_MASQUE
+            masque.isVisible = value == TUNNEL_MASQUE
             wireGuard.isVisible = !masque.isVisible
-            if (value == WarpClient.MODE_AMNEZIA && DataStore.warpAmneziaPackets.isEmpty()) generateAmneziaPackets()
         }
         showMode(mode.value)
         mode.setOnPreferenceChangeListener { _, newValue ->
@@ -71,15 +58,6 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             reloadIfEnabled()
             true
         }
-        validation.addRule(listOf(exit.key, mode.key), label = mode.title?.toString()) {
-            when {
-                ExitThrough.of(exit.value) != ExitThrough.WARP || mode.value != WarpClient.MODE_AMNEZIA -> ""
-                DataStore.warpAmneziaPackets.isNotEmpty() -> ""
-                amneziaPending -> getString(R.string.warp_amnezia_generating)
-                else -> amneziaError.ifEmpty { getString(R.string.warp_amnezia_missing) }
-            }
-        }
-
         for (setting in listOf(
             SettingsRegistry.WARP_EP, SettingsRegistry.WARP_PRIVATE_KEY, SettingsRegistry.WARP_PUBLIC_KEY,
             SettingsRegistry.WARP_MASQUE_EP, SettingsRegistry.WARP_MASQUE_PRIVATE_KEY,
@@ -98,95 +76,6 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             true
         }
 
-        pref<Preference>(KEY_GENERATE).setOnPreferenceClickListener { button ->
-            val masqueMode = mode.value == WarpClient.TUNNEL_MASQUE
-            val tunnelType = if (masqueMode) WarpClient.TUNNEL_MASQUE else WarpClient.TUNNEL_WIREGUARD
-            val onPackets = if (mode.value == WarpClient.MODE_AMNEZIA) ::packetsGenerated else null
-            WarpGenerate.generate(
-                this, requireContext(), button, tunnelType, R.string.warp_generate_failed, onPackets,
-            ) { fill(it, masqueMode) }
-            true
-        }
-
-        // editWarpApiHosts (dialog_manage_routes.cpp): shows the default hosts while empty, saves normalised.
-        val defaults = WarpClient.DEFAULT_API_HOSTS
-        val hosts = pref<StringListPreference>(SettingsRegistry.WARP_API_HOSTS.key)
-        hosts.dialogMessage = getString(R.string.warp_api_hosts_message, defaults.joinToString(", "))
-        hosts.summaryProvider = Preference.SummaryProvider<StringListPreference> {
-            if (it.text.isNullOrBlank()) {
-                getString(R.string.setting_default_value, defaults.joinToString(", "))
-            } else {
-                LinesSummaryProvider(maxLines = 3).provideSummary(it)
-            }
-        }
-        hosts.setOnBindEditTextListener { editText ->
-            if (editText.text.isNullOrBlank()) editText.setText(defaults.joinToString("\n"))
-            editText.setHorizontallyScrolling(true)
-            editText.setSelection(editText.text.length)
-        }
-        hosts.setOnPreferenceChangeListener { _, newValue ->
-            val entered = WarpClient.normalizeApiHosts(newValue as String?)
-            // Saving the defaults verbatim would freeze them and miss later changes to the built-in list.
-            hosts.text = (if (entered == defaults) emptyList() else entered).joinToString("\n")
-            false
-        }
-
-        // editWarpAdvanced (dialog_manage_routes.cpp): the fallback delay only matters while the ClientHello is split.
-        val fragment = pref<SwitchPreference>(SettingsRegistry.WARP_API_TLS_FRAGMENT.key)
-        val fallbackDelay = pref<EditTextPreference>(SettingsRegistry.WARP_API_TLS_FRAGMENT_FALLBACK_DELAY.key)
-        fallbackDelay.isEnabled = fragment.isChecked
-        fragment.setOnPreferenceChangeListener { _, newValue ->
-            fallbackDelay.isEnabled = newValue as Boolean
-            validation.refresh()
-            true
-        }
-        gateText(
-            fallbackDelay.key, Validation.Rules.duration(), reload = false,
-            invalid = R.string.invalid_duration, valid = SettingValidators::isDurationOrEmpty,
-        )
-        fallbackDelay.summaryProvider = DefaultSummaryProvider("500ms")
-    }
-
-    /** The fields of the generated mode (dialog_manage_routes.cpp:480-495), saved at once. */
-    private fun fill(identity: WarpClient.Identity, masque: Boolean) {
-        val addresses = identity.addresses.joinToString("\n")
-        if (masque) {
-            setText(SettingsRegistry.WARP_MASQUE_PRIVATE_KEY, identity.privateKey)
-            setText(SettingsRegistry.WARP_MASQUE_PEER_PUBLIC_KEY, identity.peerPublicKey)
-            setText(SettingsRegistry.WARP_MASQUE_EP, identity.endpoint)
-            setText(SettingsRegistry.WARP_MASQUE_IFC_ADDRS, addresses)
-        } else {
-            setText(SettingsRegistry.WARP_PRIVATE_KEY, identity.privateKey)
-            setText(SettingsRegistry.WARP_PUBLIC_KEY, identity.peerPublicKey)
-            setText(SettingsRegistry.WARP_EP, identity.endpoint)
-            setText(SettingsRegistry.WARP_IFC_ADDRS, addresses)
-            setText(SettingsRegistry.WARP_RESERVED, identity.reserved.joinToString("\n"))
-        }
-        reloadIfEnabled()
-    }
-
-    /** generate_amnezia_packets (dialog_manage_routes.cpp): picking the amnezia mode without packets makes them. */
-    private fun generateAmneziaPackets() {
-        if (amneziaPending) return
-        amneziaPending = true
-        validation.refresh()
-        lifecycleScope.launch {
-            val result = WarpClient.generateCamouflage()
-            amneziaPending = false
-            packetsGenerated(result)
-            if (result.isSuccess && DataStore.warpMode == WarpClient.MODE_AMNEZIA) reloadIfEnabled()
-        }
-    }
-
-    /** New packets are saved at once; a failure keeps the old ones and is shown on the mode row. */
-    private fun packetsGenerated(result: Result<List<String>>) {
-        result.onSuccess { DataStore.warpAmneziaPackets = it }
-        amneziaError = result.exceptionOrNull()?.readableMessage.orEmpty()
-        validation.refresh()
-    }
-
-    private fun setText(setting: SettingsRegistry.Setting<*>, value: String) {
-        pref<EditTextPreference>(setting.key).text = value
     }
 
     private fun reloadIfEnabled() {
@@ -224,7 +113,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
     companion object {
         private const val KEY_WIREGUARD = "warpWireGuard"
         private const val KEY_MASQUE = "warpMasque"
-        private const val KEY_GENERATE = "warpGenerate"
+        private const val TUNNEL_MASQUE = "masque"
 
         fun exitLabel(context: Context, exit: ExitThrough): String = when (exit) {
             ExitThrough.SERVER -> context.getString(R.string.exit_server)
@@ -245,8 +134,16 @@ class WarpEntryPreference @JvmOverloads constructor(
     override fun getSummary(): CharSequence {
         val exit = DataStore.exitThrough
         val label = WarpSettingsFragment.exitLabel(context, exit)
-        return if (exit == ExitThrough.WARP) "$label · ${WarpClient.modeName(DataStore.warpMode)}" else label
+        return if (exit == ExitThrough.WARP) "$label · ${modeName(DataStore.warpMode)}" else label
     }
+
+    private fun modeName(mode: String): String = context.getString(
+        when (mode) {
+            "masque" -> R.string.warp_mode_masque
+            "amnezia" -> R.string.warp_mode_amnezia
+            else -> R.string.warp_mode_wireguard
+        }
+    )
 
     override fun onAttached() {
         super.onAttached()

@@ -25,7 +25,6 @@ import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.utils.Theme
-import io.throneproj.mobile.Mobile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -133,7 +132,7 @@ class ServiceNotification(
         update()
     }
 
-    /** What a start waits for (an Xray geo asset download) under the title, [percent] -1 while unknown; null clears it. */
+    /** What a start waits for under the title, [percent] -1 while unknown; null clears it. */
     suspend fun postStartProgress(text: String?, percent: Int) {
         useBuilder {
             it.setContentText(text)
@@ -221,9 +220,6 @@ class ServiceNotification(
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
         })
-        // Auto-selectors probe less often while the screen is off.
-        Mobile.setScreenOff(!screenOn.value)
-
         runOnMainDispatcher {
             updateActions()
             show()
@@ -297,7 +293,6 @@ class ServiceNotification(
         val on = intent.action == Intent.ACTION_SCREEN_ON
         screenOn.value = on
         listenPostSpeed = on
-        Mobile.setScreenOff(!on)
     }
 
 
@@ -336,6 +331,5 @@ class ServiceNotification(
             (service as Service).stopForeground(true)
         }
         service.unregisterReceiver(this)
-        Mobile.setScreenOff(false)
     }
 }

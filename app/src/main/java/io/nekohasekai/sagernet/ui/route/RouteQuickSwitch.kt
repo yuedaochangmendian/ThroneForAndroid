@@ -10,9 +10,6 @@ import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.ktx.snackbar
 import io.nekohasekai.sagernet.outbound.config.ExitThrough
 import io.nekohasekai.sagernet.route.RouteProfile
-import io.nekohasekai.sagernet.ui.MainActivity
-import io.nekohasekai.sagernet.ui.settings.WarpSettingsFragment
-import io.nekohasekai.sagernet.ui.warp.WarpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,16 +72,6 @@ object RouteQuickSwitch {
         if (enabled) DataStore.exitThrough = ExitThrough.WARP
         else if (DataStore.isWarpExit) DataStore.exitThrough = ExitThrough.SERVER
         if (DataStore.serviceState.started) SagerNet.reloadService()
-        val activity = fragment.activity as? MainActivity
-        if (enabled && !WarpClient.isGenerated()) {
-            fragment.snackbar(fragment.getString(R.string.warp_not_generated)).apply {
-                if (activity != null) setAction(R.string.settings) {
-                    val screen = WarpSettingsFragment::class.java.name
-                    activity.openSettingsScreen(screen, activity.getString(R.string.exit_through))
-                }
-            }.show()
-        } else {
-            fragment.snackbar(fragment.getString(if (enabled) R.string.warp_enabled else R.string.warp_disabled)).show()
-        }
+        fragment.snackbar(fragment.getString(if (enabled) R.string.warp_enabled else R.string.warp_disabled)).show()
     }
 }

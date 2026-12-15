@@ -19,22 +19,20 @@ import io.nekohasekai.sagernet.ui.test.TestSessionClient
 
 /**
  * The test entry points of the profiles screen (desktop TestRunner scopes: group, selection, one profile); the
- * running connection's speed test is on the stats bar's long-press menu (MainActivity), its service check there and
- * on the running profile's menu.
+ * running connection's service check is on the stats bar's long-press menu (MainActivity) and on the running
+ * profile's menu.
  */
 internal object ProfileTests {
 
-    /** Url Test / Speedtest / Resolve out IP for the group, in list order. */
+    /** Url Test / Resolve out IP for the group, in list order. */
     fun startGroup(host: ConfigurationFragment, kind: Int, groupId: Long) {
-        confirmSpeed(host, kind, many = true) { showTested(kind, groupId, TestSessionClient.startGroup(kind, groupId)) }
+        showTested(kind, groupId, TestSessionClient.startGroup(kind, groupId))
     }
 
     /** Selected profiles (or one); [groupId] lets the panel offer "Sort" afterwards. */
     fun startProfiles(host: ConfigurationFragment, kind: Int, ids: List<Long>, groupId: Long) {
         if (ids.isEmpty()) return
-        confirmSpeed(host, kind, many = ids.size > 1) {
-            showTested(kind, groupId, TestSessionClient.startProfiles(kind, ids, groupId))
-        }
+        showTested(kind, groupId, TestSessionClient.startProfiles(kind, ids, groupId))
     }
 
     /**
@@ -47,7 +45,6 @@ internal object ProfileTests {
         val bit = when (kind) {
             TestSpec.KIND_URL -> ProxyGroup.VisibleColumns.LATENCY
             TestSpec.KIND_IP -> ProxyGroup.VisibleColumns.EXIT_IP
-            TestSpec.KIND_SPEED -> ProxyGroup.VisibleColumns.SPEED
             // Service results have their own line, shown by show_services rather than a column bit.
             else -> return
         }
@@ -74,17 +71,6 @@ internal object ProfileTests {
     private fun showTested(kind: Int, groupId: Long, started: Boolean): Boolean {
         if (started) showTestedColumn(kind, groupId)
         return started
-    }
-
-    /** Speed tests of more than one profile ask first: they move a lot of data. */
-    private fun confirmSpeed(host: ConfigurationFragment, kind: Int, many: Boolean, start: () -> Boolean) {
-        if (kind != TestSpec.KIND_SPEED || !many) return report(host, start())
-        MaterialAlertDialogBuilder(host.requireContext())
-            .setTitle(R.string.speed_test_confirm_title)
-            .setMessage(R.string.speed_test_confirm_message)
-            .setPositiveButton(R.string.profiles_test_start) { _, _ -> report(host, start()) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
     }
 
     /** Service Check Group: the group's members, counted like the selection (desktop group->Profiles()). */
@@ -166,7 +152,6 @@ internal object ProfileTests {
         }
         val shown = when {
             plan.url -> TestSpec.KIND_URL
-            plan.speed -> TestSpec.KIND_SPEED
             else -> TestSpec.KIND_SERVICE
         }
         report(host, showTested(shown, groupId, start()))

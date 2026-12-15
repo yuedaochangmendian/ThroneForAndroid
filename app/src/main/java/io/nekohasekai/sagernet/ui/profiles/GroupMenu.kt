@@ -138,7 +138,6 @@ class GroupMenu(private val host: ConfigurationFragment) {
             R.id.action_update_subscription -> GroupActions.updateSubscription(group)
             R.id.action_test_url -> ProfileTests.startGroup(host, TestSpec.KIND_URL, id)
             R.id.action_test_ip -> ProfileTests.startGroup(host, TestSpec.KIND_IP, id)
-            R.id.action_test_speed -> ProfileTests.startGroup(host, TestSpec.KIND_SPEED, id)
             R.id.action_test_service -> ProfileTests.startServiceGroup(host, id)
             R.id.action_test_compound -> ProfileTests.startCompoundGroup(host, id)
             R.id.action_clear_test_results -> GroupActions.clearTestResults(host, group, null)
@@ -150,7 +149,6 @@ class GroupMenu(private val host: ConfigurationFragment) {
             R.id.action_remove_unavailable -> GroupActions.removeUnavailable(host, id)
             R.id.action_remove_invalid -> GroupActions.removeInvalid(host, group)
             R.id.action_remove_insecure -> GroupActions.removeInsecure(host, id)
-            R.id.action_resolve_domains -> GroupActions.resolveDomains(host, group)
             R.id.action_clear_traffic_statistics -> GroupActions.clearTraffic(host, group)
 
             // the header menu's "Restore original order", offered while the group keeps a sort

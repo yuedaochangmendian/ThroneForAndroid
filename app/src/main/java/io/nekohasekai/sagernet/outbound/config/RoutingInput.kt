@@ -6,15 +6,14 @@ import io.nekohasekai.sagernet.route.RouteProfile
 import io.nekohasekai.sagernet.route.RuleSetCatalog
 
 /**
- * What a started config reads besides the settings and the outbounds (calculatePrerequisites, buildRouteSection,
- * buildAutoSelectorGroup): the route profile named by current_route_id (null when it does not exist), the srslist.h
- * names that rule_set entries may use, the tracked groups of auto-selectors and, where the core is loaded, the
- * core's verdict on auto-selector members. Test configs never read any of them (generate.cpp BuildTestConfig).
+ * What a started config reads besides the settings and the outbounds (calculatePrerequisites, buildRouteSection):
+ * the route profile named by current_route_id (null when it does not exist), the srslist.h names that rule_set entries
+ * may use and, where the core is loaded, the core's verdict on test members. Test configs never read any of them
+ * (generate.cpp BuildTestConfig).
  */
 class RoutingInput @JvmOverloads constructor(
     @JvmField val profile: RouteProfile?,
     @JvmField val catalog: RuleSetCatalog,
-    @JvmField val selectors: SelectorStore = SelectorStore.NONE,
     /** Null skips the core check: members are then checked structurally only. */
     @JvmField val memberCheck: MemberCheck? = null,
 ) {

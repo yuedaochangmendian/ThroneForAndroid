@@ -92,16 +92,14 @@ internal object ChainStepRunner {
                     url = DataStore.testUrl
                     timeoutMs = DataStore.urlTestTimeoutMs
                     maxConcurrency = DataStore.testConcurrent
-                    step.vpnEndpointTags.forEach { addVPNEndpointTag(it) }
                 }
                 val outcomes = ConcurrentHashMap<String, Outcome>()
-                val tunnelsUp: MutableSet<String> = ConcurrentHashMap.newKeySet()
                 try {
                     TestTags.holding(build.outboundTags) {
                         suspendCancellableCoroutine<Unit> { continuation ->
                             Mobile.startURLTest(
                                 null, CoreRuntime.platform, request,
-                                Handler(outcomes, tunnelsUp) { continuation.completeWith(Result.success(Unit)) },
+                                Handler(outcomes) { continuation.completeWith(Result.success(Unit)) },
                             )
                             // A stop landing while the test starts may have re-armed the core's test context first.
                             if (stopped) Mobile.stopTests()
@@ -126,7 +124,6 @@ internal object ChainStepRunner {
                     results.add(
                         when {
                             outcome.error.isEmpty() -> ChainStepResult(probe.hop, probe.alone, outcome.latency, "")
-                            tag in tunnelsUp -> ChainStepResult(probe.hop, probe.alone, ProxyEntity.LATENCY_CONNECT_ONLY, "")
                             else -> ChainStepResult(probe.hop, probe.alone, -1, outcome.error)
                         }
                     )
@@ -138,19 +135,14 @@ internal object ChainStepRunner {
         }
     }
 
-    /** Collects the results and which OpenVPN / OpenConnect tunnels came up; [done] once the core is through. */
+    /** Collects the results; [done] once the core is through. */
     private class Handler(
         private val outcomes: MutableMap<String, Outcome>,
-        private val tunnelsUp: MutableSet<String>,
         private val done: () -> Unit,
     ) : URLTestHandler {
         // Nothing is stored, so an inconclusive failure is shown like any other (runChainStepTest).
         override fun onResult(tag: String?, latencyMs: Int, error: String?, inconclusive: Boolean) = guarded {
             if (tag != null) outcomes[tag] = Outcome(latencyMs, error.orEmpty())
-        }
-
-        override fun onVPNStatus(tag: String?, connected: Boolean, state: String?, err: String?) = guarded {
-            if (tag != null && connected) tunnelsUp.add(tag)
         }
 
         override fun onDone() = guarded(done)

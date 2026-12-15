@@ -43,7 +43,6 @@ import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ktx.snackbar
 import io.nekohasekai.sagernet.ktx.startFilesForResult
 import io.nekohasekai.sagernet.ktx.triggerFullRestart
-import io.nekohasekai.sagernet.ui.scan.ScanClient
 import io.nekohasekai.sagernet.widget.applyListInsets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -473,8 +472,6 @@ class BackupFragment : Fragment(R.layout.layout_backup) {
         runOnDefaultDispatcher {
             val result = runCatching {
                 stopService()
-                // As the desktop's DatabaseManager: no scan may write its progress into the restored database.
-                ScanClient.stopAll(persist = false)
                 BackupRestore.restore(backup, choice)
             }
             onMainDispatcher {

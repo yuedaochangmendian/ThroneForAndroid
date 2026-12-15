@@ -19,8 +19,6 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.isIpAddress
 import io.nekohasekai.sagernet.ktx.readableMessage
-import io.throneproj.mobile.Mobile
-import io.throneproj.mobile.ResolveRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -212,78 +210,5 @@ internal object SubscriptionFilters {
         report += GroupRepo.hopNotice(outcome.clearedHops)
         Logs.i(report)
         return report.trim()
-    }
-
-    /** Resolve Domain for group (on_menu_resolve_domain_triggered): [resolveProfiles] over the members of [gid]. */
-    suspend fun resolveDomains(gid: Long): String = resolve(ProfileManager.members(gid))
-
-    /**
-     * Resolve Domain for the profiles [ids] (on_menu_resolve_selected_triggered), from any groups; unknown ids are
-     * skipped. Returns the report text.
-     */
-    suspend fun resolveProfiles(ids: List<Long>): String = resolve(ProfileManager.getProfiles(ids))
-
-    /**
-     * resolve_profile_domains (mainwindow_profiles.cpp): every profile whose server is a domain takes the first
-     * address the core's dns-direct returns, never the system resolver, which the tun answers from FakeIP or
-     * dns-remote while the VPN runs. Only answered domains are written back.
-     */
-    private suspend fun resolve(profiles: List<ProxyEntity>): String = withContext(Dispatchers.IO) {
-        val targets = profiles.filter { profile ->
-            val address = profile.outbound.getAddress()
-            !profile.outbound.invalid && address.isNotEmpty() && !address.isIpAddress()
-        }
-        val resolved = if (targets.isEmpty()) emptyMap<String, String>() else try {
-            lookup(targets.map { it.outbound.getAddress() }.distinct())
-        } catch (e: Exception) {
-            val message = app.getString(R.string.resolve_domains_failed, e.readableMessage)
-            Logs.w(message)
-            return@withContext message
-        }
-        val changed = ArrayList<ProxyEntity>()
-        for (profile in targets) {
-            val outbound = profile.outbound
-            val address = resolved[outbound.getAddress()] ?: continue
-            val before = profile.outboundJson
-            outbound.setAddress(address)
-            profile.putOutbound(outbound)
-            if (profile.outboundJson == before) continue
-            changed.add(profile)
-        }
-        for (part in changed.chunked(WRITE_CHUNK)) {
-            SagerDatabase.instance.runInTransaction {
-                for (profile in part) {
-                    SagerDatabase.proxyDao.updateOutbound(profile.id, profile.type, profile.name, profile.outboundJson)
-                }
-            }
-        }
-        val byGroup = changed.groupBy({ it.groupId }, { it.id })
-        GroupSort.repositionLater(byGroup, SortInput.CONFIG)
-        for (groupId in byGroup.keys) GroupRepo.postReload(groupId)
-        val report = app.getString(R.string.subs_resolved, changed.size, targets.size)
-        Logs.i(report)
-        report
-    }
-
-    /** Domain -> first address, through the running instance's dns-direct or a probe box of the test config. */
-    private fun lookup(domains: List<String>): Map<String, String> {
-        val probe = CoreConfigs.buildTest(emptyList())
-        if (!probe.ok) error(probe.error.orEmpty())
-        val request = ResolveRequest().apply {
-            coreConfig = probe.coreConfig
-            domains.forEach(::addDomain)
-        }
-        val results = Mobile.resolveDomains(CoreRuntime.running?.instance, CoreRuntime.platform, request)
-        val resolved = HashMap<String, String>()
-        while (results.hasNext()) {
-            val result = results.next()
-            val addresses = result.addresses()
-            if (addresses.hasNext()) {
-                resolved[result.domain] = addresses.next()
-            } else {
-                Logs.w(app.getString(R.string.resolve_domain_failed, result.domain, result.error))
-            }
-        }
-        return resolved
     }
 }

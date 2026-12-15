@@ -17,8 +17,6 @@ object ProfileJson {
     /** Root keys of the stored forms (the types' exportToJson) that sing-box does not have. */
     private val THRONE_KEYS = mapOf(
         "socks" to rootKeys("uot"),
-        "openconnect" to rootKeys("only_advertised_routes", "otp_profile_id", "server_path", "tunnel_dns"),
-        "openvpn" to rootKeys("only_advertised_routes", "otp_profile_id", "tunnel_dns"),
     )
 
     private fun rootKeys(vararg keys: String) = keys.map { ExtraKey("", it) }
@@ -31,16 +29,14 @@ object ProfileJson {
         return JsonFormatter.format(compact) ?: compact
     }
 
-    /** Xray-core profiles have the Xray shape, which the sing-box schema does not describe. */
     fun schemaRoots(outbound: Outbound): List<String> = when {
-        outbound.isXray() -> emptyList()
         outbound.isEndpoint() -> listOf(SchemaStore.ENDPOINT)
         else -> listOf(SchemaStore.OUTBOUND)
     }
 
     fun relaxations(outbound: Outbound) = JsonRelaxations(
         extraKeys = TLS_KEYS + (THRONE_KEYS[outbound.type] ?: emptyList()),
-        typeAliases = mapOf("openvpn" to "openvpn-client"),
+        typeAliases = emptyMap(),
         unknownKeysAsWarnings = true,
     )
 }

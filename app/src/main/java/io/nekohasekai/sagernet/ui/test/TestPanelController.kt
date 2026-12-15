@@ -120,7 +120,6 @@ class TestPanelController(
     private val stopButton: MaterialButton = root.findViewById(R.id.test_panel_stop)
     private val closeButton: ImageView = root.findViewById(R.id.test_panel_close)
     private val expandButton: ImageView = root.findViewById(R.id.test_panel_expand)
-    private val liveLine: TextView = root.findViewById(R.id.test_panel_live)
     private val progress: SegmentedProgressView = root.findViewById(R.id.test_panel_progress)
     private val actions: View = root.findViewById(R.id.test_panel_actions)
     private val connectAction: Chip = root.findViewById(R.id.test_panel_action_connect)
@@ -136,11 +135,6 @@ class TestPanelController(
     private val latencyTitle: TextView = root.findViewById(R.id.test_panel_latency_title)
     private val histogram: LatencyHistogramView = root.findViewById(R.id.test_panel_histogram)
     private val legend: TextView = root.findViewById(R.id.test_panel_histogram_legend)
-    private val speedSection: View = root.findViewById(R.id.test_panel_speed_section)
-    private val speedProfile: TextView = root.findViewById(R.id.test_panel_speed_profile)
-    private val speedServer: TextView = root.findViewById(R.id.test_panel_speed_server)
-    private val chart: ThroughputChartView = root.findViewById(R.id.test_panel_chart)
-    private val speedValues: TextView = root.findViewById(R.id.test_panel_speed_values)
     private val countrySection: View = root.findViewById(R.id.test_panel_country_section)
     private val countryTitle: TextView = root.findViewById(R.id.test_panel_country_title)
     private val chips: ChipGroup = root.findViewById(R.id.test_panel_countries)
@@ -172,9 +166,6 @@ class TestPanelController(
 
     @ColorInt
     private val okColor = latencyGraphic.success
-
-    @ColorInt
-    private val uploadColor = companionColor(accent)
 
     @ColorInt
     private val trackColor = ColorUtils.setAlphaComponent(textPrimary, 0x1F)
@@ -213,7 +204,6 @@ class TestPanelController(
     private class RankRow(val view: View) {
         val index: TextView = view.findViewById(R.id.rank_index)
         val name: TextView = view.findViewById(R.id.rank_name)
-        val bars: SpeedBarsView = view.findViewById(R.id.rank_bars)
         val value: TextView = view.findViewById(R.id.rank_value)
     }
 
@@ -267,7 +257,6 @@ class TestPanelController(
         applyExpanded()
         rendered?.takeIf { it.active }?.let {
             if (value) renderBody(it)
-            renderLive(it)
         }
         backCallback.isEnabled = shown && expanded
     }
@@ -299,10 +288,6 @@ class TestPanelController(
         histogram.colors = latencyGraphic
         histogram.labelColor = textSecondary
         histogram.axisColor = trackColor
-        chart.downloadColor = accent
-        chart.uploadColor = uploadColor
-        chart.gridColor = trackColor
-        chart.labelColor = textSecondary
         okCount.setTextColor(latencyText.success)
         failedCount.setTextColor(FAILED_COLOR)
         latencyTitle.setTextColor(accent)
@@ -376,7 +361,6 @@ class TestPanelController(
         if (s.active) {
             renderHeader(s)
             renderStatus(s)
-            renderLive(s)
             renderProgress(s)
             renderActions(s)
             if (expanded) renderBody(s)
@@ -452,7 +436,6 @@ class TestPanelController(
             icon.setImageResource(
                 when (s.kind) {
                     TestSpec.KIND_IP -> R.drawable.ic_test_ip_24
-                    TestSpec.KIND_SPEED -> R.drawable.ic_test_speed_24
                     TestSpec.KIND_SERVICE -> R.drawable.ic_baseline_check_circle_24
                     else -> R.drawable.ic_test_latency_24
                 }
@@ -508,20 +491,6 @@ class TestPanelController(
         if (status.currentTextColor != color) status.setTextColor(color)
     }
 
-    private fun renderLive(s: TestUiState) {
-        val live = s.speed
-        val show = !expanded && s.running && s.kind == TestSpec.KIND_SPEED && live != null
-        liveLine.isVisible = show
-        if (!show || live == null) return
-        val detail = if (live.dlBps <= 0 && live.ulBps <= 0) {
-            TestFormat.stageLabel(context, live.stage)
-        } else {
-            speedText(live.dlBps, live.ulBps, s.speedMode, " ")
-        }
-        val name = TestFormat.profileName(context, live.profileId, live.name)
-        liveLine.setTextIfChanged(if (detail.isEmpty()) name else name + SEP + detail)
-    }
-
     private fun renderProgress(s: TestUiState) {
         progress.setCounts(
             s.ok, s.failed, if (s.running) s.testing else 0, s.total, s.running && s.total == 0, s.testingProgress,
@@ -543,15 +512,10 @@ class TestPanelController(
             )
         }
         // IP and service results neither sort the group nor make a profile unavailable
-        val latencyKind = s.kind == TestSpec.KIND_URL || s.kind == TestSpec.KIND_SPEED
+        val latencyKind = s.kind == TestSpec.KIND_URL
         sortAction.isVisible = canAct && s.groupId > 0 && s.ok > 0 && latencyKind
         if (sortAction.isVisible) {
-            sortAction.setTextIfChanged(
-                context.getString(
-                    if (s.kind == TestSpec.KIND_SPEED) R.string.test_panel_action_sort_speed
-                    else R.string.test_panel_action_sort_latency
-                )
-            )
+            sortAction.setTextIfChanged(context.getString(R.string.test_panel_action_sort_latency))
         }
         val removable = if (canAct && latencyKind) removableIds(s).size else 0
         removeAction.isVisible = removable > 0
@@ -570,19 +534,14 @@ class TestPanelController(
         pendingLabel.setTextIfChanged(
             context.getString(if (s.running) R.string.test_panel_pending else R.string.test_panel_skipped)
         )
-        val speed = s.kind == TestSpec.KIND_SPEED
-
         latencySection.isVisible = s.kind == TestSpec.KIND_URL && !s.testCurrent
         if (latencySection.isVisible) renderHistogram(s)
 
         countrySection.isVisible = s.kind == TestSpec.KIND_IP && s.countries.isNotEmpty()
         if (countrySection.isVisible) renderCountries(s)
 
-        speedSection.isVisible = speed && s.running && s.speed != null
-        if (speedSection.isVisible) renderSpeed(s)
-
         rankSection.isVisible = s.kind != TestSpec.KIND_IP && !s.testCurrent && s.ranking.isNotEmpty()
-        if (rankSection.isVisible) renderRanking(s, if (speed) TestSessionClient.RANK_LIMIT else FASTEST_LIMIT, speed)
+        if (rankSection.isVisible) renderRanking(s, FASTEST_LIMIT)
     }
 
     private fun renderHistogram(s: TestUiState) {
@@ -653,41 +612,9 @@ class TestPanelController(
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
     }
 
-    private fun renderSpeed(s: TestUiState) {
-        val live = s.speed ?: return
-        speedProfile.setTextIfChanged(TestFormat.profileName(context, live.profileId, live.name))
-        val parts = ArrayList<String>(3)
-        TestFormat.stageLabel(context, live.stage).takeIf { it.isNotEmpty() }?.let(parts::add)
-        val server = listOf(live.server, live.serverCountry).filter { it.isNotBlank() && it != "N/A" }
-        if (server.isNotEmpty()) parts.add(server.joinToString(", "))
-        if (live.pingMs > 0) parts.add(context.getString(R.string.test_panel_ping, live.pingMs.toInt()))
-        speedServer.setTextIfChanged(parts.joinToString(SEP))
-        chart.setSamples(live.samples)
-        chart.contentDescription = context.getString(
-            R.string.test_panel_chart_description, TestFormat.rate(live.dlBps), TestFormat.rate(live.ulBps)
-        )
-        val values = SpannableStringBuilder()
-        if (showDownload(s.speedMode)) {
-            appendColored(values, "↓ " + TestFormat.rate(live.dlBps), accent)
-            values.append(SEP).append(TestFormat.bytes(context, live.dlBytes))
-        }
-        if (showUpload(s.speedMode)) {
-            if (values.isNotEmpty()) values.append("     ")
-            appendColored(values, "↑ " + TestFormat.rate(live.ulBps), uploadColor)
-            values.append(SEP).append(TestFormat.bytes(context, live.ulBytes))
-        }
-        speedValues.text = values
-    }
-
-    private fun renderRanking(s: TestUiState, limit: Int, speed: Boolean) {
+    private fun renderRanking(s: TestUiState, limit: Int) {
         rankTitle.setTextIfChanged(
-            context.getString(
-                when {
-                    speed -> R.string.test_panel_completed
-                    s.running -> R.string.test_panel_fastest_so_far
-                    else -> R.string.test_panel_fastest
-                }
-            )
+            context.getString(if (s.running) R.string.test_panel_fastest_so_far else R.string.test_panel_fastest)
         )
         val list = if (s.ranking.size > limit) s.ranking.subList(0, limit) else s.ranking
         while (rankRows.size > list.size) {
@@ -697,39 +624,18 @@ class TestPanelController(
         while (rankRows.size < list.size) {
             val row = RankRow(LayoutInflater.from(context).inflate(R.layout.item_test_rank, rankList, false))
             row.view.setOnClickListener(rankClick)
-            row.bars.downloadColor = accent
-            row.bars.uploadColor = uploadColor
-            row.bars.trackColor = trackColor
             rankRows.add(row)
             rankList.addView(row.view)
-        }
-        var maxDl = 1.0
-        var maxUl = 1.0
-        for (r in list) {
-            if (r.dlBps > maxDl) maxDl = r.dlBps
-            if (r.ulBps > maxUl) maxUl = r.ulBps
         }
         list.forEachIndexed { i, r ->
             val row = rankRows[i]
             val name = displayName(r)
             row.index.setTextIfChanged((i + 1).toString())
             row.name.setTextIfChanged(name)
-            val value: String
-            if (speed) {
-                value = speedText(r.dlBps, r.ulBps, s.speedMode, "\n")
-                row.value.setTextColor(textPrimary)
-                row.bars.isVisible = true
-                row.bars.setFractions(
-                    if (showDownload(s.speedMode)) (r.dlBps / maxDl).toFloat() else -1f,
-                    if (showUpload(s.speedMode)) (r.ulBps / maxUl).toFloat() else -1f,
-                )
-            } else {
-                val flag = TestFormat.flag(r.country)
-                val latency = TestFormat.latency(context, r.latency)
-                value = if (flag.isEmpty()) latency else "$flag $latency"
-                row.value.setTextColor(latencyText.of(r.latency).takeIf { it != 0 } ?: textPrimary)
-                row.bars.isVisible = false
-            }
+            val flag = TestFormat.flag(r.country)
+            val latency = TestFormat.latency(context, r.latency)
+            val value = if (flag.isEmpty()) latency else "$flag $latency"
+            row.value.setTextColor(latencyText.of(r.latency).takeIf { it != 0 } ?: textPrimary)
             row.value.setTextIfChanged(value)
             row.view.tag = r
             row.view.contentDescription =
@@ -792,13 +698,6 @@ class TestPanelController(
             s.kind == TestSpec.KIND_IP -> listOf(TestFormat.flag(row.country), row.ip).filter { it.isNotEmpty() }
                 .joinToString(" ")
 
-            s.kind == TestSpec.KIND_SPEED -> speedText(
-                GroupSort.bitrateToBps(row.dlSpeed).coerceAtLeast(0.0),
-                GroupSort.bitrateToBps(row.ulSpeed).coerceAtLeast(0.0),
-                s.speedMode,
-                "  ",
-            )
-
             s.kind == TestSpec.KIND_SERVICE -> context.getString(R.string.service_check_summary_results)
             row.latency > 0 -> TestFormat.latency(context, row.latency)
             row.latency == ProxyEntity.LATENCY_INCONCLUSIVE -> context.getString(R.string.test_unknown)
@@ -806,12 +705,7 @@ class TestPanelController(
         }
     }
 
-    private fun bestText(s: TestUiState, best: RankedResult): String = when {
-        s.kind == TestSpec.KIND_SPEED ->
-            TestFormat.rate(if (s.speedMode == TestUiState.SPEED_MODE_UPLOAD) best.ulBps else best.dlBps)
-
-        else -> TestFormat.latency(context, best.latency)
-    }
+    private fun bestText(s: TestUiState, best: RankedResult): String = TestFormat.latency(context, best.latency)
 
     private fun failureText(failure: TestFailure): String = context.getString(
         when (failure) {
@@ -821,17 +715,6 @@ class TestPanelController(
             else -> R.string.test_panel_failure_unreachable
         }
     )
-
-    private fun speedText(dlBps: Double, ulBps: Double, mode: Int, separator: String): String {
-        val parts = ArrayList<String>(2)
-        if (showDownload(mode)) parts.add("↓ " + TestFormat.rate(dlBps))
-        if (showUpload(mode)) parts.add("↑ " + TestFormat.rate(ulBps))
-        return parts.joinToString(separator)
-    }
-
-    private fun showDownload(mode: Int) = mode != TestUiState.SPEED_MODE_UPLOAD
-
-    private fun showUpload(mode: Int) = mode == TestUiState.SPEED_MODE_FULL || mode == TestUiState.SPEED_MODE_UPLOAD
 
     private fun displayName(r: RankedResult) = TestFormat.profileName(context, r.profileId, r.name)
 
@@ -862,17 +745,9 @@ class TestPanelController(
     private fun sort(s: TestUiState) {
         val groupId = s.groupId
         if (groupId <= 0) return
-        val bySpeed = s.kind == TestSpec.KIND_SPEED
-        val upload = s.speedMode == TestUiState.SPEED_MODE_UPLOAD
         val fastest = s.ranking.firstOrNull()?.profileId
         runOnDefaultDispatcher {
-            val sorted = if (bySpeed) {
-                // Kept like the latency sort, so the next stored result re-sorts instead of undoing the order.
-                GroupFields.update(groupId) { it.testSortBy = (if (upload) TestBy.UL_SPEED else TestBy.DL_SPEED).value }
-                GroupSort.sortProfiles(groupId, GroupSortAction(GroupSortMethod.BY_TEST_RESULT, descending = true))
-            } else {
-                GroupSort.sortProfiles(groupId, GroupSortAction(GroupSortMethod.BY_LATENCY))
-            }
+            val sorted = GroupSort.sortProfiles(groupId, GroupSortAction(GroupSortMethod.BY_LATENCY))
             onMainDispatcher {
                 if (fragment.isAdded) {
                     fragment.snackbar(if (sorted) R.string.test_panel_sorted else R.string.test_panel_sort_busy).show()

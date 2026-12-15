@@ -198,5 +198,5 @@ enum class ToolTarget { Graphs, Logs, Dashboard, Diagnostics, Update }
 
 enum class SettingsTarget {
     General, Appearance, Inbound, Tun, Routing, Dns, DnsAdvanced, Presets, Testing,
-    Subscriptions, Core, Warp, XrayGeo, Backup, WebDav, About, Update,
+    Subscriptions, Core, Warp, Backup, WebDav, About, Update,
 }

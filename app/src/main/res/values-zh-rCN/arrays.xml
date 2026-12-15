@@ -24,10 +24,6 @@
         <item>1.3</item>
     </string-array>
 
-    <string-array name="autosel_balance_modes">
-        <item>每 30 秒轮换</item>
-        <item>按连接分配</item>
-    </string-array>
 
     <string-array name="congestion_control_entry">
         <item>@string/tri_state_default</item>
@@ -78,18 +74,7 @@
         <item>HTTP/3</item>
     </string-array>
 
-    <string-array name="mieru_multiplexing_entry">
-        <item>@string/tri_state_default</item>
-        <item>MULTIPLEXING_OFF</item>
-        <item>MULTIPLEXING_LOW</item>
-        <item>MULTIPLEXING_MIDDLE</item>
-        <item>MULTIPLEXING_HIGH</item>
-    </string-array>
 
-    <string-array name="mieru_protocol">
-        <item>TCP</item>
-        <item>UDP</item>
-    </string-array>
 
     <string-array name="mtu_select">
         <item>1500</item>
@@ -111,21 +96,7 @@
         <item>@string/reset_connections</item>
     </string-array>
 
-    <string-array name="openconnect_flavor_entry">
-        <item>@string/tri_state_default</item>
-        <item>AnyConnect</item>
-        <item>Juniper (nc)</item>
-        <item>GlobalProtect (gp)</item>
-        <item>Pulse</item>
-        <item>F5</item>
-        <item>Fortinet</item>
-    </string-array>
 
-    <string-array name="openvpn_network_entry">
-        <item>@string/tri_state_default</item>
-        <item>UDP</item>
-        <item>TCP</item>
-    </string-array>
 
     <string-array name="packet_encoding_entry">
         <item>none</item>
@@ -206,12 +177,6 @@
         <item>unsafe-raw</item>
     </string-array>
 
-    <string-array name="speed_test_modes">
-        <item>@string/speed_test_mode_download_upload</item>
-        <item>@string/speed_test_mode_download</item>
-        <item>@string/speed_test_mode_upload</item>
-        <item>@string/speed_test_mode_simple_download</item>
-    </string-array>
 
     <string-array name="ss_enc_method_value">
         <item>none</item>
@@ -248,12 +213,6 @@
 
 
 
-    <string-array name="warp_masque_http_mode_entries">
-        <item>@string/warp_http3_fallback</item>
-        <item>@string/warp_http3_only</item>
-        <item>HTTP/2</item>
-    </string-array>
-
     <string-array name="xhttp_mode_entry">
         <item>auto</item>
         <item>packet-up</item>
@@ -268,10 +227,10 @@
         <item>stream-one</item>
     </string-array>
 
-    <string-array name="xray_vless_preference_entries">
-        <item>@string/xray_vless_xhttp_only</item>
-        <item>@string/xray_vless_xhttp_and_reality</item>
-        <item>@string/xray_vless_all</item>
-    </string-array>
 
+    <string-array name="warp_masque_http_mode_entries">
+        <item>@string/warp_http3_fallback</item>
+        <item>@string/warp_http3_only</item>
+        <item>HTTP/2</item>
+    </string-array>
 </resources>

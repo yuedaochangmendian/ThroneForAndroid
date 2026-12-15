@@ -7,7 +7,6 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.aidl.ICoreService
 import io.nekohasekai.sagernet.aidl.ITestSessionCallback
 import io.nekohasekai.sagernet.bg.CoreServiceClient
-import io.nekohasekai.sagernet.bg.proto.SpeedTestSnapshot
 import io.nekohasekai.sagernet.bg.test.TestSpec
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
@@ -107,7 +106,7 @@ object TestSessionClient {
 
     private fun planned(spec: TestSpec, plan: CompoundPlan?): TestSpec = plan?.applyTo(spec) ?: spec
 
-    /** Tests the running connection (URL or speed). */
+    /** Tests the running connection (URL or service). */
     fun startCurrent(kind: Int): Boolean {
         val label = app.getString(R.string.test_panel_scope_current)
         val m = begin(kind, label, 0L, true) ?: return false
@@ -194,13 +193,9 @@ object TestSessionClient {
         scope.launch(Dispatchers.IO) {
             val spec = try {
                 val resolved = resolve()
-                val speedMode = if (resolved.speedMode >= 0) resolved.speedMode else DataStore.speedTestMode
-                val speedTimeoutMs = resolved.speedTimeoutMs.takeIf { it > 0 } ?: DataStore.speedTestTimeoutMs
                 val concurrency = resolved.concurrency.takeIf { it > 0 } ?: DataStore.testConcurrent
                 synchronized(lock) {
                     if (!m.running) return@launch
-                    m.speedMode = speedMode
-                    m.speedTimeoutMs = speedTimeoutMs
                     m.concurrency = concurrency
                     if (resolved.scopeLabel.isNotEmpty()) m.scopeLabel = resolved.scopeLabel
                     m.setIds(resolved.profileIds)
@@ -300,7 +295,7 @@ object TestSessionClient {
             publishLocked()
         }
         release(m)
-        if ((m.kind == TestSpec.KIND_URL || m.kind == TestSpec.KIND_SPEED) && !m.testCurrent) prune(m)
+        if (m.kind == TestSpec.KIND_URL && !m.testCurrent) prune(m)
     }
 
     // :bg may delete the failed profiles itself (auto_clear_unavailable); keep the remove action's count honest.
@@ -399,14 +394,6 @@ object TestSessionClient {
 
         override fun onIpResult(profileId: Long, ip: String?, country: String?, error: String?) =
             event(m) { onIpResult(profileId, ip.orEmpty(), country.orEmpty(), error.orEmpty()) }
-
-        override fun onSpeedProgress(snapshot: SpeedTestSnapshot?) {
-            if (snapshot != null) event(m) { onSpeedProgress(snapshot) }
-        }
-
-        override fun onSpeedResult(
-            profileId: Long, dl: String?, ul: String?, latency: Int, country: String?, error: String?,
-        ) = event(m) { onSpeedResult(profileId, dl.orEmpty(), ul.orEmpty(), latency, country.orEmpty(), error.orEmpty()) }
 
         override fun onServiceResult(profileId: Long, error: String?) =
             event(m) { onServiceResult(profileId, error.orEmpty()) }

@@ -287,7 +287,6 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
                 ).start(this, catchUp = restarted)
                 restarted = true
                 launch { TestSessionClient.state.collect { onTestState(it) } }
-                launch { AutoSelectorStatusLine.follow(this@ConfigurationFragment) }
                 launch {
                     SubscriptionClient.states.collect {
                         subscriptionStates = it

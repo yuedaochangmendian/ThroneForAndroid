@@ -42,7 +42,6 @@ import io.nekohasekai.sagernet.scan.IpListsRepo
 import io.nekohasekai.sagernet.scan.IpScansRepo
 import io.nekohasekai.sagernet.ui.SaveDocument
 import io.nekohasekai.sagernet.ui.ThemedActivity
-import io.nekohasekai.sagernet.ui.scan.ScanClient
 import io.nekohasekai.sagernet.widget.applyListInsets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -488,12 +487,8 @@ class IpListsActivity : ThemedActivity(R.layout.layout_ip_lists) {
             return
         }
         lifecycleScope.launch {
-            // ScanManager::IsRunning: the engine's own view, as a stored Running may predate a :bg restart.
-            val running = if (list.role == IpList.Role.ScanResult) {
-                ScanClient.activeRuns().filter { it.running && !it.finder }.mapTo(HashSet()) { it.scanId }
-            } else {
-                emptySet()
-            }
+            // Scans are no longer available: no stored scan can be running.
+            val running = emptySet<Long>()
             val scans = withContext(Dispatchers.IO) { IpScansRepo.getAllIpScans() }
             var question = getString(R.string.iplist_delete_question, list.name)
             val targetOf = ArrayList<String>()

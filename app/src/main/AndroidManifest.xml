@@ -141,25 +141,14 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
 
-            <!-- .ovpn and WireGuard .conf: by type, and by name with any type or none; zips of them only by share -->
-            <intent-filter android:label="@string/profile_import">
-                <action android:name="android.intent.action.VIEW" />
 
-                <category android:name="android.intent.category.DEFAULT" />
-
-                <data android:scheme="content" />
-                <data android:scheme="file" />
-                <data android:mimeType="application/x-openvpn-profile" />
-                <data android:mimeType="application/ovpn" />
-            </intent-filter>
+            <!-- WireGuard .conf: by name with any type or none; zips of them by share -->
             <intent-filter android:label="@string/profile_import">
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
 
                 <category android:name="android.intent.category.DEFAULT" />
 
-                <data android:mimeType="application/x-openvpn-profile" />
-                <data android:mimeType="application/ovpn" />
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-zip-compressed" />
             </intent-filter>
@@ -172,14 +161,10 @@
                 <data android:scheme="file" />
                 <data android:host="*" />
                 <data android:mimeType="*/*" />
-                <data android:pathPattern=".*\\.ovpn" />
-                <data android:pathPattern=".*\\..*\\.ovpn" />
-                <data android:pathPattern=".*\\..*\\..*\\.ovpn" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\.ovpn" />
-                <data android:pathPattern=".*\\.conf" />
-                <data android:pathPattern=".*\\..*\\.conf" />
-                <data android:pathPattern=".*\\..*\\..*\\.conf" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\.conf" />
+                <data android:pathPattern=".*\.conf" />
+                <data android:pathPattern=".*\..*\.conf" />
+                <data android:pathPattern=".*\..*\..*\.conf" />
+                <data android:pathPattern=".*\..*\..*\..*\.conf" />
             </intent-filter>
             <intent-filter android:label="@string/profile_import">
                 <action android:name="android.intent.action.VIEW" />
@@ -189,14 +174,10 @@
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:host="*" />
-                <data android:pathPattern=".*\\.ovpn" />
-                <data android:pathPattern=".*\\..*\\.ovpn" />
-                <data android:pathPattern=".*\\..*\\..*\\.ovpn" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\.ovpn" />
-                <data android:pathPattern=".*\\.conf" />
-                <data android:pathPattern=".*\\..*\\.conf" />
-                <data android:pathPattern=".*\\..*\\..*\\.conf" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\.conf" />
+                <data android:pathPattern=".*\.conf" />
+                <data android:pathPattern=".*\..*\.conf" />
+                <data android:pathPattern=".*\..*\..*\.conf" />
+                <data android:pathPattern=".*\..*\..*\..*\.conf" />
             </intent-filter>
 
             <intent-filter android:label="@string/subscription_import">
@@ -233,8 +214,6 @@
                 <data android:scheme="ssh" />
                 <data android:scheme="naive+https" />
                 <data android:scheme="naive+quic" />
-                <data android:scheme="mieru" />
-                <data android:scheme="mierus" />
                 <data android:scheme="snell" />
                 <data android:scheme="wireguard" />
                 <data android:scheme="wg" />
@@ -246,11 +225,6 @@
                 <data android:scheme="hy2+realm" />
                 <data android:scheme="hysteria2+realm+http" />
                 <data android:scheme="hy2+realm+http" />
-                <data android:scheme="tt" />
-                <data android:scheme="dnst" />
-                <data android:scheme="slipnet" />
-                <data android:scheme="masterdns" />
-                <data android:scheme="stormdns" />
                 <data android:scheme="throne" />
                 <data android:scheme="json" />
             </intent-filter>
@@ -285,15 +259,7 @@
             android:configChanges="uiMode"
             android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.XrayVlessSettingsActivity"
-            android:configChanges="uiMode"
-            android:theme="@style/Theme.SagerNet.CouiEditor" />
-        <activity
             android:name="io.nekohasekai.sagernet.ui.profile.TrojanSettingsActivity"
-            android:configChanges="uiMode"
-            android:theme="@style/Theme.SagerNet.CouiEditor" />
-        <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.MieruSettingsActivity"
             android:configChanges="uiMode"
             android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
@@ -329,18 +295,6 @@
             android:configChanges="uiMode"
             android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.TrustTunnelSettingsActivity"
-            android:configChanges="uiMode"
-            android:theme="@style/Theme.SagerNet.CouiEditor" />
-        <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.DnsttSettingsActivity"
-            android:configChanges="uiMode"
-            android:theme="@style/Theme.SagerNet.CouiEditor" />
-        <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.MasterDnsSettingsActivity"
-            android:configChanges="uiMode"
-            android:theme="@style/Theme.SagerNet.CouiEditor" />
-        <activity
             android:name="io.nekohasekai.sagernet.ui.profile.DirectSettingsActivity"
             android:configChanges="uiMode"
             android:theme="@style/Theme.SagerNet.CouiEditor" />
@@ -349,25 +303,9 @@
             android:configChanges="uiMode"
             android:theme="@style/Theme.SagerNet.CouiEditor" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.OpenVpnSettingsActivity"
-            android:configChanges="uiMode"
-            android:theme="@style/Theme.SagerNet.CouiEditor" />
-        <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.OpenConnectSettingsActivity"
-            android:configChanges="uiMode"
-            android:theme="@style/Theme.SagerNet.CouiEditor" />
-        <activity
             android:name="io.nekohasekai.sagernet.ui.profile.ChainSettingsActivity"
             android:configChanges="uiMode"
             android:theme="@style/Theme.SagerNet.CouiEditor" />
-        <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.AutoSelectorSettingsActivity"
-            android:configChanges="uiMode"
-            android:theme="@style/Theme.SagerNet.CouiEditor" />
-        <activity
-            android:name="io.nekohasekai.sagernet.ui.AutoSelectorStatusActivity"
-            android:configChanges="uiMode"
-            android:parentActivityName="io.nekohasekai.sagernet.coui.MainActivity" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.CustomSettingsActivity"
             android:configChanges="uiMode"
@@ -402,14 +340,6 @@
         <activity
             android:name="io.nekohasekai.sagernet.ui.iplist.IpListEditActivity"
             android:configChanges="uiMode"
-            android:windowSoftInputMode="adjustResize" />
-        <activity
-            android:name="io.nekohasekai.sagernet.ui.scan.WarpFinderActivity"
-            android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:windowSoftInputMode="adjustResize" />
-        <activity
-            android:name="io.nekohasekai.sagernet.ui.scan.ResolverScanActivity"
-            android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".QuickToggleShortcut"
@@ -468,13 +398,6 @@
             android:name="io.nekohasekai.sagernet.ui.SwitchActivity"
             android:exported="false"
             android:configChanges="uiMode"
-            android:excludeFromRecents="true"
-            android:launchMode="singleInstance"
-            android:theme="@style/Theme.SagerNet.Dialog" />
-        <activity
-            android:name="io.nekohasekai.sagernet.ui.VpnAuthActivity"
-            android:exported="false"
-            android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:excludeFromRecents="true"
             android:launchMode="singleInstance"
             android:theme="@style/Theme.SagerNet.Dialog" />

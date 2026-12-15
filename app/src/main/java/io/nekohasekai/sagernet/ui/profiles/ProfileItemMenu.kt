@@ -12,23 +12,18 @@ import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
-import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.confirmAction
-import io.nekohasekai.sagernet.ktx.isIpAddress
 import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.showAllowingStateLoss
 import io.nekohasekai.sagernet.ktx.snackbar
 import io.nekohasekai.sagernet.ktx.startFilesForResult
-import io.nekohasekai.sagernet.scan.ScanProfiles
 import io.nekohasekai.sagernet.ui.ConfigurationFragment
 import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.ui.profile.ProfileConfigExport
 import io.nekohasekai.sagernet.ui.profile.ProfileSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.profileSettingsIntent
-import io.nekohasekai.sagernet.ui.scan.ScanClient
-import io.nekohasekai.sagernet.ui.scan.WarpFinderActivity
 import io.nekohasekai.sagernet.ui.test.ServiceCheckDialog
 import io.nekohasekai.sagernet.widget.QRCodeDialog
 
@@ -55,15 +50,6 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
         if (result.data?.getBooleanExtra(ProfileSettingsActivity.EXTRA_RESTART_NEEDED, false) == true) host.needReload()
     }
 
-    // MainWindow::applyFoundWarpEndpoint
-    private val warpFinder = host.registerForActivityResult(WarpFinderActivity.Contract()) { choice ->
-        if (choice == null) return@registerForActivityResult
-        host.launchIo {
-            val error = ScanClient.applyWarpEndpoint(choice.profileId, choice.entry, choice.junk, choice.http2)
-            if (error.isNotEmpty()) host.onUi { snackbar(error).show() }
-        }
-    }
-
     fun edit(profile: ProxyEntity, group: ProxyGroup?) {
         val context = host.context ?: return
         editor.launch(profile.profileSettingsIntent(context, group?.isSubscription == true))
@@ -77,7 +63,6 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
         val noButtons = adapter.isCompact || adapter.isCompactRow
         menu.findItem(R.id.action_edit).isVisible = noButtons
         menu.findItem(R.id.action_share).isVisible = noButtons
-        menu.findItem(R.id.action_find_warp_endpoint).isVisible = ScanProfiles.isWarpScanProfile(profile.outbound)
         val pinned = adapter.isPinned(profile.id)
         menu.findItem(R.id.action_pin).setTitle(if (pinned) R.string.profiles_unpin else R.string.profiles_pin)
         // TV only, where a D-pad cannot drag; a filtered list says nothing about the stored order. Never across the pinned edge.
@@ -93,9 +78,6 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
             isEnabled = index in 0 until adapter.memberIds.size - 1 && index != head - 1
         }
         menu.findItem(R.id.action_delete).isEnabled = !host.isStartedProfile(profile.id)
-        val address = profile.outbound.getAddress()
-        menu.findItem(R.id.action_resolve_domain).isVisible =
-            !profile.outbound.invalid && address.isNotEmpty() && !address.isIpAddress()
         menu.findItem(R.id.action_clear_test_results).isVisible = profile.hasTestResults()
         menu.findItem(R.id.action_service_results).isVisible = profile.serviceChecks.isNotEmpty()
         menu.findItem(R.id.action_clear_traffic_statistics).isVisible = profile.tx != 0L || profile.rx != 0L
@@ -103,15 +85,12 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
             when (item.itemId) {
                 R.id.action_edit -> edit(profile, adapter.group)
                 R.id.action_share -> showShare(anchor, profile)
-                R.id.action_find_warp_endpoint -> findWarpEndpoint(profile)
                 R.id.action_test_url -> test(profile, TestSpec.KIND_URL)
                 R.id.action_test_ip -> test(profile, TestSpec.KIND_IP)
-                R.id.action_test_speed -> test(profile, TestSpec.KIND_SPEED)
                 R.id.action_test_service -> ProfileTests.startServiceProfiles(host, listOf(profile.id), profile.groupId)
                 R.id.action_test_compound -> ProfileTests.startCompoundProfiles(host, listOf(profile.id), profile.groupId)
                 R.id.action_service_results -> showServiceResults(profile)
                 R.id.action_pin ->setPinned(host, profile.groupId, listOf(profile.id), !pinned)
-                R.id.action_resolve_domain -> resolve(profile)
                 R.id.action_clear_test_results -> clearTestResults(profile)
                 R.id.action_clear_traffic_statistics -> clearTraffic(profile, adapter)
                 R.id.action_move_up -> move(profile, -1, adapter)
@@ -128,17 +107,6 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
         ProfileTests.startProfiles(host, kind, listOf(profile.id), profile.groupId)
     }
 
-    /** on_menu_find_warp_endpoint_triggered: the stored profile is checked up front, not after the whole search. */
-    private fun findWarpEndpoint(profile: ProxyEntity) {
-        host.launchIo {
-            val stored = ProfileManager.getProfile(profile.id) ?: return@launchIo
-            val base = ScanProfiles.cloneWarpScanBase(stored)
-            host.onUi {
-                if (base.ok) warpFinder.launch(WarpFinderActivity.Request(stored.id)) else snackbar(base.error).show()
-            }
-        }
-    }
-
     /** The stored service check (the desktop's test result tooltip), read fresh: the row may predate it. */
     private fun showServiceResults(profile: ProxyEntity) {
         host.launchIo {
@@ -146,14 +114,6 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
             if (stored.serviceChecks.isEmpty()) return@launchIo
             val name = stored.displayName()
             host.onUi { ServiceCheckDialog.show(requireContext(), name, stored.serviceChecks) }
-        }
-    }
-
-    /** on_menu_resolve_selected_triggered for one profile: no confirmation, like the desktop. */
-    private fun resolve(profile: ProxyEntity) {
-        host.launchIo {
-            val report = SubscriptionClient.resolveProfiles(profile.groupId, listOf(profile.id))
-            if (report.isNotBlank()) host.onUi { snackbar(report).show() }
         }
     }
 

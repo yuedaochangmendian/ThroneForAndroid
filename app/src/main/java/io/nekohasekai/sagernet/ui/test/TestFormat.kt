@@ -7,7 +7,6 @@ import androidx.annotation.AttrRes
 import androidx.annotation.ColorInt
 import androidx.core.content.ContextCompat
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.bg.proto.SpeedTestSnapshot
 import io.nekohasekai.sagernet.bg.test.TestSpec
 import io.nekohasekai.sagernet.database.ProxyEntity
 import java.text.DecimalFormat
@@ -76,23 +75,11 @@ internal object TestFormat {
     fun kindLabel(context: Context, kind: Int): String = context.getString(
         when (kind) {
             TestSpec.KIND_IP -> R.string.test_panel_kind_ip
-            TestSpec.KIND_SPEED -> R.string.test_panel_kind_speed
             TestSpec.KIND_SERVICE -> R.string.service_check
             TestSpec.KIND_COMPOUND -> R.string.compound_test
             else -> R.string.test_panel_kind_url
         }
     )
-
-    fun stageLabel(context: Context, stage: String): String = when (stage) {
-        SpeedTestSnapshot.STAGE_DISCOVERY -> context.getString(R.string.test_panel_stage_discovery)
-        SpeedTestSnapshot.STAGE_LATENCY -> context.getString(R.string.test_panel_stage_latency)
-        SpeedTestSnapshot.STAGE_DOWNLOAD -> context.getString(R.string.test_panel_stage_download)
-        SpeedTestSnapshot.STAGE_UPLOAD -> context.getString(R.string.test_panel_stage_upload)
-        SpeedTestSnapshot.STAGE_COMPLETE -> context.getString(R.string.test_panel_stage_complete)
-        SpeedTestSnapshot.STAGE_CANCELLED -> context.getString(R.string.test_panel_stage_cancelled)
-        SpeedTestSnapshot.STAGE_ERROR -> context.getString(R.string.test_panel_stage_error)
-        else -> ""
-    }
 
     fun profileName(context: Context, profileId: Long, name: String): String =
         name.ifEmpty { context.getString(R.string.test_panel_unnamed, profileId) }

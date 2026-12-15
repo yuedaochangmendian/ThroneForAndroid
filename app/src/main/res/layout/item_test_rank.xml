@@ -43,12 +43,6 @@
             android:textSize="14sp"
             tools:text="Frankfurt 1" />
 
-        <io.nekohasekai.sagernet.ui.test.SpeedBarsView
-            android:id="@+id/rank_bars"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:visibility="gone" />
 
     </LinearLayout>
 

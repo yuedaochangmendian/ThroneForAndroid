@@ -28,7 +28,6 @@ data class CompoundPlan(
     val url: Boolean,
     val removeUnavailable: Boolean,
     val services: Boolean,
-    val speed: Boolean,
     val serviceIds: List<String>,
 ) {
     fun applyTo(spec: TestSpec): TestSpec = spec.copy(
@@ -36,7 +35,6 @@ data class CompoundPlan(
         compoundUrl = url,
         compoundRemoveUnavailable = removeUnavailable,
         compoundServices = services,
-        compoundSpeed = speed,
         compoundServiceIds = serviceIds,
     )
 }
@@ -103,8 +101,6 @@ internal object CompoundTestDialog {
             }
         }
         add(picker, indent)
-        val speed = box(R.string.test_panel_kind_speed, SettingsRegistry.COMPOUND_TEST_SPEED.read(store), 0)
-
         val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.compound_test)
             .setView(NestedScrollView(context).apply { addView(layout) })
@@ -112,14 +108,12 @@ internal object CompoundTestDialog {
                 SettingsRegistry.COMPOUND_TEST_URL.write(store, url.isChecked)
                 SettingsRegistry.COMPOUND_TEST_REMOVE_UNAVAILABLE.write(store, removeUnavailable.isChecked)
                 SettingsRegistry.COMPOUND_TEST_SERVICES.write(store, services.isChecked)
-                SettingsRegistry.COMPOUND_TEST_SPEED.write(store, speed.isChecked)
                 SettingsRegistry.COMPOUND_TEST_SERVICE_IDS.write(store, chosen)
                 onStart(
                     CompoundPlan(
                         url = url.isChecked,
                         removeUnavailable = url.isChecked && removeUnavailable.isChecked,
                         services = services.isChecked,
-                        speed = speed.isChecked,
                         serviceIds = chosen,
                     )
                 )
@@ -137,12 +131,12 @@ internal object CompoundTestDialog {
             } else {
                 names.joinToString(", ")
             }
-            val anyStep = url.isChecked || services.isChecked || speed.isChecked
+            val anyStep = url.isChecked || services.isChecked
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled =
                 anyStep && (!services.isChecked || names.isNotEmpty())
         }
 
-        for (step in listOf(url, services, speed)) step.setOnCheckedChangeListener { _, _ -> update() }
+        for (step in listOf(url, services)) step.setOnCheckedChangeListener { _, _ -> update() }
         picker.setOnClickListener {
             ServiceCheckSelector.withCatalog(context) { known ->
                 catalog = known

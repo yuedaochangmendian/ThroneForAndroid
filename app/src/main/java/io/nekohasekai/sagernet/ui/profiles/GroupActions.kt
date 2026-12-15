@@ -137,15 +137,6 @@ internal object GroupActions {
         }
     }
 
-    /** on_menu_resolve_domain_triggered: always asks. */
-    fun resolveDomains(host: ConfigurationFragment, group: ProxyGroup) {
-        host.requireContext().confirmAction(
-            host.getString(R.string.confirm_resolve_domains),
-            host.getString(R.string.confirm_resolve_domains_message, group.displayName()),
-            R.string.confirm_resolve,
-        ) { groupAction(host, group.id, "resolve_domains") }
-    }
-
     private fun groupAction(host: ConfigurationFragment, groupId: Long, action: String) {
         host.setGroupBusy(groupId, true)
         host.launchIo {

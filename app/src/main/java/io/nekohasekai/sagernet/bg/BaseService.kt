@@ -15,7 +15,6 @@ import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.aidl.ISagerNetServiceCallback
 import io.nekohasekai.sagernet.aidl.LiveStatsBatch
 import io.nekohasekai.sagernet.appwidget.Widgets
-import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorRuntime
 import io.nekohasekai.sagernet.bg.proto.DeferredRuleSets
 import io.nekohasekai.sagernet.bg.proto.LocalDnsFailedException
 import io.nekohasekai.sagernet.bg.proto.ProxyInstance
@@ -91,7 +90,6 @@ class BaseService {
                 Action.SWITCH_PROFILE -> service.switchProfile(intent.getLongExtra(Action.EXTRA_PROFILE_ID, 0L))
                 Action.REFRESH_WIFI_STATE -> afterStart { refreshWifiState(ctx) }
                 Action.REFRESH_NOTIFICATION -> refreshNotification()
-                Action.AUTO_SELECTOR_AUTOMATIC -> AutoSelectorRuntime.releasePin(intent.getLongExtra(Action.EXTRA_PROFILE_ID, 0L))
                 Action.KILL_SWITCH_OFF -> service.killSwitchOff()
                 PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> afterStart { applyIdleMode() }
 
@@ -277,27 +275,12 @@ class BaseService {
         private fun ruleSetUpdateJson(updated: Int, error: String): String =
             jsonObjectOf("updated" to updated, "error" to error).toCompact()
 
-        override fun autoSelectorStatus(withMembers: Boolean): String = AutoSelectorRuntime.statusJson(withMembers)
-
-        override fun autoSelectorRecheck() = AutoSelectorRuntime.recheck()
-
-        override fun autoSelectorSelect(memberProfileId: Long) = AutoSelectorRuntime.select(memberProfileId)
-
         override fun liveStats(session: Long, afterSerial: Long): LiveStatsBatch = LiveStatsRecorder.batch(session, afterSerial)
 
-        override fun vpnAuthState(): String = VpnAuthRuntime.stateJson()
-
-        override fun submitVpnChallenge(tag: String?, id: String?, answerJson: String?): String =
-            VpnAuthRuntime.submit(tag.orEmpty(), id.orEmpty(), answerJson.orEmpty())
-
-        override fun cancelVpnChallenge(tag: String?, id: String?): String = VpnAuthRuntime.cancel(tag.orEmpty(), id.orEmpty())
-
-        /** A screen of the app is in the foreground: MainActivity between onStart and onStop, or the VPN sign-in prompt. */
+        /** A screen of the app is in the foreground: MainActivity between onStart and onStop. */
         fun uiForeground(): Boolean = callbackIds.values.any {
-            it == SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND || it == SagerConnection.CONNECTION_ID_VPN_AUTH
+            it == SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND
         }
-
-        fun vpnAuthChanged(json: String) = launch { broadcast { it.cbVpnAuthUpdate(json) } }
 
         fun stateChanged(s: State, msg: String?) = launch {
             val profileName = profileName
@@ -344,7 +327,7 @@ class BaseService {
             val s = data.state
             when {
                 s == State.Stopped -> startRunner()
-                s.canStop -> AutoSelectorRuntime.restart(this) { stopRunner(true) }
+                s.canStop -> stopRunner(true)
                 else -> Logs.w("Illegal state $s when invoking use")
             }
         }
@@ -359,7 +342,7 @@ class BaseService {
                 data.binder.broadcast { it.cbSelectorUpdate(id) }
             }
             // While stopping, a restart in flight starts whatever is selected once the old core is gone.
-            if (s.canStop) AutoSelectorRuntime.restart(this) { stopRunner(true) } else Widgets.push(this as Context)
+            if (s.canStop) stopRunner(true) else Widgets.push(this as Context)
         }
 
         /** The neighbour [step] away in the group of the selected profile, wrapping around. */
@@ -571,7 +554,6 @@ class BaseService {
                 )
                 if (!finishRestart) {
                     DeferredRuleSets.serviceStopped()
-                    AutoSelectorRuntime.serviceStopped()
                 }
 
                 try {
@@ -598,14 +580,12 @@ class BaseService {
 
         /**
          * A start that failed: MainActivity keeps showing [message] until the next start, also on a later visit, and
-         * offers the DNS settings with it when [dnsSettings], the Xray geo asset settings when [geoSettings], a start
-         * without the rule-sets when [ruleSets].
+         * offers the DNS settings with it when [dnsSettings], a start without the rule-sets when [ruleSets].
          */
-        fun failRunner(message: String, dnsSettings: Boolean = false, geoSettings: Boolean = false, ruleSets: Boolean = false) {
+        fun failRunner(message: String, dnsSettings: Boolean = false, ruleSets: Boolean = false) {
             if (data.state != State.Stopping) {
                 DataStore.serviceError = message
                 DataStore.serviceErrorDns = dnsSettings
-                DataStore.serviceErrorGeo = geoSettings
                 DataStore.serviceErrorRuleSets = ruleSets
             }
             stopRunner(false, message)
@@ -712,7 +692,6 @@ class BaseService {
                     addAction(Action.SWITCH_PROFILE)
                     addAction(Action.REFRESH_WIFI_STATE)
                     addAction(Action.REFRESH_NOTIFICATION)
-                    addAction(Action.AUTO_SELECTOR_AUTOMATIC)
                     addAction(Action.KILL_SWITCH_OFF)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -737,7 +716,6 @@ class BaseService {
             if (DataStore.serviceError.isNotEmpty()) {
                 DataStore.serviceError = ""
                 DataStore.serviceErrorDns = false
-                DataStore.serviceErrorGeo = false
                 DataStore.serviceErrorRuleSets = false
             }
             // Before this start's notification: a VpnService held by the kill switch shares its id and removes it.
@@ -778,12 +756,6 @@ class BaseService {
                         getString(R.string.rule_set_deferred_failed, DeferredRuleSets.describe(exc.readableMessage)),
                         ruleSets = true,
                     )
-                } catch (exc: XrayGeoAssets.DownloadException) {
-                    failRunner(
-                        if (exc.fetchable) getString(R.string.xray_geo_start_download_failed, exc.readableMessage)
-                        else exc.readableMessage,
-                        geoSettings = true,
-                    )
                 } catch (exc: Throwable) {
                     // gomobile surfaces Go errors as go.Universe$proxyerror: message only, no stack worth logging
                     if (exc.javaClass.name.endsWith("proxyerror")) {
@@ -791,12 +763,7 @@ class BaseService {
                     } else {
                         Logs.w(exc)
                     }
-                    val geoFailure = XrayGeoAssets.describeFailure(exc.readableMessage, profile.displayName())
-                    if (geoFailure != null) {
-                        failRunner(geoFailure, geoSettings = true)
-                    } else {
-                        failRunner("${getString(R.string.service_failed)} ${exc.readableMessage}")
-                    }
+                    failRunner("${getString(R.string.service_failed)} ${exc.readableMessage}")
                 } finally {
                     data.connectingJob = null
                 }

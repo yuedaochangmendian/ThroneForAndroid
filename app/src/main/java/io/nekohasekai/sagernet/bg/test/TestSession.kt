@@ -3,11 +3,8 @@ package io.nekohasekai.sagernet.bg.test
 import android.database.SQLException
 import android.os.RemoteException
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.SpeedTestSettings
 import io.nekohasekai.sagernet.aidl.ITestSessionCallback
 import io.nekohasekai.sagernet.bg.CoreRuntime
-import io.nekohasekai.sagernet.bg.XrayGeoAssets
-import io.nekohasekai.sagernet.bg.proto.SpeedTestSnapshot
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.GroupSort
@@ -18,7 +15,6 @@ import io.nekohasekai.sagernet.database.SortInput
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.throneproj.mobile.Mobile
-import io.throneproj.mobile.SpeedTestResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -45,12 +41,6 @@ internal class TestSession(
         val url: String = spec.url.ifBlank { DataStore.testUrl }
         val timeoutMs: Int = spec.timeoutMs.takeIf { it > 0 } ?: DataStore.urlTestTimeoutMs
         val concurrency: Int = spec.concurrency.takeIf { it > 0 } ?: DataStore.testConcurrent
-        // The removed "Only country" mode (4) runs as FULL, as on the desktop.
-        val speedMode: Int = (spec.speedMode.takeIf { it >= 0 } ?: DataStore.speedTestMode)
-            .takeIf { it in SpeedTestSettings.FULL..SpeedTestSettings.SIMPLE_DOWNLOAD } ?: SpeedTestSettings.FULL
-        val speedTimeoutMs: Int = spec.speedTimeoutMs.takeIf { it > 0 } ?: DataStore.speedTestTimeoutMs
-        val simpleDlUrl: String = spec.simpleDlUrl.ifBlank { DataStore.simpleDlUrl }
-
         /** The IP test's `exit_lookup_provider` id; "" or "auto" lets the core try several. */
         val ipProvider: String = DataStore.exitLookupProvider
     }
@@ -63,12 +53,9 @@ internal class TestSession(
 
     val options by lazy { Options(spec) }
 
-    /** A compound session's tested profiles by group, whose kept sorts move once it ends, by test result and traffic. */
+    /** A compound session's tested profiles by group, whose kept sorts move once it ends, by test result. */
     @Volatile
     private var compoundByResult: Map<Long, List<Long>> = emptyMap()
-
-    @Volatile
-    private var compoundByTraffic: Map<Long, List<Long>> = emptyMap()
 
     @Volatile
     var cancelled = false
@@ -107,7 +94,6 @@ internal class TestSession(
     private val notification = TestNotification(this)
 
     /** Geo asset downloads that failed in this session, by file: each is tried once per session. */
-    private val assetFailures = ConcurrentHashMap<String, String>()
 
     /** Why profiles were left untested for a geo asset, shown as a warning once the session ends. */
     private val assetProblems: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -150,74 +136,28 @@ internal class TestSession(
     private fun repositionTested() {
         if (spec.kind == TestSpec.KIND_COMPOUND) {
             GroupSort.repositionLater(compoundByResult, SortInput.TEST_RESULT)
-            GroupSort.repositionLater(compoundByTraffic, SortInput.TRAFFIC)
             return
         }
         // the running connection's URL and IP results are shown, never stored; no sort reads a service check
-        if (spec.testCurrent && kind != TestSpec.KIND_SPEED || kind == TestSpec.KIND_SERVICE) return
+        if (spec.testCurrent || kind == TestSpec.KIND_SERVICE) return
         val changed = tested.values.groupBy({ it.groupId }, { it.id })
         GroupSort.repositionLater(changed, SortInput.TEST_RESULT)
-        // A speed test also credits the traffic it moved.
-        if (kind == TestSpec.KIND_SPEED) GroupSort.repositionLater(changed, SortInput.TRAFFIC)
     }
 
     /**
      * Downloads what of [files] is missing, the progress in the notification; returns the files still missing with the
      * reason (a file that already failed in this session is not tried again).
      */
-    suspend fun ensureAssets(files: Collection<String>): Map<String, String> {
-        val failures = LinkedHashMap<String, String>()
-        val pending = ArrayList<String>()
-        for (file in files) {
-            val known = assetFailures[file]
-            if (known != null) failures[file] = known else pending.add(file)
-        }
-        if (pending.isEmpty()) return failures
-        val fresh = try {
-            XrayGeoAssets.ensure(pending, abort = { cancelled }) { notification.asset(XrayGeoAssets.progressText(it)) }
-        } finally {
-            notification.asset("")
-        }
-        for ((file, error) in fresh) {
-            if (cancelled) {
-                failures[file] = ERROR_ABORTED
-            } else {
-                assetFailures[file] = error
-                failures[file] = error
-                assetProblems.add(error)
-            }
-        }
-        return failures
-    }
+    suspend fun ensureAssets(files: Collection<String>): Map<String, String> = emptyMap()
 
     /** A profile left untested for a geo asset, for the warning at the end. */
     fun assetProblem(message: String) {
         assetProblems.add(message)
     }
 
-    /** The core's error for a probe of [profileName] that could not start, a geo asset problem in words. */
-    fun startFailure(profileName: String, error: String): String =
-        XrayGeoAssets.describeFailure(error, profileName)?.also(::assetProblem) ?: error
+    /** The core's error for a probe of [profileName] that could not start. */
+    fun startFailure(profileName: String, error: String): String = error
 
-    /** The core errors whose geo warning was given: one per Xray full config that did not start. */
-    private val geoNotices: MutableSet<String> = ConcurrentHashMap.newKeySet()
-
-    /**
-     * The core fails every profile dialing an Xray full config that did not start with that config's error; a missing
-     * geo asset says nothing about the server, so such a result is left unmeasured and the asset warned about once.
-     */
-    private fun geoFailure(profileId: Long, error: String): String? {
-        if (error.isEmpty()) return null
-        val name = tested[profileId]?.let(::displayNameOf).orEmpty()
-        val described = XrayGeoAssets.describeFailure(error, name) ?: return null
-        if (geoNotices.add(error)) assetProblem(described)
-        return described
-    }
-
-    private fun screenGeo(results: List<ProbeResult>): List<ProbeResult> = results.map { result ->
-        val described = if (result.measured && !result.connectOnly) geoFailure(result.profileId, result.error) else null
-        if (described == null) result else ProbeResult(result.profileId, error = described, measured = false)
-    }
 
     private suspend fun runProfiles() {
         val profiles = resolve()
@@ -235,7 +175,6 @@ internal class TestSession(
             }
 
             TestSpec.KIND_IP -> IpTestRunner(this).run(profiles)
-            TestSpec.KIND_SPEED -> SpeedTestRunner(this).run(profiles)
             TestSpec.KIND_SERVICE -> ServiceTestRunner(this).runChecks(profiles)
             TestSpec.KIND_COMPOUND -> runCompound(profiles)
         }
@@ -292,14 +231,6 @@ internal class TestSession(
             }
             passed = reached
         }
-        if (spec.compoundSpeed && !cancelled && passed.isNotEmpty()) {
-            beginStep(TestSpec.KIND_SPEED, passed)
-            SpeedTestRunner(this).run(passed)
-            val speedTested = byGroup(passed)
-            // A speed-tested profile was URL-tested too whenever the URL step ran.
-            if (!spec.compoundUrl) compoundByResult = speedTested
-            compoundByTraffic = speedTested
-        }
         logInconclusive()
         clearUnavailable(clearable)
         Logs.i(app.getString(R.string.compound_test_finished))
@@ -307,7 +238,7 @@ internal class TestSession(
 
     /** Why runCompoundTests refuses the plan up front, null when it runs. */
     private fun compoundRefusal(count: Int): String? = when {
-        !spec.compoundUrl && !spec.compoundServices && !spec.compoundSpeed -> "Compound test: no step is selected"
+        !spec.compoundUrl && !spec.compoundServices -> "Compound test: no step is selected"
         spec.compoundServices && spec.compoundServiceIds.isEmpty() -> app.getString(R.string.compound_test_no_services)
         // Without a URL test first, every profile goes on to the service check.
         spec.compoundServices && !spec.compoundUrl && count > TestSpec.SERVICE_MAX_PROFILES ->
@@ -352,7 +283,6 @@ internal class TestSession(
         running?.let { ProfileManager.getProfile(it.profileId) }?.let { tested = mapOf(it.id to it) }
         when (kind) {
             TestSpec.KIND_URL -> UrlTestRunner(this).runCurrent(running)
-            TestSpec.KIND_SPEED -> SpeedTestRunner(this).runCurrent(running)
             TestSpec.KIND_SERVICE -> ServiceTestRunner(this).runCurrent(running)
             else -> reportIp(
                 listOf(
@@ -366,11 +296,11 @@ internal class TestSession(
         }
     }
 
-    /** The requested profiles that exist, in order, without auto-selectors (withoutAutoSelectors, TestRunner.cpp:25-35). */
+    /** The requested profiles that exist, in order. */
     private fun resolve(): List<ProxyEntity> {
         val ids = spec.profileIds.distinct()
         val rows = ProfileManager.getProfiles(ids).associateBy { it.id }
-        return ids.mapNotNull { rows[it] }.filter { it.type != TYPE_AUTO_SELECTOR }
+        return ids.mapNotNull { rows[it] }
     }
 
     private fun started(count: Int) {
@@ -405,15 +335,14 @@ internal class TestSession(
 
     /**
      * The URL result loop of runUrlProbe (TestRunner.cpp:385-417); the callback carries the latency code as stored. A
-     * no-network result is stored without [onUrlStored], so a ranking sweep does not count it as measured. A Connect OK
-     * verdict turns the failure, or the no-network result, its profile already reported into a success.
+     * no-network result is stored without [onUrlStored], so a ranking sweep does not count it as measured.
      */
     fun reportUrl(probed: List<ProbeResult>) {
-        val results = screenGeo(probed)
+        val results = probed
         val stored = ArrayList<ProxyEntity>()
         persist(results) {
             val profile = ProfileManager.saveUrlTestResult(
-                it.profileId, it.latency, it.error, it.connectOnly, it.inconclusive,
+                it.profileId, it.latency, it.error, inconclusive = it.inconclusive,
             )
             if (profile != null && !it.inconclusive) stored.add(profile)
         }
@@ -428,16 +357,10 @@ internal class TestSession(
                     counted(false, false)
                 }
 
-                result.connectOnly -> {
-                    if (!inconclusiveIds.remove(result.profileId)) failed.decrementAndGet()
-                    ok.incrementAndGet()
-                    notification.changed()
-                }
-
                 else -> counted(ProxyEntity.isWorking(latency), ProxyEntity.isUnavailable(latency))
             }
             if (ProxyEntity.isUnavailable(latency)) Logs.w("[${nameOf(result.profileId)}] test error: ${result.error}")
-            notifyClient { it.onUrlResult(result.profileId, latency, if (result.connectOnly) "" else result.error) }
+            notifyClient { it.onUrlResult(result.profileId, latency, result.error) }
         }
     }
 
@@ -446,12 +369,12 @@ internal class TestSession(
         if (result.error.isNotEmpty()) Logs.w("UrlTest error: ${result.error}")
         val latency = latencyCode(result)
         counted(ProxyEntity.isWorking(latency), ProxyEntity.isUnavailable(latency))
-        notifyClient { it.onUrlResult(result.profileId, latency, if (result.connectOnly) "" else result.error) }
+        notifyClient { it.onUrlResult(result.profileId, latency, result.error) }
     }
 
     /** applyIpResult (TestRunner.cpp:144-157). */
     fun reportIp(probed: List<ProbeResult>) {
-        val results = screenGeo(probed)
+        val results = probed
         persist(results) { ProfileManager.saveIpTestResult(it.profileId, it.ip, it.country, it.error) }
         for (result in results) {
             val success = result.measured && result.error.isEmpty()
@@ -469,7 +392,7 @@ internal class TestSession(
 
     /** applyServiceResult (TestRunner.cpp:232-242): an aborted check stores nothing and keeps the previous one. */
     fun reportService(probed: List<ProbeResult>) {
-        val results = screenGeo(probed)
+        val results = probed
         persist(results) { if (it.service.isNotEmpty()) ProfileManager.saveServiceResult(it.profileId, it.service) }
         for (result in results) {
             val success = result.measured && result.error.isEmpty()
@@ -479,60 +402,6 @@ internal class TestSession(
             val error = if (result.measured) result.error else notMeasured(result.error)
             notifyClient { it.onServiceResult(result.profileId, error) }
         }
-    }
-
-    /**
-     * The speed result loop of TestRunner::runSpeedProbe: a cancelled, aborted or never-measured result stores nothing
-     * and keeps the previous speeds; the callback carries the values as stored.
-     */
-    fun reportSpeed(profileId: Long, result: SpeedTestResult) {
-        val error = result.error.orEmpty()
-        geoFailure(profileId, error)?.let {
-            reportSpeedUnmeasured(profileId, it)
-            return
-        }
-        val dl = result.dlSpeed.orEmpty()
-        val ul = result.ulSpeed.orEmpty()
-        if (result.cancelled || !ProxyEntity.isSpeedMeasured(dl, ul, error)) {
-            val reason = when {
-                ProxyEntity.isTestAborted(error) -> error
-                result.cancelled || cancelled -> ERROR_ABORTED
-                else -> ERROR_NO_RESULT
-            }
-            reportSpeedUnmeasured(profileId, reason)
-            return
-        }
-        if (error.isNotEmpty()) Logs.w("[${nameOf(profileId)}] speed test error: $error")
-        val stored = try {
-            ProfileManager.saveSpeedTestResult(profileId, dl, ul, error)
-        } catch (e: Exception) {
-            Logs.w(e)
-            null
-        }
-        counted(error.isEmpty(), error.isNotEmpty())
-        notifyClient {
-            if (stored != null) {
-                it.onSpeedResult(
-                    profileId, stored.dlSpeed.orEmpty(), stored.ulSpeed.orEmpty(), stored.latency,
-                    stored.testCountry.orEmpty(), error,
-                )
-            } else if (error.isEmpty()) {
-                it.onSpeedResult(profileId, dl, ul, 0, "", error)
-            } else {
-                it.onSpeedResult(profileId, ProxyEntity.SPEED_NA, ProxyEntity.SPEED_NA, 0, "", error)
-            }
-        }
-    }
-
-    /** A profile the speed test did not measure (stopped, skipped, probe failure): reported, nothing stored. */
-    fun reportSpeedUnmeasured(profileId: Long, reason: String) {
-        counted(false, false)
-        notifyClient { it.onSpeedResult(profileId, "", "", 0, "", notMeasured(reason)) }
-    }
-
-    fun speedProgress(snapshot: SpeedTestSnapshot) {
-        notification.speed(snapshot)
-        notifyClient { it.onSpeedProgress(snapshot) }
     }
 
     /** Saves the measured results in one transaction, in order. */
@@ -579,8 +448,6 @@ internal class TestSession(
     }
 
     companion object {
-        const val TYPE_AUTO_SELECTOR = "autoselector"
-
         /** ProxyEntity.displayName, parsed without caching it on [profile], which the session keeps until it ends. */
         fun displayNameOf(profile: ProxyEntity): String {
             val outbound = ProxyEntity.parseOutbound(profile.type, profile.outboundJson)
@@ -588,19 +455,18 @@ internal class TestSession(
         }
 
         /**
-         * The latency code of a core result: ms, aborted = untested (0), a VPN tunnel that is up, a failure while the
-         * local network was down, else failed (-1).
+         * The latency code of a core result: ms, aborted = untested (0), a failure while the local network was down,
+         * else failed (-1).
          */
         fun latencyCode(result: ProbeResult): Int = when {
             result.error.isEmpty() -> result.latency
             ProxyEntity.isTestAborted(result.error) -> 0
-            result.connectOnly -> ProxyEntity.LATENCY_CONNECT_ONLY
             result.inconclusive -> ProxyEntity.LATENCY_INCONCLUSIVE
             else -> -1
         }
 
         /**
-         * IP and speed results have no untested code, so one the core never measured (skip, stop, probe failure) reads
+         * IP results have no untested code, so one the core never measured (skip, stop, probe failure) reads
          * as aborted and keeps its reason.
          */
         fun notMeasured(reason: String): String =

@@ -82,7 +82,6 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
         private const val STATE_ADVANCED = "advancedExpanded"
         private const val STATE_LOADED_FRONT = "loadedFrontProxy"
         private const val STATE_LOADED_LANDING = "loadedLandingProxy"
-        private const val AUTO_SELECTOR = "autoselector"
 
         private const val KEY_FRONT = "groupFrontProxyId"
         private const val KEY_LANDING = "groupLandingProxyId"
@@ -511,10 +510,6 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
                 val profile = ProfileManager.getProfile(id) ?: return@withContext null
                 profile to proxyLabel(id)
             } ?: return@launch
-            if (picked.first.type == AUTO_SELECTOR) {
-                Toast.makeText(this@GroupSettingsActivity, R.string.grp_no_auto_selector, Toast.LENGTH_LONG).show()
-                return@launch
-            }
             picked.second?.let { proxyLabels[id] = it }
             fragment?.setProxy(key, id)
         }

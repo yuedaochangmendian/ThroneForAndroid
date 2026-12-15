@@ -13,7 +13,6 @@ import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
-import io.nekohasekai.sagernet.outbound.types.AutoSelector
 import io.nekohasekai.sagernet.outbound.types.Custom
 import io.nekohasekai.sagernet.route.RouteProfile
 import io.nekohasekai.sagernet.ui.route.RouteJson
@@ -30,7 +29,7 @@ class RunningRouteRules(
 /**
  * :bg side of ICoreService.testRoute, the backend of the desktop's rule tester (core/mobile/routetest.go): the running
  * instance's route rules, or a config built for a routing profile (BuildRuleTestConfig) and started stripped. Blocks
- * the binder thread up to the core's 30 s timeout; like warpRegister, failures travel in "error".
+ * the binder thread up to the core's 30 s timeout; failures travel in "error".
  */
 object RouteTester {
 
@@ -111,7 +110,7 @@ object RouteTester {
 
     private fun canBuildRoutes(entity: ProxyEntity): Boolean {
         val outbound = entity.outbound
-        if (outbound.invalid || outbound is AutoSelector) return false
+        if (outbound.invalid) return false
         return (outbound as? Custom)?.isFullConfig() != true
     }
 
