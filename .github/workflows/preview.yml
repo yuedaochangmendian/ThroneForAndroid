@@ -1,6 +1,15 @@
 name: Preview
 on:
   workflow_dispatch:
+    inputs:
+      verify_abi:
+        description: 'Extra ABI to verify in the same AAR (x86_64 or empty)'
+        required: false
+        default: ''
+        type: choice
+        options:
+          - ''
+          - x86_64
 concurrency:
   group: preview-${{ github.ref }}
   cancel-in-progress: true
@@ -51,6 +60,7 @@ jobs:
           channel: preview
           build-number: ${{ steps.version.outputs.build }}
           sign: 'true'
+          verify-abi: ${{ inputs.verify_abi }}
       - name: Release assets
         if: steps.version.outputs.skip != 'true'
         run: python3 buildScript/release_assets.py app/build/outputs/apk/oss/release dist preview

@@ -19,6 +19,10 @@ inputs:
     description: sign release builds (true/false)
     required: false
     default: 'false'
+  verify-abi:
+    description: extra ABI to verify in the same AAR (x86_64 or empty)
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
@@ -29,6 +33,8 @@ runs:
         java-version: '17'
     - name: ThroneCore AAR and schema
       uses: ./.github/actions/throne-core
+      env:
+        THRONE_VERIFY_ABI: ${{ inputs.verify-abi }}
     - name: Fetch routeprofiles snapshot
       uses: ./.github/actions/routeprofiles
     - name: Fetch sing-box dashboard
@@ -43,6 +49,7 @@ runs:
         THRONE_CHANNEL: ${{ inputs.channel }}
         THRONE_BUILD: ${{ inputs.build-number }}
         THRONE_SIGN: ${{ inputs.sign }}
+        THRONE_VERIFY_ABI: ${{ inputs.verify-abi }}
       run: |
         set -euo pipefail
         if [ "$THRONE_SIGN" = "true" ]; then
