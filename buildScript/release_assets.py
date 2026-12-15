@@ -17,7 +17,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-ABIS = ["arm64-v8a", "armeabi-v7a", "x86_64"]
+# Only arm64-v8a is published; x86_64 builds are verification-only and never enter a Release.
+ABIS = ["arm64-v8a"]
 ROOT = Path(__file__).resolve().parent.parent
 
 

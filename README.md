@@ -23,7 +23,7 @@ Throne for Android manages proxy profiles and subscriptions, routes traffic with
 
 ## Installation
 
-APKs for arm64-v8a, armeabi-v7a and x86_64 are on [GitHub Releases](https://github.com/throneproj/ThroneForAndroid/releases), with a `SHA256SUMS` file to verify them. Throne runs on Android 7.0 (API 24) or newer, including Android TV.
+Release APKs are built for arm64-v8a only and are on [GitHub Releases](https://github.com/throneproj/ThroneForAndroid/releases), with a `SHA256SUMS` file to verify them. x86_64 builds are verification-only and are not published. Throne runs on Android 7.0 (API 24) or newer, including Android TV.
 
 ### Upgrading from 1.x
 Releases from v2.0.0 on are signed with a new key, so Android refuses to install them over a 1.x release (signature conflict). Uninstall the old release first, then import your subscriptions and profiles again: old local configurations are not migrated.

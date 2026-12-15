@@ -1,3 +1,16 @@
+#### 2.1.1-coui.12
+
+* Core switched to the MiChongs/sing-box fork (`refs/heads/xiaobaf14g-testing`). The xray family is removed in full: Xray VLESS profiles and Custom Xray outbounds / Xray full configs no longer exist
+* Removed features: OpenVPN, OpenConnect, Mieru, TrustTunnel, DNSTT, MasterDNS, AutoSelector, scan (scanner / endpoint finder / resolver scan), WARP (registration and endpoint finder), subscription domain resolution and the speed test
+* connect-only: no new connect-only results are produced any more; existing profiles that already store the connect-only latency (-2) still render as connect-only
+* Upgrade notes — read before updating:
+  - **This release provides no rollback package; upgrading automatically exports a backup.** There is no legacy-core build and no installable previous-core package to roll back to
+  - On the first launch after upgrading, if unsupported profiles are found the app first exports a full backup of all Android data as a `.thrbackup`: when WebDAV is configured it uploads there directly, otherwise it asks once for a save location through the system file picker
+  - If the export fails or is cancelled, nothing is deleted — the app tells you and lets you retry; only an explicit second confirmation ("skip backup and delete") continues
+  - Only after a successful backup (or that explicit skip) does the app ask once more, then delete the unsupported profiles and clean up the removed xray settings. Backup restore and subscription/link imports keep discarding those entries, so deleted configurations cannot be restored from a backup
+* Release artifacts: arm64-v8a only; x86_64 builds are verification builds and are not published
+* This entry is the merged release note for michongs-core-migration and coui-kit-migration (same release); the version number and title are a placeholder until both changes converge
+
 #### 2.1.1-coui.11
 
 * The profiles node rows are back to the coui.8 layout: radio selection, the protocol as a tag beside it, the address · latency summary line and the inline edit button. The coui.9 reference-layout row (name over protocol · address, latency capsule, chevron, selected outline) is removed — the capsule and its outline helper are deleted, not left behind. The coui.10 test-chain fixes (stock https/10s/5-probe defaults with the one-time migration, home card reading the running connection's verdict) stay
