@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.coui
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -13,6 +15,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.itos.coui.icon.Icon
+import com.itos.coui.layout.CouiPageDefaults
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.coui.kit.ArrowPreference
 import io.nekohasekai.sagernet.coui.kit.BasicComponent
@@ -44,6 +47,7 @@ fun GroupsPage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val colors = CouiPageDefaults.themeColors()
     val dataVersion = rememberDataVersion()
     val groups = remember(dataVersion) { GroupRepo.all() }
     val currentId = remember(dataVersion) { GroupRepo.currentId() }
@@ -108,7 +112,7 @@ fun GroupsPage(
                                 SubscriptionQueueRow(
                                     group = group,
                                     queue = queue,
-                                    current = false,
+                                    current = group.id == currentId,
                                     summary = listOfNotNull(
                                         pluralStringResource(R.plurals.grp_profile_count, count, count),
                                         quota.takeIf { it.isNotEmpty() },
@@ -136,7 +140,6 @@ fun GroupsPage(
             }
         }
 
-        item(key = "cat-groups") { PreferenceCategory(title = stringResource(R.string.menu_group)) }
         item(key = "groups") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
@@ -154,9 +157,21 @@ fun GroupsPage(
                                 deleteContentDescription = stringResource(R.string.delete),
                             ) {
                                 ArrowPreference(
-                                    title = group.displayName() + if (group.id == currentId) " ✓" else "",
+                                    title = group.displayName(),
                                     summary = pluralStringResource(R.plurals.grp_profile_count, count, count),
                                     onClick = { onEditGroup(group.id) },
+                                    titleSuffix = if (group.id == currentId) {
+                                        {
+                                            Icon(
+                                                modifier = Modifier.size(18.dp),
+                                                imageVector = KitIcons.Ok,
+                                                contentDescription = stringResource(R.string.coui_current_group),
+                                                tint = colors.accent,
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
                                 )
                             }
                         }
@@ -185,5 +200,7 @@ fun GroupsPage(
                 }
             }
         }
+
+        item(key = "tail") { Spacer(Modifier.height(96.dp)) }
     }
 }

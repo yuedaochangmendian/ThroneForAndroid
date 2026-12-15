@@ -17,6 +17,7 @@ import io.nekohasekai.sagernet.coui.kit.BasicComponent
 import io.nekohasekai.sagernet.coui.kit.Card
 import io.nekohasekai.sagernet.coui.kit.CardListGroup
 import io.nekohasekai.sagernet.coui.kit.KitIcons
+import io.nekohasekai.sagernet.coui.kit.KitUnsavedChangesDialog
 import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
@@ -63,6 +64,7 @@ fun RawJsonEditorPage(
     }
 
     fun save() {
+        if (!loaded) return
         val raw = DataStore.profileCacheStore.getString(PROFILE_RAW_JSON_KEY) ?: text
         val obj = JsonInput.parseObjectOrNull(raw)
         if (obj == null || obj.isEmpty()) {
@@ -131,6 +133,7 @@ fun RawJsonEditorPage(
             CouiCircleAction(
                 icon = KitIcons.Ok,
                 contentDescription = stringResource(R.string.save),
+                enabled = loaded,
                 container = true,
                 onClick = { save() },
             )
@@ -149,20 +152,17 @@ fun RawJsonEditorPage(
                 )
             }
             if (confirmDiscard) {
-                CouiChoiceDialog(
-                    show = true,
-                    title = stringResource(R.string.unsaved_changes_prompt),
-                    items = listOf(stringResource(R.string.save), stringResource(R.string.discard)),
-                    onPick = { i ->
+                KitUnsavedChangesDialog(
+                    onSave = {
                         confirmDiscard = false
-                        if (i == 0) {
-                            save()
-                        } else {
-                            DataStore.dirty = false
-                            onBack()
-                        }
+                        save()
                     },
-                    onDismiss = { confirmDiscard = false },
+                    onDiscard = {
+                        confirmDiscard = false
+                        DataStore.dirty = false
+                        onBack()
+                    },
+                    onCancel = { confirmDiscard = false },
                 )
             }
         },

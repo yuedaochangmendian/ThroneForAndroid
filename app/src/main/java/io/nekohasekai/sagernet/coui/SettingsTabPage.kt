@@ -88,7 +88,7 @@ fun SettingsTabPage(
     val dataEntries = listOf(
         SettingsEntry(stringResource(R.string.settings_backup), stringResource(R.string.settings_backup_sum), dataGroup, KitIcons.DatabaseBackup, SettingsTarget.Backup),
         SettingsEntry(stringResource(R.string.menu_about), null, dataGroup, KitIcons.Info, SettingsTarget.About),
-        SettingsEntry(stringResource(R.string.update_check), null, dataGroup, KitIcons.Refresh, SettingsTarget.Update),
+        SettingsEntry(stringResource(R.string.update_check), null, dataGroup, KitIcons.Update, SettingsTarget.Update),
     )
     val allEntries = networkEntries + appEntries + dataEntries
 
@@ -100,9 +100,22 @@ fun SettingsTabPage(
             val profiles = runCatching {
                 SagerDatabase.proxyDao.getAll()
                     .filter { it.displayName().lowercase().contains(q) }
-                    .map { SettingsSearchResult(it.displayName(), null, null, null) }
+                    .map { profile ->
+                        val summary = listOfNotNull(
+                            profile.displayType().takeIf { it.isNotEmpty() },
+                            profile.displayAddress().takeIf { it.isNotEmpty() },
+                        ).joinToString(" · ")
+                        SettingsSearchResult(
+                            title = profile.displayName(),
+                            summary = summary.ifEmpty { null },
+                            icon = KitIcons.Profiles,
+                            target = null,
+                        )
+                    }
             }.getOrDefault(emptyList())
-            val settings = allEntries.filter { it.title.lowercase().contains(q) }
+            val settings = allEntries.filter {
+                it.title.lowercase().contains(q) || it.summary?.lowercase()?.contains(q) == true
+            }
                 .map { entry ->
                     val summary = listOfNotNull(entry.group, entry.summary)
                         .filter { it.isNotBlank() }
@@ -123,7 +136,7 @@ fun SettingsTabPage(
         modifier = modifier
             .background(CouiTheme.colorScheme.background)
             .windowInsetsPadding(rememberCouiImeInsets()),
-        topBarStyle = CouiTopBarStyle.SettingsHome,
+        topBarStyle = if (searching) CouiTopBarStyle.Small else CouiTopBarStyle.SettingsHome,
         wide = isWideWindow(),
         actions = {
             IconButton(
@@ -138,8 +151,10 @@ fun SettingsTabPage(
             ) {
                 Icon(
                     modifier = Modifier.size(24.dp),
-                    imageVector = KitIcons.Search,
-                    contentDescription = stringResource(R.string.search_hint),
+                    imageVector = if (searching) KitIcons.Close else KitIcons.Search,
+                    contentDescription = stringResource(
+                        if (searching) R.string.navigation_close else R.string.search_hint,
+                    ),
                 )
             }
         },
@@ -199,7 +214,10 @@ fun SettingsTabPage(
                 ) {
                     if (results.isEmpty()) {
                         item(key = "empty") {
-                            EmptyState(title = stringResource(R.string.search_hint))
+                            EmptyState(
+                                icon = KitIcons.SearchEmpty,
+                                title = stringResource(R.string.coui_no_results, query.trim()),
+                            )
                         }
                     }
                     items(results.size) { i ->

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,6 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.itos.coui.button.Button
@@ -42,7 +43,6 @@ import io.nekohasekai.sagernet.coui.kit.Card
 import io.nekohasekai.sagernet.coui.kit.KitColors
 import io.nekohasekai.sagernet.coui.kit.KitIcons
 import io.nekohasekai.sagernet.coui.kit.MarqueeText
-import io.nekohasekai.sagernet.coui.kit.Surface
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -79,12 +79,13 @@ fun HomeGraphCard(onOpen: () -> Unit, modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    text = stringResource(R.string.live_graphs),
-                    kind = CouiTextKind.ItemTitle,
-                    color = colors.title,
+                Icon(
+                    modifier = Modifier.size(36.dp),
+                    imageVector = KitIcons.Graph,
+                    contentDescription = null,
+                    tint = colors.summary,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.not_connected),
                     kind = CouiTextKind.ItemSummary,
@@ -200,7 +201,7 @@ fun HomeStartCard(onStartRequest: () -> Unit, modifier: Modifier = Modifier) {
                 contentPadding = PaddingValues(0.dp),
             ) {
                 Icon(
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size(24.dp),
                     imageVector = if (state.canStop) KitIcons.Pause else KitIcons.Play,
                     contentDescription = stringResource(
                         if (state.canStop) R.string.disconnect else R.string.connect,
@@ -215,9 +216,9 @@ fun HomeStartCard(onStartRequest: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun HomeToolsGrid(onTools: (ToolTarget) -> Unit, modifier: Modifier = Modifier) {
     val cells = listOf(
-        ToolCell(R.string.menu_log, KitIcons.Notes, ToolTarget.Logs),
-        ToolCell(R.string.menu_dashboard, KitIcons.GridView, ToolTarget.Dashboard),
-        ToolCell(R.string.settings_diagnostics, KitIcons.Info, ToolTarget.Diagnostics),
+        ToolCell(R.string.menu_log, KitIcons.Logs, ToolTarget.Logs),
+        ToolCell(R.string.menu_dashboard, KitIcons.Dashboard, ToolTarget.Dashboard),
+        ToolCell(R.string.settings_diagnostics, KitIcons.Diagnostics, ToolTarget.Diagnostics),
     )
     Card(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(8.dp)) {
@@ -233,19 +234,18 @@ private class ToolCell(val labelRes: Int, val icon: ImageVector, val target: Too
 @Composable
 private fun ToolCellItem(cell: ToolCell, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = CouiPageDefaults.themeColors()
-    Surface(
+    Button(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = Color.Transparent,
-        contentColor = colors.title,
+        style = CouiButtonStyle.Transparent,
+        contentPadding = PaddingValues(vertical = 16.dp),
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 16.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(24.dp),
                 imageVector = cell.icon,
                 contentDescription = null,
                 tint = colors.title,
@@ -255,7 +255,10 @@ private fun ToolCellItem(cell: ToolCell, modifier: Modifier = Modifier, onClick:
                 text = stringResource(cell.labelRes),
                 kind = CouiTextKind.ItemSummary,
                 color = colors.title,
-                maxLines = 1,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
     }

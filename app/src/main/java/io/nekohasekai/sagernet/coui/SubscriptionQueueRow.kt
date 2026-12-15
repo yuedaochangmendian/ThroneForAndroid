@@ -6,9 +6,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.itos.coui.icon.Icon
+import com.itos.coui.layout.CouiPageDefaults
 import io.nekohasekai.sagernet.coui.kit.InstallLoadState
+import io.nekohasekai.sagernet.coui.kit.KitIcons
 import io.nekohasekai.sagernet.coui.kit.LoadInstallProgressPreference
 import io.nekohasekai.sagernet.coui.kit.SwipeActionItem
 import io.nekohasekai.sagernet.coui.kit.rememberSwipeActionItemState
@@ -94,12 +100,24 @@ fun SubscriptionQueueRow(
         deleteContentDescription = stringResource(R.string.delete),
     ) {
         LoadInstallProgressPreference(
-            title = group.displayName() + if (current) " ✓" else "",
+            title = group.displayName(),
             summary = summary,
             progressText = progressText,
             state = state,
             onProgressClick = { queue.retry(group.id) },
             onClick = onEdit,
+            titleSuffix = if (current) {
+                {
+                    Icon(
+                        modifier = Modifier.size(18.dp),
+                        imageVector = KitIcons.Ok,
+                        contentDescription = stringResource(R.string.coui_current_group),
+                        tint = CouiPageDefaults.themeColors().accent,
+                    )
+                }
+            } else {
+                null
+            },
         )
     }
 }

@@ -19,7 +19,6 @@ import io.nekohasekai.sagernet.coui.kit.AppInfoPreference
 import io.nekohasekai.sagernet.coui.kit.BasicComponent
 import io.nekohasekai.sagernet.coui.kit.Card
 import io.nekohasekai.sagernet.coui.kit.CardListGroup
-import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
 
 /** About: the official app-info header (icon, name, version with copy), core ref and license. */
 @Composable
@@ -50,14 +49,13 @@ fun AboutPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 },
             )
         }
-        item(key = "cat") { PreferenceCategory(title = stringResource(R.string.app_name)) }
         item(key = "info") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
                     item(key = "core") {
                         BasicComponent(
                             title = stringResource(R.string.coui_about_core),
-                            summary = BuildConfig.THRONE_CORE_REF.take(12),
+                            summary = BuildConfig.THRONE_CORE_REF.removePrefix("refs/heads/").ifEmpty { BuildConfig.THRONE_CORE_REF },
                         )
                     }
                     item(key = "license") {

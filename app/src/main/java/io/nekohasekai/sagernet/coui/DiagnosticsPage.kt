@@ -27,7 +27,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.coui.kit.BasicComponent
 import io.nekohasekai.sagernet.coui.kit.Card
 import io.nekohasekai.sagernet.coui.kit.CardListGroup
-import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
+import io.nekohasekai.sagernet.coui.kit.KitIcons
 import io.nekohasekai.sagernet.coui.kit.SwitchPreference
 import io.nekohasekai.sagernet.ui.settings.DiagnosticsCapture
 import kotlinx.coroutines.delay
@@ -67,7 +67,6 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onBack = onBack,
         wide = isWideWindow(),
     ) {
-        item(key = "cat") { PreferenceCategory(title = stringResource(R.string.settings_diagnostics)) }
         item(key = "opts") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
@@ -125,7 +124,7 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             val finishing = elapsed >= total || stopping
             item(key = "running") {
                 Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                         BasicComponent(
                             title = if (finishing) {
                                 stringResource(R.string.diagnostics_finishing)
@@ -137,7 +136,7 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             onClick = { DiagnosticsCapture.stop() },
                         )
                         ProgressBar(
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 8.dp),
                             progress = if (finishing) 1f else (elapsed.toFloat() / total).coerceIn(0f, 1f),
                             playing = capturing,
                         )
@@ -169,6 +168,7 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                 BasicComponent(
                                     title = stringResource(R.string.coui_diagnostics_share),
                                     summary = last.name,
+                                    trailingIcon = KitIcons.Share,
                                     onClick = { share(context, last) },
                                 )
                             }

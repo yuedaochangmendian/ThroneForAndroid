@@ -2,12 +2,8 @@ package io.nekohasekai.sagernet.coui
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -25,6 +20,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.itos.coui.icon.Icon
+import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.menu.CouiMenuItem
 import com.itos.coui.menu.Menu
 import io.nekohasekai.sagernet.R
@@ -34,9 +30,7 @@ import io.nekohasekai.sagernet.coui.kit.CardListGroup
 import io.nekohasekai.sagernet.coui.kit.ChipTabRow
 import io.nekohasekai.sagernet.coui.kit.EmptyState
 import io.nekohasekai.sagernet.coui.kit.IconButton
-import io.nekohasekai.sagernet.coui.kit.KitColors
 import io.nekohasekai.sagernet.coui.kit.KitIcons
-import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
 import io.nekohasekai.sagernet.coui.kit.RadioButtonPreference
 import io.nekohasekai.sagernet.coui.kit.SwipeAction
 import io.nekohasekai.sagernet.coui.kit.SwipeActionItem
@@ -72,6 +66,7 @@ fun ProfilesPage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val colors = CouiPageDefaults.themeColors()
     val dataVersion = rememberDataVersion()
     val scope = rememberCoroutineScope()
     // :bg writes latency straight to the DAO without bumping the data version, so a finished test would leave the
@@ -105,16 +100,17 @@ fun ProfilesPage(
 
     val addMenuItems: List<CouiMenuItem<() -> Unit>> = buildList {
         // The button used to be the protocol picker; keep that reachable now that it is a menu.
-        add(CouiMenuItem(value = onAdd, text = stringResource(R.string.add_profile)))
-        add(CouiMenuItem(value = onImportClipboard, text = stringResource(R.string.import_clipboard)))
-        add(CouiMenuItem(value = onImportUrl, text = stringResource(R.string.import_url)))
-        add(CouiMenuItem(value = onImportFile, text = stringResource(R.string.import_file)))
-        add(CouiMenuItem(value = onScan, text = stringResource(R.string.add_profile_methods_scan_qr_code)))
+        add(CouiMenuItem(value = onAdd, text = stringResource(R.string.add_profile), icon = KitIcons.FilePlus))
+        add(CouiMenuItem(value = onImportClipboard, text = stringResource(R.string.import_clipboard), icon = KitIcons.Paste))
+        add(CouiMenuItem(value = onImportUrl, text = stringResource(R.string.import_url), icon = KitIcons.Link))
+        add(CouiMenuItem(value = onImportFile, text = stringResource(R.string.import_file), icon = KitIcons.FileUp))
+        add(CouiMenuItem(value = onScan, text = stringResource(R.string.add_profile_methods_scan_qr_code), icon = KitIcons.QrCode))
         if (group != null && group.isSubscription) {
             add(
                 CouiMenuItem(
                     value = { SubscriptionClient.refreshGroup(group.id, true) },
                     text = stringResource(R.string.grp_update_subscription),
+                    icon = KitIcons.Refresh,
                 ),
             )
         }
@@ -128,6 +124,7 @@ fun ProfilesPage(
                         }
                     },
                     text = stringResource(R.string.grp_test_all),
+                    icon = KitIcons.Zap,
                 ),
             )
         }
@@ -202,12 +199,11 @@ fun ProfilesPage(
             }
         }
 
-        item(key = "cat-nodes") { PreferenceCategory(title = stringResource(R.string.menu_configuration)) }
-
         if (profiles.isEmpty()) {
             item(key = "empty") {
                 Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                     EmptyState(
+                        icon = KitIcons.Server,
                         title = stringResource(
                             if (group?.isSubscription == true) R.string.profiles_empty_subscription else R.string.profiles_empty,
                         ),
@@ -252,18 +248,15 @@ fun ProfilesPage(
                                         summary = profileSummary(context, profile),
                                         // The protocol as the official tag beside the radio; the running marker
                                         // is an icon in the same row instead of a text glyph in the summary.
-                                        startAction = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                TagView(text = profile.displayType())
-                                                if (profile.id == runningId) {
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Icon(
-                                                        modifier = Modifier.size(12.dp),
-                                                        imageVector = KitIcons.Play,
-                                                        contentDescription = null,
-                                                        tint = KitColors.accent(),
-                                                    )
-                                                }
+                                        startAction = { TagView(text = profile.displayType()) },
+                                        titleSuffix = {
+                                            if (profile.id == runningId) {
+                                                Icon(
+                                                    modifier = Modifier.size(18.dp),
+                                                    imageVector = KitIcons.Running,
+                                                    contentDescription = null,
+                                                    tint = colors.accent,
+                                                )
                                             }
                                         },
                                         endActions = {
@@ -283,8 +276,6 @@ fun ProfilesPage(
                 }
             }
         }
-
-        item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
     }
 }
 
@@ -298,7 +289,7 @@ private fun profileSummary(context: android.content.Context, profile: ProxyEntit
         latency == ProxyEntity.LATENCY_CONNECT_ONLY -> parts += context.getString(R.string.test_connect_ok)
         latency == ProxyEntity.LATENCY_INCONCLUSIVE -> parts += context.getString(R.string.test_unknown)
         latency < 0 -> parts += context.getString(R.string.unavailable)
-        latency > 0 -> parts += "$latency ms"
+        latency > 0 -> parts += "$latency\u00A0ms"
     }
     return parts.joinToString(" · ")
 }

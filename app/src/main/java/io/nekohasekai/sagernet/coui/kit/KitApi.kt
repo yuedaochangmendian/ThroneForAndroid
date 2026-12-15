@@ -77,7 +77,7 @@ object KitColors {
     fun background(): Color = CouiTheme.colorScheme.background
 
     @Composable
-    fun warning(): Color = Color(0xFFFF9F0A)
+    fun warning(): Color = if (CouiTheme.isDark) Color(0xFFFFB020) else Color(0xFFC75000)
 
     @Composable
     fun destructive(): Color = CouiDialogDefaults.colors(CouiTheme.isDark).destructive

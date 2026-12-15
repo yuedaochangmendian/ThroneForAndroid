@@ -259,6 +259,7 @@ fun CouiPageTopBar(
     }
     val navigationIcon: @Composable () -> Unit = {
         if (onBack != null) {
+            val backContentDescription = stringResource(R.string.navigation_back)
             if (ApiGate.isApi34) {
                 val renderer = rememberKitStandaloneRenderer()
                 if (renderer != null) {
@@ -266,7 +267,7 @@ fun CouiPageTopBar(
                         com.itos.coui.icon.Icon(
                             modifier = Modifier.size(24.dp),
                             imageVector = KitIcons.Back,
-                            contentDescription = null,
+                            contentDescription = backContentDescription,
                         )
                     }
                 } else {
@@ -274,7 +275,7 @@ fun CouiPageTopBar(
                         com.itos.coui.icon.Icon(
                             modifier = Modifier.size(24.dp),
                             imageVector = KitIcons.Back,
-                            contentDescription = null,
+                            contentDescription = backContentDescription,
                         )
                     }
                 }
@@ -283,7 +284,7 @@ fun CouiPageTopBar(
                     com.itos.coui.icon.Icon(
                         modifier = Modifier.size(24.dp),
                         imageVector = KitIcons.Back,
-                        contentDescription = null,
+                        contentDescription = backContentDescription,
                     )
                 }
             }

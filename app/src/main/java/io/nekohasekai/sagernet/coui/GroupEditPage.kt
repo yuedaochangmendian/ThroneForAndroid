@@ -26,6 +26,7 @@ import io.nekohasekai.sagernet.coui.kit.Card
 import io.nekohasekai.sagernet.coui.kit.CardListGroup
 import io.nekohasekai.sagernet.coui.kit.IconButton
 import io.nekohasekai.sagernet.coui.kit.KitIcons
+import io.nekohasekai.sagernet.coui.kit.KitUnsavedChangesDialog
 import io.nekohasekai.sagernet.coui.kit.ListPreferenceEntry
 import io.nekohasekai.sagernet.coui.kit.MultiSelectListPreference
 import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
@@ -513,27 +514,17 @@ fun GroupEditPage(
                 )
             }
             if (discardAsk) {
-                CouiChoiceDialog(
-                    show = true,
-                    title = stringResource(R.string.unsaved_changes_prompt),
-                    items = listOf(
-                        stringResource(R.string.save),
-                        stringResource(R.string.discard),
-                        cancelLabel,
-                    ),
-                    onPick = { i ->
+                KitUnsavedChangesDialog(
+                    onSave = {
                         discardAsk = false
-                        when (i) {
-                            0 -> if (loaded) runOnDefaultDispatcher { save() }
-                            1 -> {
-                                DataStore.dirty = false
-                                onBack()
-                            }
-                            // Cancel: stay in the editor with the edits untouched.
-                            else -> Unit
-                        }
+                        if (loaded) runOnDefaultDispatcher { save() }
                     },
-                    onDismiss = { discardAsk = false },
+                    onDiscard = {
+                        discardAsk = false
+                        DataStore.dirty = false
+                        onBack()
+                    },
+                    onCancel = { discardAsk = false },
                 )
             }
             val text = textRow
@@ -675,7 +666,12 @@ private fun GroupRow(row: SettingRow, ctx: GroupRowContext) {
             // A stored id no longer in the list selects nothing (the summary says "missing profile").
             val entries = listOf(ListPreferenceEntry(ctx.noneLabel)) +
                 ctx.proxyChoices.map { ListPreferenceEntry(it.label, enabled = !it.autoSelector) }
-            val selectedIndex = if (id <= 0) 0 else ctx.proxyChoices.indexOfFirst { it.id == id } + 1
+            val selectedIndex = if (id <= 0) {
+                0
+            } else {
+                val found = ctx.proxyChoices.indexOfFirst { it.id == id }
+                if (found < 0) -1 else found + 1
+            }
             ActivityDialogPreference(
                 entries = entries,
                 selectedIndex = selectedIndex,

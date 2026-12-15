@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.utils.AppLocale
+import io.nekohasekai.sagernet.coui.kit.ArrowPreference
 import io.nekohasekai.sagernet.coui.kit.BasicComponent
 import io.nekohasekai.sagernet.coui.kit.Card
 import io.nekohasekai.sagernet.coui.kit.CardListGroup
@@ -107,7 +108,7 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         )
                     }
                     item(key = "language") {
-                        BasicComponent(
+                        ArrowPreference(
                             title = stringResource(R.string.language),
                             summary = languageEntries.getOrElse(languageIndex) { "" },
                             onClick = { pickLanguage = true },

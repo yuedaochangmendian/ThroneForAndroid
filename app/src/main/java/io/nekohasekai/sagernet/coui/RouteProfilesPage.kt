@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.coui
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -23,11 +25,14 @@ import com.itos.coui.icon.Icon
 import io.nekohasekai.sagernet.coui.kit.ArrowPreference
 import io.nekohasekai.sagernet.coui.kit.Card
 import io.nekohasekai.sagernet.coui.kit.CardListGroup
+import io.nekohasekai.sagernet.coui.kit.EmptyState
 import io.nekohasekai.sagernet.coui.kit.IconButton
 import io.nekohasekai.sagernet.coui.kit.KitFab
 import io.nekohasekai.sagernet.coui.kit.KitIcons
 import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
 import io.nekohasekai.sagernet.coui.kit.RadioButtonPreference
+import io.nekohasekai.sagernet.coui.kit.SwipeActionItem
+import io.nekohasekai.sagernet.coui.kit.rememberSwipeActionItemState
 import kotlinx.coroutines.launch
 
 /**
@@ -82,39 +87,58 @@ fun RouteProfilesPage(
             }
         },
     ) {
-        item(key = "cat") { PreferenceCategory(title = stringResource(R.string.route_profile)) }
-        item(key = "list") {
-            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                CardListGroup {
-                    profiles.forEach { profile ->
-                        item(key = "r-${profile.id}") {
-                            RadioButtonPreference(
-                                title = profile.name.ifBlank { "#${profile.id}" },
-                                selected = profile.id == currentId,
-                                onClick = {
-                                    if (profile.id != currentId) {
-                                        scope.launch { RouteQuickSwitch.switchTo(profile.id) }
-                                    }
-                                },
-                                summary = androidx.compose.ui.res.pluralStringResource(R.plurals.route_item_rules, profile.rules.size, profile.rules.size),
-                                // The radio switches the active profile; this opens the editor. Without it the
-                                // current profile's row did nothing and its rules could not be edited.
-                                endActions = {
-                                    IconButton(onClick = { onEdit(profile.id) }) {
-                                        Icon(
-                                            modifier = Modifier.size(24.dp),
-                                            imageVector = KitIcons.Edit,
-                                            contentDescription = stringResource(R.string.edit),
-                                        )
-                                    }
-                                },
-                            )
+        item(key = "cat") { PreferenceCategory(title = stringResource(R.string.route_profiles)) }
+        if (profiles.isEmpty()) {
+            item(key = "empty") {
+                Card(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    EmptyState(
+                        icon = KitIcons.Route,
+                        title = stringResource(R.string.route_profiles),
+                    )
+                }
+            }
+        } else {
+            item(key = "list") {
+                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                    CardListGroup {
+                        profiles.forEach { profile ->
+                            item(key = "r-${profile.id}") {
+                                val swipeState = rememberSwipeActionItemState()
+                                SwipeActionItem(
+                                    actions = emptyList(),
+                                    onActionClick = {},
+                                    state = swipeState,
+                                    onDelete = { deleteTarget = profile },
+                                    deleteContentDescription = stringResource(R.string.delete),
+                                ) {
+                                    RadioButtonPreference(
+                                        title = profile.name.ifBlank { "#${profile.id}" },
+                                        selected = profile.id == currentId,
+                                        onClick = {
+                                            if (profile.id != currentId) {
+                                                scope.launch { RouteQuickSwitch.switchTo(profile.id) }
+                                            }
+                                        },
+                                        summary = androidx.compose.ui.res.pluralStringResource(R.plurals.route_item_rules, profile.rules.size, profile.rules.size),
+                                        // The radio switches the active profile; this opens the editor. Without it the
+                                        // current profile's row did nothing and its rules could not be edited.
+                                        endActions = {
+                                            IconButton(onClick = { onEdit(profile.id) }) {
+                                                Icon(
+                                                    modifier = Modifier.size(24.dp),
+                                                    imageVector = KitIcons.Edit,
+                                                    contentDescription = stringResource(R.string.edit),
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
-        item(key = "cat-app") { PreferenceCategory(title = stringResource(R.string.proxied_apps)) }
         item(key = "perapp") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
@@ -124,5 +148,6 @@ fun RouteProfilesPage(
                 }
             }
         }
+        item(key = "fab-tail") { Spacer(Modifier.height(96.dp)) }
     }
 }

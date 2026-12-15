@@ -146,9 +146,9 @@ fun HomeTabPage(
                 ) {
                     notice()
                     HomeStartCard(onStartRequest = onStartRequest)
+                    feedback()
                     PreferenceCategory(title = stringResource(R.string.live_graphs))
                     HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) })
-                    feedback()
                     Spacer(Modifier.height(bottomInset + 24.dp))
                 }
                 Column(
@@ -156,7 +156,11 @@ fun HomeTabPage(
                         .weight(1f)
                         .fillMaxHeight()
                         .padding(scope.contentPadding)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .then(
+                            scope.scrollBehavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) }
+                                ?: Modifier,
+                        ),
                 ) {
                     HomeToolsGrid(onTools = onTools)
                     Spacer(Modifier.height(bottomInset + 24.dp))
@@ -169,10 +173,10 @@ fun HomeTabPage(
             ) {
                 item(key = "vpn_denied") { notice() }
                 item(key = "start") { HomeStartCard(onStartRequest = onStartRequest) }
+                item(key = "complete") { feedback() }
                 item(key = "cat_graphs") { PreferenceCategory(title = stringResource(R.string.live_graphs)) }
                 item(key = "graphs") { HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) }) }
                 item(key = "tools") { HomeToolsGrid(onTools = onTools) }
-                item(key = "complete") { feedback() }
                 item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
             }
         }

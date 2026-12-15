@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.itos.coui.effect.couiButtonFeedback
@@ -67,8 +68,8 @@ enum class ShellTab(val labelRes: Int) {
 
 private fun tabIcon(tab: ShellTab): ImageVector = when (tab) {
     ShellTab.Home -> KitIcons.Home
-    ShellTab.Profiles -> KitIcons.GridView
-    ShellTab.Subscriptions -> KitIcons.Refresh
+    ShellTab.Profiles -> KitIcons.Profiles
+    ShellTab.Subscriptions -> KitIcons.Subscriptions
     ShellTab.Settings -> KitIcons.Settings
 }
 
@@ -123,7 +124,7 @@ fun MainShell(
         ) {
             Row(Modifier.fillMaxSize()) {
                 if (wide) {
-                    ShellRail(selected = current, onSelect = selectTab)
+                    ShellRail(selected = current, hasBadge = hasQueueDot, onSelect = selectTab)
                 }
                 HorizontalPager(
                     state = pagerState,
@@ -228,7 +229,7 @@ private fun FallbackDock(current: Int, hasBadge: Boolean, onSelect: (Int) -> Uni
             ) {
                 Box {
                     Icon(
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(24.dp),
                         imageVector = tabIcon(tab),
                         contentDescription = null,
                         tint = if (selected) accent else colors.summary,
@@ -246,6 +247,7 @@ private fun FallbackDock(current: Int, hasBadge: Boolean, onSelect: (Int) -> Uni
                     kind = CouiTextKind.GroupTitle,
                     color = if (selected) accent else colors.summary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -254,7 +256,7 @@ private fun FallbackDock(current: Int, hasBadge: Boolean, onSelect: (Int) -> Uni
 
 /** The wide-window side rail: the same four tabs as vertical icon + label slots. */
 @Composable
-private fun ShellRail(selected: Int, onSelect: (Int) -> Unit) {
+private fun ShellRail(selected: Int, hasBadge: Boolean, onSelect: (Int) -> Unit) {
     val colors = CouiPageDefaults.themeColors()
     val accent = CouiTheme.colorScheme.accent
     Column(
@@ -280,18 +282,27 @@ private fun ShellRail(selected: Int, onSelect: (Int) -> Unit) {
                     .padding(vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(
-                    modifier = Modifier.size(24.dp),
-                    imageVector = tabIcon(tab),
-                    contentDescription = null,
-                    tint = if (active) accent else colors.summary,
-                )
+                Box {
+                    Icon(
+                        modifier = Modifier.size(24.dp),
+                        imageVector = tabIcon(tab),
+                        contentDescription = null,
+                        tint = if (active) accent else colors.summary,
+                    )
+                    if (hasBadge && tab == ShellTab.Subscriptions) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-1).dp)
+                                .size(7.dp).clip(CircleShape).background(KitColors.destructive()),
+                        )
+                    }
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = stringResource(tab.labelRes),
                     kind = CouiTextKind.GroupTitle,
                     color = if (active) accent else colors.summary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

@@ -2463,4 +2463,13 @@
     <string name="upgrade_cleanup_backup_skipped">已跳过备份。</string>
     <string name="upgrade_cleanup_deleted">已删除 %d 个不再支持的配置。</string>
     <string name="upgrade_cleanup_delete_failed">删除不再支持的配置失败：%s</string>
+    <string name="coui_show_password">显示密码</string>
+    <string name="coui_hide_password">隐藏密码</string>
+    <string name="coui_no_results">没有与「%1$s」匹配的结果</string>
+    <string name="coui_current_group">当前</string>
+    <string name="coui_empty_groups">暂无分组或订阅</string>
+    <string name="coui_logs_empty">暂无日志</string>
+    <string name="coui_camera_permission_title">需要相机权限</string>
+    <string name="coui_camera_permission_body">允许使用相机以扫描二维码。</string>
+    <string name="coui_camera_permission_action">允许</string>
 </resources>

@@ -265,7 +265,6 @@ fun WebDavPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
         },
     ) {
-        item(key = "cat-config") { PreferenceCategory(title = stringResource(R.string.webdav_settings)) }
         item(key = "config") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
@@ -377,7 +376,7 @@ fun WebDavPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
         items(backups, key = { it.file }) { entry ->
-            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp)) {
+            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
                     item(key = "backup-${entry.file}") {
                         BasicComponent(
@@ -444,7 +443,7 @@ private fun WebDavTextDialog(
         ),
         dismissAction = kitAction(cancel, onDismiss),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
+        Column(Modifier.padding(horizontal = 24.dp)) {
             InputPreference(
                 value = value,
                 onValueChange = { value = it },

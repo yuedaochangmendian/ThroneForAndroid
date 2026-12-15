@@ -110,7 +110,7 @@ internal fun SettingTextDialog(
         ),
         dismissAction = kitAction(cancel, onDismiss),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
+        Column(Modifier.padding(horizontal = 24.dp)) {
             if (multiline) {
                 CouiMultilineField(value = value, onValueChange = { value = it; error = null }, label = row.title)
             } else {
@@ -138,14 +138,10 @@ internal fun SettingMultiRow(
         val chosen = SettingValues.stringSetValue(row)
         values.indices.filter { values[it] in chosen }.toSet()
     }
-    // The notification template shows three buttons: at the cap the unchecked entries stop being selectable,
-    // exactly as the View dialog disabled them (ServiceNotification.MAX_ACTIONS).
-    val cap = if (row.key == "notificationActions") 3 else Int.MAX_VALUE
-    val items = remember(entries, selected, cap) {
-        entries.mapIndexed { i, text ->
-            ListPreferenceEntry(text = text, enabled = i in selected || selected.size < cap)
-        }
-    }
+    // The notification template shows three buttons (ServiceNotification.MAX_ACTIONS): the widget evaluates the
+    // cap against its live draft, so unchecking one re-enables the others instead of freezing the state on open.
+    val cap = if (row.key == "notificationActions") 3 else null
+    val items = remember(entries) { entries.map { ListPreferenceEntry(text = it) } }
     val summary = remember(revision, row.key) {
         row.entries.filterIndexed { i, _ -> i in selected }.joinToString(", ")
     }
@@ -164,6 +160,7 @@ internal fun SettingMultiRow(
         confirmButtonText = confirm,
         cancelButtonText = cancel,
         enabled = enabled,
+        maxSelections = cap,
     )
 }
 
@@ -194,7 +191,7 @@ internal fun SettingDnsDialog(
         ),
         dismissAction = kitAction(cancel, onDismiss),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
+        Column(Modifier.padding(horizontal = 24.dp)) {
             CouiMultilineField(value = value, onValueChange = { value = it }, label = row.title)
             Text(
                 text = hint,
@@ -234,7 +231,7 @@ internal fun SettingJsonDialog(
         ),
         dismissAction = kitAction(cancel, onDismiss),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
+        Column(Modifier.padding(horizontal = 24.dp)) {
             CouiMultilineField(
                 value = value,
                 onValueChange = { value = it; error = null },
@@ -282,7 +279,7 @@ internal fun SettingUrlTestDialog(
         ),
         dismissAction = kitAction(cancel, onDismiss),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
+        Column(Modifier.padding(horizontal = 24.dp)) {
             InputPreference(value = url, onValueChange = { url = it; error = null }, title = row.title)
             InputPreference(
                 value = concurrent, onValueChange = { concurrent = it; error = null },
@@ -382,7 +379,7 @@ internal fun CouiTextInputDialog(
         ),
         dismissAction = kitAction(cancel, onDismiss),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
+        Column(Modifier.padding(horizontal = 24.dp)) {
             if (multiline) {
                 CouiMultilineField(value = value, onValueChange = { value = it }, label = title)
             } else {

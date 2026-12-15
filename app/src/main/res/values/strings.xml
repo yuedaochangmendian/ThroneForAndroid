@@ -2679,4 +2679,13 @@
     <string name="upgrade_cleanup_backup_skipped">The backup was skipped.</string>
     <string name="upgrade_cleanup_deleted">%d unsupported profile(s) deleted.</string>
     <string name="upgrade_cleanup_delete_failed">Failed to delete the unsupported profiles: %s</string>
+    <string name="coui_show_password">Show password</string>
+    <string name="coui_hide_password">Hide password</string>
+    <string name="coui_no_results">No matches for "%1$s"</string>
+    <string name="coui_current_group">Current</string>
+    <string name="coui_empty_groups">No groups or subscriptions yet</string>
+    <string name="coui_logs_empty">No log lines yet</string>
+    <string name="coui_camera_permission_title">Camera permission needed</string>
+    <string name="coui_camera_permission_body">Allow camera access to scan a QR code.</string>
+    <string name="coui_camera_permission_action">Allow</string>
 </resources>

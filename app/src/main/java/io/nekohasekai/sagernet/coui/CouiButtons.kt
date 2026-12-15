@@ -33,7 +33,7 @@ fun CouiCircleAction(
         backgroundColor = if (filled) colors.accent else Color.Unspecified,
     ) {
         Icon(
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(24.dp),
             imageVector = icon,
             contentDescription = contentDescription,
             tint = when {

@@ -20,6 +20,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.itos.coui.icon.Icon
+import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.text.CouiTextKind
+import com.itos.coui.text.Text
 import io.nekohasekai.sagernet.coui.kit.BasicComponent
 import io.nekohasekai.sagernet.coui.kit.Card
 import io.nekohasekai.sagernet.coui.kit.CardListGroup
@@ -29,6 +32,7 @@ import io.nekohasekai.sagernet.coui.kit.KitDialog
 import io.nekohasekai.sagernet.coui.kit.KitIcons
 import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
 import io.nekohasekai.sagernet.coui.kit.SwitchPreference
+import io.nekohasekai.sagernet.coui.kit.KitUnsavedChangesDialog
 import io.nekohasekai.sagernet.coui.kit.kitAction
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
@@ -306,7 +310,7 @@ fun ProtocolEditorPage(
                 Icon(
                     modifier = Modifier.size(24.dp),
                     imageVector = KitIcons.More,
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.grp_more_options),
                 )
             }
             CouiCircleAction(
@@ -430,20 +434,17 @@ fun ProtocolEditorPage(
                     )
                 }
                 EditorMenu.Discard -> {
-                    CouiChoiceDialog(
-                        show = true,
-                        title = stringResource(R.string.unsaved_changes_prompt),
-                        items = listOf(stringResource(R.string.save), stringResource(R.string.discard)),
-                        onPick = { i ->
+                    KitUnsavedChangesDialog(
+                        onSave = {
                             menu = null
-                            if (i == 0) {
-                                save()
-                            } else {
-                                DataStore.dirty = false
-                                onBack()
-                            }
+                            save()
                         },
-                        onDismiss = { menu = null },
+                        onDiscard = {
+                            menu = null
+                            DataStore.dirty = false
+                            onBack()
+                        },
+                        onCancel = { menu = null },
                     )
                 }
                 null -> {}
@@ -519,11 +520,15 @@ private fun ProtocolRow(row: SettingRow, revision: Int, onChanged: () -> Unit) {
                 onClick = { edit = true },
             )
             if (edit) {
+                val multiline = row.kind == SettingRow.Kind.LIST_TEXT ||
+                    row.dialogMessage?.contains("line", ignoreCase = true) == true
                 ProtocolTextDialog(
                     title = row.title,
                     initial = value,
                     onDismiss = { edit = false },
                     onSave = { v -> store.putString(key, v); DataStore.dirty = true; edit = false; onChanged() },
+                    multiline = multiline,
+                    message = row.dialogMessage,
                 )
             }
         }
@@ -539,8 +544,11 @@ private fun ProtocolTextDialog(
     initial: String,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
+    multiline: Boolean = false,
+    message: String? = null,
 ) {
     var value by remember { mutableStateOf(initial) }
+    val colors = CouiPageDefaults.themeColors()
     KitDialog(
         visible = true,
         onDismissRequest = onDismiss,
@@ -555,12 +563,24 @@ private fun ProtocolTextDialog(
             onClick = onDismiss,
         ),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            InputPreference(
-                value = value,
-                onValueChange = { value = it },
-                title = title,
-            )
+        Column(Modifier.padding(horizontal = 24.dp)) {
+            if (multiline) {
+                CouiMultilineField(value = value, onValueChange = { value = it }, label = title)
+            } else {
+                InputPreference(
+                    value = value,
+                    onValueChange = { value = it },
+                    title = title,
+                )
+            }
+            if (!message.isNullOrEmpty()) {
+                Text(
+                    text = message,
+                    kind = CouiTextKind.ItemSummary,
+                    color = colors.summary,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
         }
     }
 }

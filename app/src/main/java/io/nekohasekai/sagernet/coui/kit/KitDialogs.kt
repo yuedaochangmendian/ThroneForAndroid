@@ -2,10 +2,12 @@ package io.nekohasekai.sagernet.coui.kit
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import com.itos.coui.dialog.CouiDialogAction
 import com.itos.coui.dialog.CouiDialogActionStyle
 import com.itos.coui.dialog.CouiDialogDefaults
 import com.itos.coui.dialog.Dialog
+import io.nekohasekai.sagernet.R
 
 /**
  * The host dialog shell: COUI [Dialog] with the effective window backdrop/material for the current
@@ -80,6 +82,23 @@ fun KitMessageDialog(
         title = title,
         message = message,
         confirmAction = kitAction(text = confirmText, primary = true, onClick = onConfirm),
+    )
+}
+
+/** The shared save / discard / cancel prompt for screens with unsaved edits. */
+@Composable
+fun KitUnsavedChangesDialog(
+    onSave: () -> Unit,
+    onDiscard: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    KitDialog(
+        visible = true,
+        onDismissRequest = onCancel,
+        title = stringResource(R.string.unsaved_changes_prompt),
+        confirmAction = kitAction(stringResource(R.string.save), onSave, primary = true),
+        dismissAction = kitAction(stringResource(android.R.string.cancel), onCancel),
+        neutralAction = kitAction(stringResource(R.string.discard), onDiscard),
     )
 }
 

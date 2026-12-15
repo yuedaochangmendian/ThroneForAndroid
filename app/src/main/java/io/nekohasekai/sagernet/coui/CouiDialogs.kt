@@ -1,11 +1,15 @@
 package io.nekohasekai.sagernet.coui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.layout.Divider
 import com.itos.coui.layout.Item
@@ -94,15 +98,17 @@ fun FirstConnectDialog(
         confirmAction = kitAction(stringResource(R.string.connect), { onConfirm(dontRemind) }, primary = true),
         dismissAction = kitAction(stringResource(android.R.string.cancel), onCancel),
     ) {
-        Text(
-            text = stringResource(R.string.coui_first_connect_statement),
-            kind = CouiTextKind.ItemSummary,
-            color = colors.summary,
-        )
-        CheckboxPreference(
-            title = stringResource(R.string.coui_dont_remind),
-            checked = dontRemind,
-            onCheckedChange = { dontRemind = it },
-        )
+        Column(Modifier.padding(horizontal = 24.dp)) {
+            Text(
+                text = stringResource(R.string.coui_first_connect_statement),
+                kind = CouiTextKind.ItemSummary,
+                color = colors.summary,
+            )
+            CheckboxPreference(
+                title = stringResource(R.string.coui_dont_remind),
+                checked = dontRemind,
+                onCheckedChange = { dontRemind = it },
+            )
+        }
     }
 }

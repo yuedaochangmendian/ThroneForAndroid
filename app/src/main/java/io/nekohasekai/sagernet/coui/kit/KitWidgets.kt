@@ -1,6 +1,10 @@
 package io.nekohasekai.sagernet.coui.kit
 
 import android.view.View
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.horizontalScroll
@@ -32,6 +36,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,11 +55,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.itos.coui.button.Button
+import com.itos.coui.button.CouiButtonColors
+import com.itos.coui.button.CouiButtonDefaults
 import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.checkbox.Checkbox
 import com.itos.coui.dialog.CouiDialogAction
@@ -156,6 +164,7 @@ private fun KitRow(
     leading: (@Composable () -> Unit)? = null,
     trailing: @Composable () -> Unit = {},
     feedbackModifier: Modifier = Modifier,
+    titleSuffix: (@Composable () -> Unit)? = null,
 ) {
     if (title == null && summary == null) return
     val colors = CouiPageDefaults.themeColors()
@@ -166,11 +175,27 @@ private fun KitRow(
         onClick = onClick,
         title = {
             if (title != null) {
-                Text(
-                    text = title,
-                    kind = CouiTextKind.ItemTitle,
-                    color = if (enabled) colors.title else colors.disabled,
-                )
+                if (titleSuffix == null) {
+                    Text(
+                        text = title,
+                        kind = CouiTextKind.ItemTitle,
+                        color = if (enabled) colors.title else colors.disabled,
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = title,
+                            kind = CouiTextKind.ItemTitle,
+                            color = if (enabled) colors.title else colors.disabled,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        titleSuffix()
+                    }
+                }
             }
         },
         summary = if (!summary.isNullOrEmpty()) {
@@ -199,8 +224,35 @@ fun BasicComponent(
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    trailingIcon: ImageVector? = null,
+    showChevron: Boolean = true,
 ) {
-    KitRow(title = title, summary = summary, enabled = enabled, modifier = modifier, onClick = if (enabled) onClick else null)
+    val colors = CouiPageDefaults.themeColors()
+    // Every clickable row gets an affordance: a row-specific action glyph when given, otherwise the
+    // standard trailing chevron (so plain value rows and navigable rows are distinguishable at a glance).
+    val trailing: @Composable () -> Unit = {
+        val icon = when {
+            trailingIcon != null -> trailingIcon
+            enabled && onClick != null && showChevron -> KitIcons.ChevronRight
+            else -> null
+        }
+        if (icon != null) {
+            Icon(
+                modifier = Modifier.size(20.dp),
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (enabled) colors.summary else colors.disabled,
+            )
+        }
+    }
+    KitRow(
+        title = title,
+        summary = summary,
+        enabled = enabled,
+        modifier = modifier,
+        onClick = if (enabled) onClick else null,
+        trailing = trailing,
+    )
 }
 
 @Composable
@@ -210,6 +262,9 @@ fun ArrowPreference(
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    arrow: ImageVector = KitIcons.ChevronRight,
+    trailingContent: (@Composable () -> Unit)? = null,
+    titleSuffix: (@Composable () -> Unit)? = null,
 ) {
     val colors = CouiPageDefaults.themeColors()
     KitRow(
@@ -218,13 +273,20 @@ fun ArrowPreference(
         enabled = enabled,
         modifier = modifier,
         onClick = if (enabled) onClick else null,
+        titleSuffix = titleSuffix,
         trailing = {
-            Icon(
-                modifier = Modifier.size(20.dp),
-                imageVector = KitIcons.ChevronRight,
-                contentDescription = null,
-                tint = if (enabled) colors.summary else colors.disabled,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (trailingContent != null) {
+                    trailingContent()
+                    Spacer(Modifier.width(4.dp))
+                }
+                Icon(
+                    modifier = Modifier.size(20.dp),
+                    imageVector = arrow,
+                    contentDescription = null,
+                    tint = if (enabled) colors.summary else colors.disabled,
+                )
+            }
         },
     )
 }
@@ -353,6 +415,8 @@ fun RadioButtonPreference(
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
     startAction: (@Composable () -> Unit)? = null,
+    startActionWidth: Dp = 92.dp,
+    titleSuffix: (@Composable () -> Unit)? = null,
     endActions: @Composable RowScope.() -> Unit = {},
 ) {
     val displayTitle = title ?: titleText
@@ -363,21 +427,34 @@ fun RadioButtonPreference(
         .defaultMinSize(minHeight = CouiPageDefaults.rowMinHeight)
         .couiButtonFeedback(CouiTheme.isDark, source, enabled, list = true)
         .selectable(selected, source, null, enabled, Role.RadioButton, onClick)
-        .padding(horizontal = 12.dp, vertical = 9.dp)
+        .padding(horizontal = 10.dp, vertical = 9.dp)
     Row(row, verticalAlignment = Alignment.CenterVertically) {
         RadioButton(selected = selected, enabled = enabled)
         if (startAction != null) {
-            Spacer(Modifier.width(8.dp))
-            Box(Modifier.width(86.dp), contentAlignment = Alignment.CenterStart) { startAction() }
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.width(startActionWidth), contentAlignment = Alignment.CenterStart) { startAction() }
         }
         Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(CouiPageDefaults.summarySpacing)) {
             if (displayTitle != null) {
-                Text(
-                    text = displayTitle,
-                    kind = CouiTextKind.ItemTitle,
-                    color = if (enabled) colors.title else colors.disabled,
-                )
+                if (titleSuffix == null) {
+                    Text(
+                        text = displayTitle,
+                        kind = CouiTextKind.ItemTitle,
+                        color = if (enabled) colors.title else colors.disabled,
+                    )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = displayTitle,
+                            kind = CouiTextKind.ItemTitle,
+                            color = if (enabled) colors.title else colors.disabled,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        titleSuffix()
+                    }
+                }
             }
             if (!summary.isNullOrEmpty()) {
                 Text(
@@ -418,7 +495,7 @@ fun SlideSelectPreference(
                 }
                 Icon(
                     modifier = Modifier.size(20.dp),
-                    imageVector = KitIcons.ArrowUpDown,
+                    imageVector = KitIcons.Selector,
                     contentDescription = null,
                     tint = CouiPageDefaults.themeColors().summary,
                 )
@@ -465,7 +542,10 @@ fun InputPreference(
                     Icon(
                         modifier = Modifier.size(20.dp),
                         imageVector = if (revealed) KitIcons.EyeOff else KitIcons.Eye,
-                        contentDescription = null,
+                        contentDescription = stringResource(
+                            if (revealed) R.string.coui_hide_password else R.string.coui_show_password,
+                        ),
+                        tint = CouiPageDefaults.themeColors().summary,
                     )
                 }
             }
@@ -488,6 +568,7 @@ fun MultiSelectListPreference(
     cancelButtonText: String,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
+    maxSelections: Int? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     var draft by remember(open) { mutableStateOf(selectedIndices) }
@@ -523,26 +604,27 @@ fun MultiSelectListPreference(
     ) {
         entries.forEachIndexed { index, entry ->
             val checked = index in draft
+            // The selection cap is evaluated against the live draft so unchecking an item in the
+            // dialog immediately re-enables the other choices.
+            val itemEnabled = entry.enabled && (checked || maxSelections == null || draft.size < maxSelections)
             val source = remember(entry, checked) { MutableInteractionSource() }
-            if (entry.enabled || checked) {
-                Item(
-                    modifier = Modifier.couiButtonFeedback(CouiTheme.isDark, source, entry.enabled, list = true)
-                        .toggleable(checked, source, null, entry.enabled, Role.Checkbox) { on ->
-                            draft = if (on) draft + index else draft - index
-                        },
-                    enabled = entry.enabled,
-                    onClick = null,
-                    title = {
-                        Text(
-                            text = entry.text,
-                            kind = CouiTextKind.ItemTitle,
-                            color = if (entry.enabled) colors.title else colors.disabled,
-                        )
+            Item(
+                modifier = Modifier.couiButtonFeedback(CouiTheme.isDark, source, itemEnabled, list = true)
+                    .toggleable(checked, source, null, itemEnabled, Role.Checkbox) { on ->
+                        draft = if (on) draft + index else draft - index
                     },
-                    trailing = { Checkbox(checked = checked, enabled = entry.enabled) },
-                )
-                if (index != entries.lastIndex) Divider()
-            }
+                enabled = itemEnabled,
+                onClick = null,
+                title = {
+                    Text(
+                        text = entry.text,
+                        kind = CouiTextKind.ItemTitle,
+                        color = if (itemEnabled) colors.title else colors.disabled,
+                    )
+                },
+                trailing = { Checkbox(checked = checked, enabled = itemEnabled) },
+            )
+            if (index != entries.lastIndex) Divider()
         }
     }
 }
@@ -605,6 +687,7 @@ fun LoadInstallProgressPreference(
     onProgressClick: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    titleSuffix: (@Composable () -> Unit)? = null,
 ) {
     val colors = CouiPageDefaults.themeColors()
     KitRow(
@@ -613,6 +696,7 @@ fun LoadInstallProgressPreference(
         enabled = enabled,
         modifier = modifier,
         onClick = if (enabled) onClick else null,
+        titleSuffix = titleSuffix,
         trailing = {
             val source = remember { MutableInteractionSource() }
             val destructive = state == InstallLoadState.Failed
@@ -621,7 +705,7 @@ fun LoadInstallProgressPreference(
                     .defaultMinSize(minHeight = 32.dp)
                     .clip(CouiPageDefaults.shape)
                     .background(
-                        if (destructive) colors.accent.copy(alpha = 0.14f) else colors.card,
+                        if (destructive) KitColors.destructive().copy(alpha = 0.14f) else colors.accent.copy(alpha = 0.12f),
                     )
                     .couiButtonFeedback(CouiTheme.isDark, source, enabled && onProgressClick != null)
                     .clickable(source, null, enabled && onProgressClick != null, role = Role.Button) {
@@ -665,7 +749,7 @@ fun AppInfoPreference(
         if (copyText != null && onCopyClick != null) {
             Spacer(Modifier.height(12.dp))
             Button(onClick = onCopyClick, style = CouiButtonStyle.Secondary) {
-                Icon(modifier = Modifier.size(18.dp), imageVector = KitIcons.Copy, contentDescription = null)
+                Icon(modifier = Modifier.size(20.dp), imageVector = KitIcons.Copy, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text(text = copyText, kind = CouiTextKind.Button)
             }
@@ -678,8 +762,9 @@ fun AppInfoPreference(
 // ---------------------------------------------------------------------------------------------------------
 
 /**
- * The host circular icon button: a 44dp COUI-styled circle with the shared button feedback. Use
- * `TopAppBarButton` inside COUI 34+ bars where available.
+ * The circular icon button: a 44dp COUI [Button] (transparent by default, primary when a background
+ * colour is supplied) so every icon action uses the library's press motion, contour and feedback.
+ * Top-app-bar actions that have a COUI toolbar backdrop use [TopAppBarButton] instead.
  */
 @Composable
 fun IconButton(
@@ -687,51 +772,22 @@ fun IconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     backgroundColor: Color = Color.Unspecified,
-    content: @Composable BoxScope.() -> Unit,
-) {
-    val source = remember { MutableInteractionSource() }
-    val colors = CouiPageDefaults.themeColors()
-    val bg = if (backgroundColor.isSpecified) backgroundColor else Color.Transparent
-    Box(
-        modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(bg)
-            .couiButtonFeedback(CouiTheme.isDark, source, enabled)
-            .clickable(source, null, enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        androidx.compose.runtime.CompositionLocalProvider(
-            com.itos.coui.theme.LocalCouiContentColor provides if (enabled) colors.title else colors.disabled,
-        ) {
-            content()
-        }
-    }
-}
-
-@Composable
-fun Surface(
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    shape: androidx.compose.ui.graphics.Shape = CouiPageDefaults.shape,
-    color: Color = CouiPageDefaults.themeColors().card,
-    contentColor: Color = CouiPageDefaults.themeColors().title,
     content: @Composable () -> Unit,
 ) {
-    val base = modifier.clip(shape).background(color)
-    val body: @Composable () -> Unit = {
-        androidx.compose.runtime.CompositionLocalProvider(
-            com.itos.coui.theme.LocalCouiContentColor provides contentColor,
-        ) { content() }
-    }
-    if (onClick != null) {
-        val source = remember { MutableInteractionSource() }
-        Box(
-            base.couiButtonFeedback(CouiTheme.isDark, source, list = true)
-                .clickable(source, null, role = Role.Button, onClick = onClick)
-        ) { body() }
-    } else {
-        Box(base) { body() }
+    val filled = backgroundColor.isSpecified
+    Button(
+        onClick = onClick,
+        modifier = modifier.size(44.dp),
+        enabled = enabled,
+        style = if (filled) CouiButtonStyle.Primary else CouiButtonStyle.Transparent,
+        colors = if (filled) {
+            CouiButtonDefaults.primaryColors(backgroundColor)
+        } else {
+            CouiButtonDefaults.transparentColors(CouiTheme.isDark)
+        },
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        content()
     }
 }
 
@@ -742,10 +798,16 @@ fun TagView(text: String, modifier: Modifier = Modifier) {
     Box(
         modifier.clip(CouiPageDefaults.shape)
             .background(accent.copy(alpha = 0.16f))
-            .padding(horizontal = 7.dp, vertical = 2.dp),
+            .padding(horizontal = 6.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = text, kind = CouiTextKind.GroupTitle, color = accent, maxLines = 1)
+        Text(
+            text = text,
+            kind = CouiTextKind.GroupTitle,
+            color = accent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -773,6 +835,20 @@ fun KitTextField(
         maxLines = maxLines,
         textStyle = if (fontSize != TextUnit.Unspecified) textStyle.copy(fontSize = fontSize) else textStyle,
         title = label,
+        trailing = if (showClearButton && value.isNotEmpty()) {
+            {
+                IconButton(onClick = { onValueChange("") }) {
+                    Icon(
+                        modifier = Modifier.size(20.dp),
+                        imageVector = KitIcons.Close,
+                        contentDescription = stringResource(R.string.navigation_close),
+                        tint = CouiPageDefaults.themeColors().summary,
+                    )
+                }
+            }
+        } else {
+            null
+        },
     )
 }
 
@@ -782,24 +858,27 @@ fun KitTextField(
 
 @Composable
 fun Chip(selected: Boolean, onClick: () -> Unit, label: String, modifier: Modifier = Modifier) {
-    val colors = CouiPageDefaults.themeColors()
-    val source = remember { MutableInteractionSource() }
-    Box(
-        modifier
-            .defaultMinSize(minHeight = 32.dp)
-            .clip(CouiPageDefaults.shape)
-            .background(if (selected) colors.accent.copy(alpha = 0.18f) else colors.card)
-            .couiButtonFeedback(CouiTheme.isDark, source, list = true)
-            .clickable(source, null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            kind = CouiTextKind.ItemValue,
-            color = if (selected) colors.accent else colors.summary,
-            maxLines = 1,
+    val colors = CouiTheme.colorScheme
+    // COUI buttons are the pill controls of the design system: selected uses an accent-tinted
+    // capsule, unselected the neutral secondary capsule.
+    val buttonColors = if (selected) {
+        CouiButtonColors(
+            surface = colors.accent.copy(alpha = 0.16f),
+            content = colors.accent,
+            disabledSurface = colors.accent.copy(alpha = 0.08f),
+            disabledContent = colors.accent.copy(alpha = 0.38f),
         )
+    } else {
+        CouiButtonDefaults.secondaryColors(CouiTheme.isDark)
+    }
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        style = CouiButtonStyle.Secondary,
+        colors = buttonColors,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+    ) {
+        Text(text = label, kind = CouiTextKind.ItemValue, maxLines = 1)
     }
 }
 
@@ -833,7 +912,12 @@ fun TopTips(
         }
         if (onClose != null) {
             IconButton(onClick = onClose) {
-                Icon(modifier = Modifier.size(18.dp), imageVector = KitIcons.Close, contentDescription = null)
+                Icon(
+                    modifier = Modifier.size(20.dp),
+                    imageVector = KitIcons.Close,
+                    contentDescription = stringResource(R.string.navigation_close),
+                    tint = colors.summary,
+                )
             }
         }
     }
@@ -852,20 +936,46 @@ fun CompleteState(
 ) {
     val colors = CouiPageDefaults.themeColors()
     val ok = type == CompleteStateType.Success
+    // The completion glyph replays its entrance whenever the state changes (replayKey), as the
+    // original COUI complete-state animation did.
+    val scale = remember { Animatable(1f) }
+    val alpha = remember { Animatable(1f) }
+    LaunchedEffect(replayKey) {
+        scale.snapTo(0.6f)
+        alpha.snapTo(0f)
+        launch { scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)) }
+        alpha.animateTo(1f, tween(durationMillis = 220))
+    }
     Column(
         modifier.fillMaxWidth().padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(
-            modifier = Modifier.size(animationSize),
-            imageVector = if (ok) KitIcons.Check else KitIcons.Failed,
-            contentDescription = null,
-            tint = if (ok) colors.accent else KitColors.destructive(),
-        )
+        Box(
+            modifier = Modifier
+                .size(animationSize)
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                    this.alpha = alpha.value
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                modifier = Modifier.size(animationSize),
+                imageVector = if (ok) KitIcons.Check else KitIcons.Failed,
+                contentDescription = null,
+                tint = if (ok) colors.accent else KitColors.destructive(),
+            )
+        }
         Text(text = title, kind = CouiTextKind.ItemTitle, color = colors.title)
         if (!subtitle.isNullOrEmpty()) {
-            Text(text = subtitle, kind = CouiTextKind.ItemSummary, color = colors.summary)
+            Text(
+                text = subtitle,
+                kind = CouiTextKind.ItemSummary,
+                color = colors.summary,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -877,6 +987,7 @@ fun EmptyState(
     subtitle: String? = null,
     actionText: String? = null,
     onActionClick: (() -> Unit)? = null,
+    icon: ImageVector = KitIcons.Inbox,
 ) {
     val colors = CouiPageDefaults.themeColors()
     Column(
@@ -885,14 +996,19 @@ fun EmptyState(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(
-            modifier = Modifier.size(44.dp),
-            imageVector = KitIcons.Search,
+            modifier = Modifier.size(48.dp),
+            imageVector = icon,
             contentDescription = null,
             tint = colors.summary,
         )
-        Text(text = title, kind = CouiTextKind.ItemTitle, color = colors.title)
+        Text(text = title, kind = CouiTextKind.ItemTitle, color = colors.title, textAlign = TextAlign.Center)
         if (!subtitle.isNullOrEmpty()) {
-            Text(text = subtitle, kind = CouiTextKind.ItemSummary, color = colors.summary)
+            Text(
+                text = subtitle,
+                kind = CouiTextKind.ItemSummary,
+                color = colors.summary,
+                textAlign = TextAlign.Center,
+            )
         }
         if (actionText != null && onActionClick != null) {
             Button(onClick = onActionClick, style = CouiButtonStyle.Primary) {
@@ -912,13 +1028,12 @@ fun SearchHistory(
     modifier: Modifier = Modifier,
 ) {
     val colors = CouiPageDefaults.themeColors()
+    if (items.isEmpty()) return
     Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text = title, kind = CouiTextKind.GroupTitle, color = colors.summary, textAlign = TextAlign.Start, modifier = Modifier.weight(1f))
-            if (items.isNotEmpty()) {
-                IconButton(onClick = onClear) {
-                    Icon(modifier = Modifier.size(18.dp), imageVector = KitIcons.Delete, contentDescription = clearContentDescription)
-                }
+            IconButton(onClick = onClear) {
+                Icon(modifier = Modifier.size(20.dp), imageVector = KitIcons.Delete, contentDescription = clearContentDescription, tint = colors.summary)
             }
         }
         Card(Modifier.fillMaxWidth()) {
@@ -1023,7 +1138,7 @@ fun SwipeActionItem(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(24.dp),
                         imageVector = KitIcons.Delete,
                         contentDescription = deleteContentDescription,
                         tint = Color.White,
@@ -1077,11 +1192,11 @@ fun KitFab(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composa
             return
         }
     }
-    androidx.compose.material3.FloatingActionButton(
+    Button(
         onClick = onClick,
-        modifier = modifier,
-        containerColor = CouiTheme.colorScheme.controlAccent,
-        contentColor = Color.White,
+        modifier = modifier.size(56.dp),
+        style = CouiButtonStyle.Primary,
+        contentPadding = PaddingValues(0.dp),
     ) { content() }
 }
 
@@ -1119,6 +1234,7 @@ fun LazyListScope.expandableGroup(
                     ArrowPreference(
                         title = title,
                         summary = summary,
+                        arrow = if (expanded) KitIcons.ChevronDown else KitIcons.ChevronRight,
                         onClick = { onExpandedChange(!expanded) },
                     )
                 }

@@ -33,7 +33,6 @@ import io.nekohasekai.sagernet.coui.kit.BasicComponent
 import io.nekohasekai.sagernet.coui.kit.Card
 import io.nekohasekai.sagernet.coui.kit.CardListGroup
 import io.nekohasekai.sagernet.coui.kit.KitColors
-import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
 import kotlinx.coroutines.delay
 
 /**
@@ -51,7 +50,6 @@ fun GraphsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onBack = onBack,
         wide = isWideWindow(),
     ) {
-        item(key = "cat-rate") { PreferenceCategory(title = stringResource(R.string.live_graphs)) }
         item(key = "chart") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 GraphsContent(
@@ -163,7 +161,7 @@ private fun Sparkline(points: List<Pair<Float, Float>>, modifier: Modifier = Mod
             }
             return p
         }
-        drawPath(path { it.first }, downColor, style = Stroke(width = 3f))
-        drawPath(path { it.second }, upColor, style = Stroke(width = 3f))
+        drawPath(path { it.first }, downColor, style = Stroke(width = 3.dp.toPx()))
+        drawPath(path { it.second }, upColor, style = Stroke(width = 3.dp.toPx()))
     }
 }

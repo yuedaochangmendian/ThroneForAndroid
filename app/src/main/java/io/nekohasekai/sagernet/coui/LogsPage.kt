@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -25,8 +25,11 @@ import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text
 import com.itos.coui.theme.CouiTheme
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.coui.kit.Card
 import io.nekohasekai.sagernet.coui.kit.Chip
+import io.nekohasekai.sagernet.coui.kit.EmptyState
 import io.nekohasekai.sagernet.coui.kit.KitColors
+import io.nekohasekai.sagernet.coui.kit.KitIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -46,7 +49,7 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val errorColor = KitColors.destructive()
     val warnColor = KitColors.warning()
     val logColor = CouiTheme.colorScheme.onSurfaceVariant
-    val logStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+    val logStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp)
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -102,7 +105,17 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     }
                 }
             }
-            items(shown, key = { it.hashCode().toString() + shown.indexOf(it) }) { line ->
+            if (shown.isEmpty()) {
+                item(key = "empty") {
+                    Card(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        EmptyState(
+                            icon = KitIcons.Logs,
+                            title = stringResource(R.string.coui_logs_empty),
+                        )
+                    }
+                }
+            }
+            itemsIndexed(shown, key = { index, line -> "$index-${line.hashCode()}" }) { _, line ->
                 val level = levelOf(line)
                 val color = when (level) {
                     3 -> errorColor

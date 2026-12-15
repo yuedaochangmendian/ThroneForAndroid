@@ -23,6 +23,7 @@ import io.nekohasekai.sagernet.coui.kit.BasicComponent
 import io.nekohasekai.sagernet.coui.kit.Card
 import io.nekohasekai.sagernet.coui.kit.KitIcons
 import io.nekohasekai.sagernet.coui.kit.KitTextField
+import io.nekohasekai.sagernet.coui.kit.KitUnsavedChangesDialog
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
@@ -242,7 +243,7 @@ fun JsonEditPage(
 
     /** JsonEditorActivity's save: syntax blocks, schema problems ask, an unchanged text is just a close. */
     fun save() {
-        if (busy) return
+        if (!loaded || busy) return
         val current = text
         if (current == baseline) {
             close()
@@ -322,15 +323,16 @@ fun JsonEditPage(
                 )
             }
             if (confirmDiscard) {
-                CouiChoiceDialog(
-                    show = true,
-                    title = stringResource(R.string.unsaved_changes_prompt),
-                    items = listOf(stringResource(R.string.save), stringResource(R.string.discard)),
-                    onPick = { i ->
+                KitUnsavedChangesDialog(
+                    onSave = {
                         confirmDiscard = false
-                        if (i == 0) save() else close()
+                        save()
                     },
-                    onDismiss = { confirmDiscard = false },
+                    onDiscard = {
+                        confirmDiscard = false
+                        close()
+                    },
+                    onCancel = { confirmDiscard = false },
                 )
             }
         },

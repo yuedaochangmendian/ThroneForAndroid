@@ -1,8 +1,6 @@
 package io.nekohasekai.sagernet.coui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -18,11 +16,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.itos.coui.icon.Icon
+import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.menu.CouiMenuItem
 import com.itos.coui.menu.Menu
 import io.nekohasekai.sagernet.coui.kit.ArrowPreference
 import io.nekohasekai.sagernet.coui.kit.Card
 import io.nekohasekai.sagernet.coui.kit.CardListGroup
+import io.nekohasekai.sagernet.coui.kit.EmptyState
 import io.nekohasekai.sagernet.coui.kit.IconButton
 import io.nekohasekai.sagernet.coui.kit.KitIcons
 import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
@@ -51,6 +51,7 @@ fun SubscriptionsPage(
     modifier: Modifier = Modifier,
 ) {
     val dataVersion = rememberDataVersion()
+    val colors = CouiPageDefaults.themeColors()
     val groups = remember(dataVersion) { GroupRepo.all() }
     val currentId = remember(dataVersion) { GroupRepo.currentId() }
     val queue = rememberSubscriptionQueue()
@@ -69,9 +70,9 @@ fun SubscriptionsPage(
     }
 
     val addMenuItems: List<CouiMenuItem<() -> Unit>> = listOf(
-        CouiMenuItem(value = onAddSubscription, text = stringResource(R.string.grp_add_subscription)),
-        CouiMenuItem(value = { onEditGroup(0L) }, text = stringResource(R.string.grp_new_group)),
-        CouiMenuItem(value = { queue.refreshAll() }, text = stringResource(R.string.update_all_subscription)),
+        CouiMenuItem(value = onAddSubscription, text = stringResource(R.string.grp_add_subscription), icon = KitIcons.Rss),
+        CouiMenuItem(value = { onEditGroup(0L) }, text = stringResource(R.string.grp_new_group), icon = KitIcons.FilePlus),
+        CouiMenuItem(value = { queue.refreshAll() }, text = stringResource(R.string.update_all_subscription), icon = KitIcons.Refresh),
     )
 
     CouiPage(
@@ -124,63 +125,48 @@ fun SubscriptionsPage(
             }
         },
     ) {
-        item(key = "cat-sub") { PreferenceCategory(title = stringResource(R.string.subscriptions)) }
-        item(key = "subs") {
-            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                CardListGroup {
-                    subscriptions.forEach { group ->
-                        item(key = "sub-${group.id}") {
-                            val count = remember(dataVersion, group.id) {
-                                SagerDatabase.proxyDao.countByGroup(group.id).toInt()
-                            }
-                            val lastUpdate = if (group.subLastUpdate > 0) {
-                                stringResource(
-                                    R.string.grp_last_update,
-                                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                                        .format(Date(group.subLastUpdate * 1000)),
-                                )
-                            } else {
-                                ""
-                            }
-                            SubscriptionQueueRow(
-                                group = group,
-                                queue = queue,
-                                current = group.id == currentId,
-                                summary = listOfNotNull(
-                                    group.url.takeIf { it.isNotEmpty() },
-                                    pluralStringResource(R.plurals.grp_profile_count, count, count),
-                                    lastUpdate.takeIf { it.isNotEmpty() },
-                                ).joinToString(" · "),
-                                onEdit = { onEditGroup(group.id) },
-                                onDelete = { deleteTarget = group },
-                            )
-                        }
-                    }
+        if (subscriptions.isEmpty() && plainGroups.isEmpty()) {
+            item(key = "empty") {
+                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                    EmptyState(
+                        icon = KitIcons.Inbox,
+                        title = stringResource(R.string.coui_empty_groups),
+                        actionText = stringResource(R.string.grp_add_subscription),
+                        onActionClick = onAddSubscription,
+                    )
                 }
             }
         }
 
-        item(key = "cat-groups") { PreferenceCategory(title = stringResource(R.string.menu_group)) }
-        item(key = "groups") {
-            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                CardListGroup {
-                    plainGroups.forEach { group ->
-                        item(key = "g-${group.id}") {
-                            val count = remember(dataVersion, group.id) {
-                                SagerDatabase.proxyDao.countByGroup(group.id).toInt()
-                            }
-                            val swipeState = rememberSwipeActionItemState()
-                            SwipeActionItem(
-                                actions = emptyList(),
-                                onActionClick = {},
-                                state = swipeState,
-                                onDelete = { deleteTarget = group },
-                                deleteContentDescription = stringResource(R.string.delete),
-                            ) {
-                                ArrowPreference(
-                                    title = group.displayName() + if (group.id == currentId) " ✓" else "",
-                                    summary = pluralStringResource(R.plurals.grp_profile_count, count, count),
-                                    onClick = { onEditGroup(group.id) },
+        if (subscriptions.isNotEmpty()) {
+            item(key = "subs") {
+                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                    CardListGroup {
+                        subscriptions.forEach { group ->
+                            item(key = "sub-${group.id}") {
+                                val count = remember(dataVersion, group.id) {
+                                    SagerDatabase.proxyDao.countByGroup(group.id).toInt()
+                                }
+                                val lastUpdate = if (group.subLastUpdate > 0) {
+                                    stringResource(
+                                        R.string.grp_last_update,
+                                        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                            .format(Date(group.subLastUpdate * 1000)),
+                                    )
+                                } else {
+                                    ""
+                                }
+                                SubscriptionQueueRow(
+                                    group = group,
+                                    queue = queue,
+                                    current = group.id == currentId,
+                                    summary = listOfNotNull(
+                                        group.url.takeIf { it.isNotEmpty() },
+                                        pluralStringResource(R.plurals.grp_profile_count, count, count),
+                                        lastUpdate.takeIf { it.isNotEmpty() },
+                                    ).joinToString(" · "),
+                                    onEdit = { onEditGroup(group.id) },
+                                    onDelete = { deleteTarget = group },
                                 )
                             }
                         }
@@ -189,6 +175,47 @@ fun SubscriptionsPage(
             }
         }
 
-        item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
+        if (plainGroups.isNotEmpty()) {
+            item(key = "cat-groups") { PreferenceCategory(title = stringResource(R.string.menu_group)) }
+            item(key = "groups") {
+                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                    CardListGroup {
+                        plainGroups.forEach { group ->
+                            item(key = "g-${group.id}") {
+                                val count = remember(dataVersion, group.id) {
+                                    SagerDatabase.proxyDao.countByGroup(group.id).toInt()
+                                }
+                                val swipeState = rememberSwipeActionItemState()
+                                SwipeActionItem(
+                                    actions = emptyList(),
+                                    onActionClick = {},
+                                    state = swipeState,
+                                    onDelete = { deleteTarget = group },
+                                    deleteContentDescription = stringResource(R.string.delete),
+                                ) {
+                                    ArrowPreference(
+                                        title = group.displayName(),
+                                        summary = pluralStringResource(R.plurals.grp_profile_count, count, count),
+                                        onClick = { onEditGroup(group.id) },
+                                        titleSuffix = if (group.id == currentId) {
+                                            {
+                                                Icon(
+                                                    modifier = Modifier.size(18.dp),
+                                                    imageVector = KitIcons.Ok,
+                                                    contentDescription = stringResource(R.string.coui_current_group),
+                                                    tint = colors.accent,
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

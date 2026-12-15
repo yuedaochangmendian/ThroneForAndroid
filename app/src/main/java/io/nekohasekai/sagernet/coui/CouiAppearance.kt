@@ -1,5 +1,11 @@
 package io.nekohasekai.sagernet.coui
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.os.PowerManager
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,15 +16,19 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.core.content.ContextCompat
 import androidx.preference.PreferenceDataStore
 import com.itos.coui.menu.ProvideCouiMenuBackdrop
 import com.itos.coui.theme.LocalCouiDarkTheme
@@ -79,14 +89,44 @@ object CouiAppearance {
     }
 }
 
-/** Resolves the host dark flag from the stored night mode (0 follows the system). */
+/**
+ * Follows the system battery saver (night mode 3, "follow battery saver"): the power manager's state at
+ * composition plus every ACTION_POWER_SAVE_MODE_CHANGED broadcast while composed.
+ */
+@Composable
+private fun rememberPowerSaveMode(): Boolean {
+    val context = LocalContext.current
+    val power = remember(context) { context.getSystemService(Context.POWER_SERVICE) as? PowerManager }
+    var powerSave by remember(power) { mutableStateOf(power?.isPowerSaveMode == true) }
+    DisposableEffect(context, power) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
+                    powerSave = power?.isPowerSaveMode == true
+                }
+            }
+        }
+        val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        } else {
+            context.registerReceiver(receiver, filter)
+        }
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    return powerSave
+}
+
+/** Resolves the host dark flag from the stored night mode (0 follows the system, 3 the battery saver). */
 @Composable
 fun rememberCouiDarkTheme(): Boolean {
     CouiAppearance.install()
     val night by CouiAppearance.night.collectAsState()
+    val powerSave = rememberPowerSaveMode()
     return when (night) {
         1 -> true
         2 -> false
+        3 -> powerSave
         else -> isSystemInDarkTheme()
     }
 }

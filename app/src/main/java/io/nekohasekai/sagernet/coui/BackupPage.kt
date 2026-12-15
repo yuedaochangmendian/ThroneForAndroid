@@ -30,7 +30,7 @@ fun BackupPage(
         onBack = onBack,
         wide = isWideWindow(),
     ) {
-        item(key = "cat-local") { PreferenceCategory(title = stringResource(R.string.settings_backup)) }
+        item(key = "cat-local") { PreferenceCategory(title = stringResource(R.string.backup_local)) }
         item(key = "local") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
@@ -43,7 +43,7 @@ fun BackupPage(
                 }
             }
         }
-        item(key = "cat-cloud") { PreferenceCategory(title = "WebDAV") }
+        item(key = "cat-cloud") { PreferenceCategory(title = stringResource(R.string.backup_webdav)) }
         item(key = "cloud") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {

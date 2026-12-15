@@ -555,7 +555,6 @@ fun RouteEditPage(
         if (!loaded) {
             item(key = "loading") { BasicComponent(title = "…") }
         } else {
-            item(key = "cat-profile") { PreferenceCategory(title = stringResource(R.string.route_profile_title)) }
             item(key = "profile-card") {
                 Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                     CardListGroup {
@@ -631,7 +630,7 @@ fun RouteEditPage(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         CouiCircleAction(
-                                            icon = KitIcons.ExpandLess,
+                                            icon = KitIcons.MoveUp,
                                             contentDescription = stringResource(R.string.move_up),
                                             enabled = index > 0,
                                             onClick = {
@@ -642,7 +641,7 @@ fun RouteEditPage(
                                             },
                                         )
                                         CouiCircleAction(
-                                            icon = KitIcons.ExpandMore,
+                                            icon = KitIcons.MoveDown,
                                             contentDescription = stringResource(R.string.move_down),
                                             enabled = index < rules.size - 1,
                                             onClick = {
@@ -1012,7 +1011,9 @@ fun RouteRuleEditPage(
             // The advanced conditions fold into the official expandable group (header + animated
             // content); the titled sections stay plain cards above it.
             val advancedRows = sections.filter { it.title == null }.flatMap { section ->
-                section.rows.filter { visible(it) }
+                section.rows.filter {
+                    visible(it) && it.key != "advancedToggle" && it.key != "groupAdvancedToggle"
+                }
             }
             sections.forEachIndexed { si, section ->
                 val toggle = section.rows.any { it.key == "advancedToggle" }
