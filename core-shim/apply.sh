@@ -24,17 +24,34 @@ if [ -d "$SHIM_DIR/script" ]; then
   cp -a "$SHIM_DIR/script/." "$THRONE_DIR/script/"
 fi
 
-# Overlay go.mod (nested module). Replace directives only apply in the main module, so ThroneCore's go.mod
-# must carry the fork's own replaces (sing → reF1nd, cronet-go → MiChongs, ...) and the fork's go.sum, or
-# the dependencies resolve to versions the fork does not build against.
-cp "$SHIM_DIR/go.mod" "$THRONE_DIR/core/go.mod"
-if grep -q '^replace' "$THRONE_DIR/go.mod"; then
+# Overlay go.mod (nested module). The fork root go.mod carries the full dependency graph and the replace
+# directives (sing → reF1nd, cronet-go → MiChongs, ...); derive the nested module from it: module path
+# ThroneCore, an explicit sing-box require + local replace, and gomobile v0.1.13 (the version CI installs).
+# Go needs all transitively imported modules listed in the main module's go.mod, so a minimal hand-written
+# file triggers "updates to go.mod needed" during gomobile bind.
+awk '
+  /^module / { print "module ThroneCore"; next }
+  /^require \(/ && !inserted {
+    print
+    print "\tgithub.com/sagernet/sing-box v1.15.0-beta.1"
+    inserted = 1
+    next
+  }
   {
-    echo
-    echo "// Copied from ../go.mod at apply time."
-    sed -n '/^replace/,$p' "$THRONE_DIR/go.mod"
-  } >> "$THRONE_DIR/core/go.mod"
+    gsub(/github\.com\/sagernet\/gomobile v0\.1\.12/, "github.com/sagernet/gomobile v0.1.13")
+    print
+  }
+' "$THRONE_DIR/go.mod" > "$THRONE_DIR/core/go.mod"
+if ! grep -q '^replace github.com/sagernet/sing-box ' "$THRONE_DIR/core/go.mod"; then
+  printf '\nreplace github.com/sagernet/sing-box => ../\n' >> "$THRONE_DIR/core/go.mod"
 fi
 cp "$THRONE_DIR/go.sum" "$THRONE_DIR/core/go.sum"
+# gomobile v0.1.13 needs its sums in the main module's go.sum (the fork may still pin v0.1.12).
+if ! grep -q '^github.com/sagernet/gomobile v0.1.13 ' "$THRONE_DIR/core/go.sum"; then
+  cat >> "$THRONE_DIR/core/go.sum" <<'SUMS'
+github.com/sagernet/gomobile v0.1.13 h1:foTOGKJetah9VwaJl1XJx5TswIAVg8NfYmHOhrOc95I=
+github.com/sagernet/gomobile v0.1.13/go.mod h1:A8l3FlHi2D/+mfcd4HHvk5DGFPW/ShFb9jHP5VmSiDY=
+SUMS
+fi
 
 echo "core-shim applied to $THRONE_DIR"

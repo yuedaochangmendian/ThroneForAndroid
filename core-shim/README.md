@@ -14,7 +14,7 @@ Throne 移动层兼容 shim：保留 `io.throneproj.mobile.*` JNI 面，底层�
 CI 检出 fork 后执行 `bash core-shim/apply.sh "$THRONE_DIR"`：
 - `mobile/`、`internal/`、`cmd/` → `$THRONE_DIR/core/`
 - `script/` → `$THRONE_DIR/script/`
-- `go.mod` → `$THRONE_DIR/core/go.mod`（嵌套 module，`replace github.com/sagernet/sing-box => ../`）
+- `go.mod`：由 fork 根 `go.mod` 派生 `$THRONE_DIR/core/go.mod`（module 改为 `ThroneCore`、显式 `require` + `replace github.com/sagernet/sing-box => ../`、gomobile 对齐 v0.1.13 并补 go.sum）；保留 fork 完整依赖图与 replace 指令，避免 gomobile bind 报 `updates to go.mod needed`；`core-shim/go.mod` 仅作最小依赖声明留档
 
 本变更不含 fork 树覆盖文件（overlay）。若后续引入，须同样置于 `core-shim/` 下。
 
