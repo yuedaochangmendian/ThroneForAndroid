@@ -23,9 +23,12 @@ import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.GridView
+import io.github.suqi8.coui.kmp.icon.extended.GridViewFill
 import io.github.suqi8.coui.kmp.icon.extended.Home
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
 import io.github.suqi8.coui.kmp.icon.extended.Settings
+import io.github.suqi8.coui.kmp.icon.extended.SettingsFill
+import io.github.suqi8.coui.kmp.icon.extended.Update
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.group.SubscriptionClient
@@ -41,10 +44,18 @@ enum class ShellTab(val labelRes: Int) {
 }
 
 private fun tabIcon(tab: ShellTab): ImageVector = when (tab) {
-    ShellTab.Home -> COUIIcons.Home
+    ShellTab.Home -> NavHomeOutline
     ShellTab.Profiles -> COUIIcons.GridView
     ShellTab.Subscriptions -> COUIIcons.Refresh
     ShellTab.Settings -> COUIIcons.Settings
+}
+
+/** ColorOS 17 pairs an outline tab icon with a filled selected one. */
+private fun tabSelectedIcon(tab: ShellTab): ImageVector = when (tab) {
+    ShellTab.Home -> COUIIcons.Home
+    ShellTab.Profiles -> COUIIcons.GridViewFill
+    ShellTab.Subscriptions -> COUIIcons.Update
+    ShellTab.Settings -> COUIIcons.SettingsFill
 }
 
 /**
@@ -150,6 +161,7 @@ fun MainShell(
                             selected = current == index,
                             onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
                             icon = tabIcon(tab),
+                            selectedIcon = tabSelectedIcon(tab),
                             label = stringResource(tab.labelRes),
                             badge = if (tab == ShellTab.Subscriptions && queueStates.isNotEmpty()) 0 else null,
                         )
@@ -168,7 +180,7 @@ private fun ShellRail(selected: Int, hasBadge: Boolean, onSelect: (Int) -> Unit)
             NavigationRailItem(
                 selected = selected == index,
                 onClick = { onSelect(index) },
-                icon = tabIcon(tab),
+                icon = if (selected == index) tabSelectedIcon(tab) else tabIcon(tab),
                 label = stringResource(tab.labelRes),
                 badge = if (tab == ShellTab.Subscriptions && hasBadge) 0 else null,
             )

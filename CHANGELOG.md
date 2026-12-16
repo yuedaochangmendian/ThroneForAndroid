@@ -1,3 +1,8 @@
+#### 2.1.1-coui.18
+
+* Upgraded the COUI UI kit from 2.1.0 to 2.2.0: Android text uses the system font, dark schemes follow the ColorOS 17 dark styles, view shadows and floating-bar materials are drawn like libhwui, top-bar/search/chip-tab geometry and shadows follow COUI 17, and the Monet seed-color fix (material-color-utilities 6.1.0) is included
+* Bottom navigation and the wide-window rail now switch between outline and filled icons for the selected tab (Home outline/filled, GridView/GridViewFill, Refresh/Update, Settings/SettingsFill); log filter chips keep the plain COUIChip fill (`materialEffect = false`), matching the post-2.2.0 chip revert
+
 #### 2.1.1-coui.17
 
 * Protocol editor: values set in the COUI editor now reach the generated configuration — Socks 4/4a version selection, Naive extra headers, ECH query target and config normalization, uTLS enabled derived from the selected fingerprint, TLS cipher suites / certificate pins / handshake timeout normalization, WireGuard reserved bytes and address normalization, MASQUE address prefixes, and TLS kept enabled for must-TLS protocols; VMess/VLESS/Trojan default transport shows TCP and Hysteria/TUIC legacy values display normalized

@@ -75,7 +75,14 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     stringResource(R.string.logcat_filter_warn),
                     stringResource(R.string.logcat_filter_error),
                 ).forEachIndexed { i, label ->
-                    Chip(selected = filter == i, onClick = { filter = i }, label = label)
+                    Chip(
+                        selected = filter == i,
+                        onClick = { filter = i },
+                        label = label,
+                        // 2.2.0 briefly gave ordinary chips the chip-tab glass; upstream reverted it,
+                        // so keep the plain COUIChip fill.
+                        materialEffect = false,
+                    )
                 }
             }
         }
