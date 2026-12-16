@@ -60,7 +60,10 @@ object UpdateManager {
     @Volatile
     private var call: Call? = null
 
-    /** Set by [UpdateActivity] while it shows the state, so failures need no notification. */
+    /**
+     * Set by the update page while it is composed (and cleared by its DisposableEffect / onStop), so a
+     * failure while the page is not in front still raises the notification.
+     */
     @Volatile
     var uiVisible = false
 
@@ -68,6 +71,8 @@ object UpdateManager {
 
     /** Main-process start: leftovers of a finished or interrupted update. */
     fun onAppStart(context: Context) {
+        // A previous process died with the page visible; start with failure notifications enabled.
+        uiVisible = false
         scope.launch { updateDir(context).deleteRecursively() }
         if (BuildConfig.IN_APP_UPDATER) UpdateScheduler.schedule(keepExisting = true)
     }

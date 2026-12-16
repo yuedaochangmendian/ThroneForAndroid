@@ -5,7 +5,9 @@ import android.os.RemoteException
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.preference.PreferenceDataStore
 import io.nekohasekai.sagernet.Action
+import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.aidl.LiveStatsBatch
@@ -20,6 +22,8 @@ import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.RouteManager
+import io.nekohasekai.sagernet.database.SettingsRegistry
+import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,12 +52,31 @@ object ServiceBridge : SagerConnection.Callback {
     private val _dataVersion = MutableStateFlow(0L)
     val dataVersion: StateFlow<Long> = _dataVersion
 
+    /**
+     * Bumped when the selected profile / running profile / current group preference changes, including writes made
+     * outside the database listeners (GroupRepo.setCurrent, DataStore.selectedProxy).
+     */
+    private val _selectionVersion = MutableStateFlow(0L)
+    val selectionVersion: StateFlow<Long> = _selectionVersion
+
+    private val selectionListener = object : OnPreferenceDataStoreChangeListener {
+        override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
+            if (key == Key.PROFILE_ID || key == Key.PROFILE_CURRENT ||
+                key == SettingsRegistry.CURRENT_GROUP.key
+            ) {
+                _selectionVersion.value = _selectionVersion.value + 1
+            }
+        }
+    }
+
     private val connection = SagerConnection(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND, true)
     private var connected = false
 
     private val profileListener = object : ProfileManager.Listener {
         override suspend fun onAdd(profile: ProxyEntity) = bump()
-        override suspend fun onUpdated(data: List<TrafficData>) = bump()
+        // Traffic totals are persisted every second by :bg; they must not invalidate every list in the app.
+        // Test results are observed through TestSessionClient.state instead.
+        override suspend fun onUpdated(data: List<TrafficData>) {}
         override suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean) = bump()
         override suspend fun onRemoved(groupId: Long, profileId: Long) = bump()
     }
@@ -66,6 +89,7 @@ object ServiceBridge : SagerConnection.Callback {
         if (connected) return
         connected = true
         connection.connect(app, this)
+        DataStore.configurationStore.registerChangeListener(selectionListener)
         ProfileManager.addListener(profileListener)
         GroupRepo.addListener(object : GroupRepo.Listener {
             override suspend fun groupAdd(group: ProxyGroup) = bump()
@@ -75,6 +99,7 @@ object ServiceBridge : SagerConnection.Callback {
             override suspend fun groupsReordered() = bump()
         })
         RouteManager.addListener { runOnDefaultDispatcher { bump() } }
+        SubscriptionQueueStore.install()
     }
 
     fun toggle() {
@@ -117,18 +142,19 @@ object ServiceBridge : SagerConnection.Callback {
 
     override fun onServiceConnected(service: ISagerNetService) {
         val s = try {
-            BaseService.State.values()[service.state]
-        } catch (_: RemoteException) {
+            BaseService.State.values().getOrNull(service.state) ?: BaseService.State.Idle
+        } catch (_: Exception) {
             BaseService.State.Idle
         }
         DataStore.serviceState = s
         _state.value = s
-        _profileName.value = try { service.profileName } catch (_: RemoteException) { null }
+        _profileName.value = try { service.profileName } catch (_: Exception) { null }
     }
 
     override fun onServiceDisconnected() {
         DataStore.serviceState = BaseService.State.Idle
         _state.value = BaseService.State.Idle
+        _profileName.value = null
     }
 
     override fun onBinderDied() {
@@ -163,5 +189,12 @@ fun rememberSpeed(): SpeedDisplayData {
 @Composable
 fun rememberDataVersion(): Long {
     val version by ServiceBridge.dataVersion.collectAsStateWithLifecycle()
+    return version
+}
+
+/** The selection version: selected / running profile and current group changes, including preference writes. */
+@Composable
+fun rememberSelectionVersion(): Long {
+    val version by ServiceBridge.selectionVersion.collectAsStateWithLifecycle()
     return version
 }

@@ -319,7 +319,7 @@
     <string name="webdav_path">Backup path</string>
     <string name="webdav_test">Test connection</string>
     <string name="webdav_test_success">Connection successful</string>
-    <string name="webdav_test_failed" formatted="false">Connection failed: %s</string>
+    <string name="webdav_test_failed">Connection failed: %s</string>
     <string name="webdav_testing">Testing connection…</string>
     <string name="webdav_refresh">Refresh list</string>
     <string name="webdav_restore_all">All contents (%s)</string>
@@ -2680,4 +2680,21 @@
     <string name="coui_no_results">No matching results</string>
     <string name="coui_webdav">WebDAV</string>
     <string name="coui_about_license_value">GPL-3.0</string>
+    <string name="external_import_untrusted">Only content:// files shared with read permission can be imported; file:// paths are refused</string>
+    <string name="external_import_text_too_large">Shared text is too large to import</string>
+    <string name="external_import_too_many_files">Too many shared files (maximum 32)</string>
+    <string name="external_import_file_too_large">Shared file is larger than 10 MB: %s</string>
+    <string name="external_import_backup_content_only">Only content:// backup files can be restored</string>
+    <string name="external_import_backup_one_at_a_time">Backup files must be opened one at a time</string>
+    <string name="external_import_backup_open_failed">This backup file could not be opened</string>
+    <string name="external_import_source_shared_text">Source: shared text</string>
+    <string name="external_import_source_external_link">Source: external link</string>
+    <string name="external_import_source_shared_files">Source: shared file(s)</string>
+    <string name="external_import_preview_length">Length: %d characters</string>
+    <string name="external_import_preview_label">Preview:</string>
+    <string name="external_import_preview_files">Files: %d</string>
+    <string name="external_import_preview_more">…and %d more</string>
+    <string name="webdav_https_required">Invalid server URL: WebDAV requires https:// (plain http is refused)</string>
+    <string name="webdav_https_prefix">Invalid server URL: must start with https://</string>
+    <string name="webdav_invalid_url">Invalid server URL: %s</string>
 </resources>

@@ -18,6 +18,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import java.util.Locale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -185,9 +186,9 @@ fun formatBytes(bytes: Long): String = formatScaled(bytes)
 private fun formatScaled(value: Long, suffix: String = ""): String {
     val b = value.coerceAtLeast(0)
     return when {
-        b >= 1_000_000_000 -> String.format("%.1f GB$suffix", b / 1_000_000_000.0)
-        b >= 1_000_000 -> String.format("%.1f MB$suffix", b / 1_000_000.0)
-        b >= 1_000 -> String.format("%.1f KB$suffix", b / 1_000.0)
+        b >= 1_000_000_000 -> String.format(Locale.US, "%.1f GB$suffix", b / 1_000_000_000.0)
+        b >= 1_000_000 -> String.format(Locale.US, "%.1f MB$suffix", b / 1_000_000.0)
+        b >= 1_000 -> String.format(Locale.US, "%.1f KB$suffix", b / 1_000.0)
         else -> "$b B$suffix"
     }
 }

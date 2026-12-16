@@ -2,10 +2,12 @@
 """Collects the per-ABI release APKs of one build into a directory ready for a GitHub release: the APKs, SHA256SUMS and
 throne-update.json, the manifest the in-app updater reads (io.nekohasekai.sagernet.update.UpdateChecker).
 
-Usage: release_assets.py <apk-dir> <dist-dir> <stable|preview>
+Usage: release_assets.py <apk-dir> <dist-dir> <stable|preview> [requested-verify-abi]
 
-<apk-dir> is AGP's output directory (app/build/outputs/apk/oss/release) with output-metadata.json. Every APK must be
-signed by exactly one key and must agree with the metadata, the others and the expected ABI list.
+<apk-dir> is AGP's output directory (app/build/outputs/apk/oss/release) with output-metadata.json. Every APK,
+including verification-only ABIs such as x86_64, must be signed by exactly one key and must agree with the metadata,
+the others and the expected ABI list; only the published ABIs are copied into the dist directory. When
+requested-verify-abi is non-empty, an APK for that ABI must be present in the build output.
 """
 
 import hashlib
@@ -19,6 +21,9 @@ from pathlib import Path
 
 # Only arm64-v8a is published; x86_64 builds are verification-only and never enter a Release.
 ABIS = ["arm64-v8a"]
+VERIFY_ABIS = ["x86_64"]
+# A preview build's versionName ends in -pre.<build-number> (buildSrc Helpers.kt).
+PREVIEW_VERSION = re.compile(r"-pre\.\d+$")
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -96,9 +101,12 @@ def sha256(path):
 
 
 def main():
-    if len(sys.argv) != 4 or sys.argv[3] not in ("stable", "preview"):
-        fail("usage: release_assets.py <apk-dir> <dist-dir> <stable|preview>")
+    if len(sys.argv) not in (4, 5) or sys.argv[3] not in ("stable", "preview"):
+        fail("usage: release_assets.py <apk-dir> <dist-dir> <stable|preview> [requested-verify-abi]")
     apk_dir, dist, channel = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+    requested_verify = sys.argv[4].strip() if len(sys.argv) == 5 else ""
+    if requested_verify and requested_verify not in VERIFY_ABIS:
+        fail(f"requested verification-only ABI {requested_verify!r} is not in {VERIFY_ABIS}")
     metadata = json.loads((apk_dir / "output-metadata.json").read_text())
     apksigner, aapt2 = build_tool("apksigner"), build_tool("aapt2")
 
@@ -107,13 +115,20 @@ def main():
         abi = next((f["value"] for f in element.get("filters", []) if f["filterType"] == "ABI"), None)
         if abi:
             by_abi[abi] = element
-    if sorted(by_abi) != sorted(ABIS):
-        fail(f"expected APKs for {ABIS}, output-metadata.json lists {sorted(by_abi)}")
+    missing = [abi for abi in ABIS if abi not in by_abi]
+    if missing:
+        fail(f"output-metadata.json is missing published APKs for {missing}; it lists {sorted(by_abi)}")
+    if requested_verify and requested_verify not in by_abi:
+        fail(f"output-metadata.json is missing the requested verification-only APK for {requested_verify}; it lists {sorted(by_abi)}")
+    unexpected = sorted(set(by_abi) - set(ABIS) - set(VERIFY_ABIS))
+    if unexpected:
+        fail(f"output-metadata.json lists unexpected APKs for {unexpected}; published {ABIS}, verification-only {VERIFY_ABIS}")
+    verify_abis = ABIS + sorted(set(by_abi) - set(ABIS))
 
     dist.mkdir(parents=True, exist_ok=True)
     manifest = None
     assets = {}
-    for abi in ABIS:
+    for abi in verify_abis:
         element = by_abi[abi]
         apk = apk_dir / element["outputFile"]
         if apk.name.endswith("-unsigned.apk"):
@@ -129,7 +144,8 @@ def main():
             fail(f"{apk.name}: package {info['packageName']} differs from {metadata['applicationId']}")
         if info["abis"] != [abi]:
             fail(f"{apk.name}: native code {info['abis']}, expected [{abi}]")
-        if ("-pre." in info["versionName"]) != (channel == "preview"):
+        is_preview = PREVIEW_VERSION.search(info["versionName"]) is not None
+        if is_preview != (channel == "preview"):
             fail(f"{apk.name}: versionName {info['versionName']} does not match the {channel} channel")
 
         common = {
@@ -144,6 +160,9 @@ def main():
         elif manifest != common:
             fail(f"{apk.name} differs from the other APKs: {common} != {manifest}")
 
+        if abi not in ABIS:
+            print(f"verified verification-only APK {apk.name} ({abi}); not published")
+            continue
         shutil.copy2(apk, dist / apk.name)
         assets[abi] = {"name": apk.name, "size": apk.stat().st_size, "sha256": sha256(apk)}
 
@@ -164,6 +183,17 @@ def main():
         "signerSha256": manifest["signerSha256"],
         "assets": assets,
     }
+    # Provenance captured by the CI actions (optional; the updater ignores unknown fields).
+    core_sha = os.environ.get("THRONE_CORE_SHA", "").strip()
+    if core_sha:
+        update["coreSha"] = core_sha
+    route_profiles = {
+        "profile": os.environ.get("THRONE_ROUTEPROFILES_SHA", "").strip(),
+        "ruleSet": os.environ.get("THRONE_ROUTEPROFILES_RULESET_SHA", "").strip(),
+    }
+    route_profiles = {key: value for key, value in route_profiles.items() if value}
+    if route_profiles:
+        update["routeProfiles"] = route_profiles
     (dist / "throne-update.json").write_text(json.dumps(update, indent=2) + "\n", newline="\n")
     print(json.dumps(update, indent=2))
 

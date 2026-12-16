@@ -13,16 +13,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
@@ -46,8 +53,16 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.route.RouteRule
+import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ui.PackageNameInput
 import io.nekohasekai.sagernet.utils.PackageCache
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** One installed app row of the per-app screen. */
 private class PerAppEntry(
@@ -56,6 +71,46 @@ private class PerAppEntry(
     val system: Boolean,
 )
 
+/** The per-app preferences read off the main thread when the page opens. */
+private class PerAppPrefs(
+    val selected: Set<String>,
+    val individual: String,
+    val bypass: Boolean,
+    val proxyApps: Boolean,
+)
+
+private fun parseIndividual(raw: String): Set<String> =
+    raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toCollection(LinkedHashSet())
+
+/**
+ * Application-scoped single writer for the per-app preferences. Writes from rapid toggles are queued in order
+ * and survive page disposal (leaving the screen must not cancel an in-flight write).
+ */
+private object PerAppPrefsWriter {
+    private class Task(val block: () -> Unit, val done: CompletableDeferred<Unit>? = null)
+
+    private val tasks = Channel<Task>(Channel.UNLIMITED)
+
+    init {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            for (task in tasks) {
+                runCatching { task.block() }.onFailure { Logs.w(it) }
+                task.done?.complete(Unit)
+            }
+        }
+    }
+
+    fun submit(block: () -> Unit) {
+        tasks.trySend(Task(block))
+    }
+
+    suspend fun writeAndWait(block: () -> Unit) {
+        val done = CompletableDeferred<Unit>()
+        tasks.trySend(Task(block, done))
+        done.await()
+    }
+}
+
 /**
  * Apps VPN mode in COUI: the allow/bypass mode switch, a searchable checkbox list of installed apps, and the
  * clipboard import/export plus auto-select actions. Writes the same [DataStore] keys the View screen used.
@@ -63,12 +118,17 @@ private class PerAppEntry(
 @Composable
 fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val pageScope = rememberCoroutineScope()
     var showSystem by remember { mutableStateOf(true) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var revisions by remember { mutableStateOf(0) }
-    var selected by remember { mutableStateOf(parseSelected()) }
-    var bypass by remember { mutableStateOf(DataStore.bypass) }
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var individualText by remember { mutableStateOf("") }
+    var bypass by remember { mutableStateOf(false) }
+    var proxyApps by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }
+    var apps by remember { mutableStateOf<List<PerAppEntry>>(emptyList()) }
+    var snapshot by remember { mutableStateOf<PackageCache.Snapshot?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var addNames by remember { mutableStateOf(false) }
     var autoSelect by remember { mutableStateOf(false) }
@@ -76,41 +136,96 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val contentListState = rememberLazyListState()
     val resultsListState = rememberLazyListState()
 
-    val snapshot = remember(revisions) { PackageCache.snapshot() }
-    val apps = remember(snapshot, showSystem) {
-        snapshot.installedPackages.values
-            .filter { it.packageName != BuildConfig.APPLICATION_ID }
-            .mapNotNull { info ->
-                info.applicationInfo?.let { appInfo ->
-                    PerAppEntry(
-                        packageName = info.packageName,
-                        label = snapshot.loadLabel(info.packageName),
-                        system = appInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0,
-                    )
-                }
-            }
-            .filter { showSystem || !it.system }
-            .sortedBy { it.label.lowercase() }
+    LaunchedEffect(Unit) {
+        val prefs = withContext(Dispatchers.IO) {
+            runCatching {
+                val individual = DataStore.individual
+                PerAppPrefs(
+                    selected = parseIndividual(individual),
+                    individual = individual,
+                    bypass = DataStore.bypass,
+                    proxyApps = DataStore.proxyApps,
+                )
+            }.getOrNull()
+        }
+        if (prefs != null) {
+            selected = prefs.selected
+            individualText = prefs.individual
+            bypass = prefs.bypass
+            proxyApps = prefs.proxyApps
+        }
     }
-    val visible = remember(apps, query) {
-        if (query.isBlank()) apps
-        else apps.filter { entry ->
+
+    // Package listing is scanned on IO (PackageCache's loader blocks until the first snapshot). Refresh when the
+    // page resumes so apps installed/uninstalled while away show up without touching the main thread.
+    var refreshKey by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && loaded) refreshKey++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(refreshKey) {
+        val snap = withContext(Dispatchers.IO) {
+            runCatching {
+                if (loaded || refreshKey > 0) PackageCache.reload() else PackageCache.snapshot()
+            }.getOrNull() ?: runCatching { PackageCache.snapshot() }.getOrNull()
+        } ?: return@LaunchedEffect
+        val entries = withContext(Dispatchers.IO) {
+            snap.installedPackages.values
+                .filter { it.packageName != BuildConfig.APPLICATION_ID }
+                .mapNotNull { info ->
+                    info.applicationInfo?.let { appInfo ->
+                        PerAppEntry(
+                            packageName = info.packageName,
+                            label = snap.loadLabel(info.packageName),
+                            system = appInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0,
+                        )
+                    }
+                }
+                .sortedBy { it.label.lowercase() }
+        }
+        snapshot = snap
+        apps = entries
+        loaded = true
+    }
+
+    val shownApps = remember(apps, showSystem) {
+        if (showSystem) apps else apps.filter { !it.system }
+    }
+    val visible = remember(shownApps, query) {
+        if (query.isBlank()) shownApps
+        else shownApps.filter { entry ->
             entry.label.contains(query, ignoreCase = true) ||
                 entry.packageName.contains(query, ignoreCase = true)
         }
     }
 
-    fun save(next: Set<String>) {
-        selected = next
-        DataStore.individual = next.distinct().sorted().joinToString("\n")
-        DataStore.proxyApps = true
-        revisions++
+    // Editing the list updates DataStore.individual only; enabling the mode is an explicit action (mode switch,
+    // importing a non-empty selection, or checking an app). Clearing the list never turns proxyApps on.
+    fun persistSelection(next: Set<String>, enableMode: Boolean = false) {
+        val sorted = next.distinct().sorted().toSet()
+        selected = sorted
+        val text = sorted.joinToString("\n")
+        individualText = text
+        PerAppPrefsWriter.submit {
+            DataStore.individual = text
+            if (enableMode && sorted.isNotEmpty()) DataStore.proxyApps = true
+        }
+        if (enableMode && sorted.isNotEmpty()) proxyApps = true
+    }
+
+    fun saveBypass(value: Boolean) {
+        bypass = value
+        PerAppPrefsWriter.submit { DataStore.bypass = value }
     }
 
     fun togglePackage(packageName: String, checked: Boolean) {
         val next = selected.toMutableSet()
         if (checked) next += packageName else next -= packageName
-        save(next)
+        persistSelection(next, enableMode = checked)
     }
 
     CouiPageScaffold(
@@ -131,18 +246,15 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     val mode = lines.first().toBooleanStrictOrNull()
                     val names = (if (mode == null) lines else lines.drop(1))
                         .filter { it != RouteRule.UNKNOWN_PACKAGE && PackageNameInput.isPackageName(it) }
-                    if (mode != null) {
-                        bypass = mode
-                        DataStore.bypass = mode
-                    }
-                    save(names.toSet())
+                    if (mode != null) saveBypass(mode)
+                    persistSelection(names.toSet(), enableMode = true)
                 },
             )
             CouiCircleAction(
                 icon = COUIIcons.Copy,
                 contentDescription = stringResource(R.string.action_export_clipboard),
                 onClick = {
-                    SagerNet.trySetPrimaryClip("$bypass\n${DataStore.individual}")
+                    SagerNet.trySetPrimaryClip("$bypass\n$individualText")
                 },
             )
         },
@@ -164,7 +276,8 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     confirmText = stringResource(android.R.string.ok),
                     cancelText = stringResource(android.R.string.cancel),
                     destructive = true,
-                    onConfirm = { save(emptySet()); confirmClear = false },
+                    // Clear only the package list; leave the enable-mode switch as the user set it.
+                    onConfirm = { persistSelection(emptySet()); confirmClear = false },
                     onDismiss = { confirmClear = false },
                 )
             }
@@ -178,7 +291,8 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     onDismiss = { addNames = false },
                     onSave = { text ->
                         val names = text.split(Regex("[\\s,]+")).filter { PackageNameInput.isPackageName(it) }
-                        save(selected + names); addNames = false
+                        persistSelection(selected + names, enableMode = true)
+                        addNames = false
                     },
                 )
             }
@@ -195,8 +309,9 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             }
                         }.getOrDefault(emptySet())
                         // Preset lists apps that need proxying; in bypass mode select everything else.
-                        val installed = snapshot.installedPackages.keys.filter { it != BuildConfig.APPLICATION_ID }.toSet()
-                        save(if (bypass) installed - preset + "android" else preset)
+                        val installed = snapshot?.installedPackages?.keys
+                            ?.filter { it != BuildConfig.APPLICATION_ID }?.toSet().orEmpty()
+                        persistSelection(if (bypass) installed - preset + "android" else preset, enableMode = true)
                         autoSelect = false
                     },
                     onDismiss = { autoSelect = false },
@@ -217,11 +332,17 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             CardListGroup {
                                 item(key = "enabled") {
                                     SwitchPreference(
-                                        checked = DataStore.proxyApps,
+                                        checked = proxyApps,
                                         onCheckedChange = { enabled ->
-                                            DataStore.proxyApps = enabled
-                                            revisions++
-                                            if (!enabled) onBack()
+                                            proxyApps = enabled
+                                            if (enabled) {
+                                                PerAppPrefsWriter.submit { DataStore.proxyApps = true }
+                                            } else {
+                                                pageScope.launch {
+                                                    PerAppPrefsWriter.writeAndWait { DataStore.proxyApps = false }
+                                                    onBack()
+                                                }
+                                            }
                                         },
                                         title = stringResource(R.string.proxied_apps),
                                         summary = stringResource(R.string.proxied_apps_summary),
@@ -230,14 +351,10 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                 item(key = "bypass") {
                                     SwitchPreference(
                                         checked = bypass,
-                                        onCheckedChange = {
-                                            bypass = it
-                                            DataStore.bypass = it
-                                            revisions++
-                                        },
+                                        onCheckedChange = { saveBypass(it) },
                                         title = stringResource(R.string.bypass_apps),
                                         summary = stringResource(R.string.bypass_apps),
-                                        enabled = DataStore.proxyApps,
+                                        enabled = proxyApps,
                                     )
                                 }
                             }
@@ -275,14 +392,26 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         }
                     }
                     item(key = "cat-apps") {
-                        PreferenceCategory(title = stringResource(R.string.apps, apps.size))
+                        PreferenceCategory(title = stringResource(R.string.apps, shownApps.size))
                     }
-                    items(apps, key = { it.packageName }) { entry ->
-                        PerAppAppCard(
-                            entry = entry,
-                            checked = entry.packageName in selected,
-                            onCheckedChange = { checked -> togglePackage(entry.packageName, checked) },
-                        )
+                    if (!loaded) {
+                        item(key = "apps-loading") {
+                            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                                CardListGroup {
+                                    item(key = "apps-loading-row") {
+                                        BasicComponent(title = stringResource(R.string.coui_loading))
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        items(shownApps, key = { it.packageName }) { entry ->
+                            PerAppAppCard(
+                                entry = entry,
+                                checked = entry.packageName in selected,
+                                onCheckedChange = { checked -> togglePackage(entry.packageName, checked) },
+                            )
+                        }
                     }
                     item(key = "tail") { Spacer(Modifier.height(32.dp)) }
                 }
@@ -299,7 +428,17 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     contentPadding = scope.contentPadding,
                     flingBehavior = rememberCOUIFlingBehavior(),
                 ) {
-                    if (visible.isEmpty() && query.isNotBlank()) {
+                    if (!loaded) {
+                        item(key = "apps-loading") {
+                            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                                CardListGroup {
+                                    item(key = "apps-loading-row") {
+                                        BasicComponent(title = stringResource(R.string.coui_loading))
+                                    }
+                                }
+                            }
+                        }
+                    } else if (visible.isEmpty() && query.isNotBlank()) {
                         item(key = "no-results") { EmptyState(title = stringResource(R.string.coui_no_results)) }
                     } else {
                         item(key = "cat-apps") {
@@ -345,6 +484,3 @@ private fun PerAppAppCard(
         }
     }
 }
-
-private fun parseSelected(): Set<String> =
-    DataStore.individual.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toSet()

@@ -70,4 +70,43 @@ class ReleaseNotesTest {
         assertEquals("", ReleaseNotes.select(changelog, "2.0.3", "latest"))
         assertEquals("", ReleaseNotes.select(changelog, "2.0.5", "v2.0.5"))
     }
+
+    private val couiChangelog = listOf(
+        "#### 2.1.1-coui.20",
+        "",
+        "* Next",
+        "",
+        "#### 2.1.1-coui.19",
+        "",
+        "* Stable 19",
+        "",
+        "#### 2.1.1-coui.19-pre.2",
+        "",
+        "* Preview 2",
+        "",
+        "#### 2.1.1-coui.19-pre.1",
+        "",
+        "* Preview 1",
+        "",
+        "#### 2.1.1-coui.18",
+        "",
+        "* Stable 18",
+        "",
+    ).joinToString("\n")
+
+    @Test
+    fun couiStableTargetSkipsPreviewSections() {
+        assertEquals(
+            "#### 2.1.1-coui.19\n\n* Stable 19",
+            ReleaseNotes.select(couiChangelog, "2.1.1-coui.18", "v2.1.1-coui.19"),
+        )
+    }
+
+    @Test
+    fun couiPreviewTargetIncludesPreviewSections() {
+        assertEquals(
+            "#### 2.1.1-coui.19-pre.2\n\n* Preview 2\n\n#### 2.1.1-coui.19-pre.1\n\n* Preview 1",
+            ReleaseNotes.select(couiChangelog, "2.1.1-coui.18", "v2.1.1-coui.19-pre.2"),
+        )
+    }
 }

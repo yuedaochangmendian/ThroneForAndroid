@@ -11,30 +11,43 @@ class TestSettingsContractTest {
 
     @Test
     fun freshInstallDefaultsMatchThroneBaseline() {
-        assertEquals("http://cp.cloudflare.com/", SettingsRegistry.TEST_URL.default)
-        assertEquals(10, SettingsRegistry.TEST_CONCURRENT.default)
-        assertEquals(3000, SettingsRegistry.URL_TEST_TIMEOUT_MS.default)
+        assertEquals("https://cp.cloudflare.com/", SettingsRegistry.TEST_URL.default)
+        assertEquals(5, SettingsRegistry.TEST_CONCURRENT.default)
+        assertEquals(10000, SettingsRegistry.URL_TEST_TIMEOUT_MS.default)
         assertEquals(SpeedTestSettings.FULL, SettingsRegistry.SPEED_TEST_MODE.default)
         assertEquals(5000, SettingsRegistry.SPEED_TEST_TIMEOUT_MS.default)
         assertEquals("http://cachefly.cachefly.net/5mb.test", SettingsRegistry.SIMPLE_DL_URL.default)
     }
 
     @Test
-    fun persistedUpgradeValuesWinOverNewDefaults() {
+    fun stockTestDefaultsAndMigrationListsMatchRegistry() {
+        assertEquals("https://cp.cloudflare.com/", SettingsRegistry.TEST_URL.encodedDefault)
+        assertEquals("5", SettingsRegistry.TEST_CONCURRENT.encodedDefault)
+        assertEquals("10000", SettingsRegistry.URL_TEST_TIMEOUT_MS.encodedDefault)
+        assertEquals("http://cachefly.cachefly.net/5mb.test", SettingsRegistry.SIMPLE_DL_URL.encodedDefault)
+        assertEquals("http://cachefly.cachefly.net/1mb.test", SettingsRegistry.OLD_SIMPLE_DL_URL)
+        assertTrue(SettingsRegistry.OLD_TEST_URLS.contains("http://www.gstatic.com/generate_204"))
+        assertTrue(SettingsRegistry.OLD_TEST_URLS.contains("https://www.gstatic.com/generate_204"))
+        assertTrue(SettingsRegistry.OLD_TEST_URLS.contains("http://cp.cloudflare.com/"))
+        assertFalse(SettingsRegistry.OLD_TEST_URLS.contains("https://cp.cloudflare.com/"))
+    }
+
+    @Test
+    fun preferenceProxyPrefersStoredValuesOverDefaults() {
         val values = mutableMapOf<String, Any>(
-            SettingsRegistry.TEST_URL.key to "http://www.gstatic.com/generate_204",
-            SettingsRegistry.TEST_CONCURRENT.key to 5,
+            SettingsRegistry.TEST_URL.key to "https://example.com/custom-latency",
+            SettingsRegistry.TEST_CONCURRENT.key to 3,
         )
         val url = proxy(values, SettingsRegistry.TEST_URL.key, SettingsRegistry.TEST_URL.default)
         val concurrent = proxy(values, SettingsRegistry.TEST_CONCURRENT.key, SettingsRegistry.TEST_CONCURRENT.default)
 
-        assertEquals("http://www.gstatic.com/generate_204", url.getter(url.name, url.defaultValue()))
-        assertEquals(5, concurrent.getter(concurrent.name, concurrent.defaultValue()))
-
-        values[SettingsRegistry.TEST_URL.key] = "https://example.com/custom-latency"
-        values[SettingsRegistry.TEST_CONCURRENT.key] = 3
         assertEquals("https://example.com/custom-latency", url.getter(url.name, url.defaultValue()))
         assertEquals(3, concurrent.getter(concurrent.name, concurrent.defaultValue()))
+
+        values[SettingsRegistry.TEST_URL.key] = "https://example.com/other-latency"
+        values[SettingsRegistry.TEST_CONCURRENT.key] = 7
+        assertEquals("https://example.com/other-latency", url.getter(url.name, url.defaultValue()))
+        assertEquals(7, concurrent.getter(concurrent.name, concurrent.defaultValue()))
     }
 
     @Test

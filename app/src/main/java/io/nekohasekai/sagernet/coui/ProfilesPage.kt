@@ -5,31 +5,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.bg.test.TestSpec
-import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.database.GroupRepo
-import io.nekohasekai.sagernet.database.ProfileManager
-import io.nekohasekai.sagernet.database.ProxyEntity
-import io.nekohasekai.sagernet.database.SagerDatabase
-import io.nekohasekai.sagernet.group.SubscriptionClient
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
-import io.nekohasekai.sagernet.ui.test.TestSessionClient
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.ChipTabRow
@@ -38,13 +30,28 @@ import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.SwipeAction
 import io.github.suqi8.coui.kmp.basic.SwipeActionItem
 import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
+import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.theme.COUITheme
-import kotlinx.coroutines.delay
+import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.bg.test.TestSpec
+import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.GroupRepo
+import io.nekohasekai.sagernet.database.ProfileManager
+import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.database.ProxyGroup
+import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.group.SubscriptionClient
+import io.nekohasekai.sagernet.ktx.readableMessage
+import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import io.nekohasekai.sagernet.ui.test.RowPhase
+import io.nekohasekai.sagernet.ui.test.TestSessionClient
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The profiles page: group chip tabs over the member list, the running profile marked, tap to switch,
@@ -66,25 +73,103 @@ fun ProfilesPage(
     onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val dataVersion = rememberDataVersion()
     val scope = rememberCoroutineScope()
-    // :bg writes latency straight to the DAO without bumping the data version, so a finished test would leave the
-    // rows stale. Re-read whenever the test session's state changes.
+    val dataVersion = rememberDataVersion()
+    val selectionVersion = rememberSelectionVersion()
+    val serviceState = rememberServiceState()
+    // :bg writes latency straight to the DAO without bumping the data version; a finished row is picked up from
+    // the test session's DONE rows below instead of invalidating the whole list on every session snapshot.
     val testState by TestSessionClient.state.collectAsStateWithLifecycle()
-    val revision = dataVersion + testState.hashCode()
 
-    val groups = remember(dataVersion) { GroupRepo.all() }
-    var groupIndex by remember {
-        mutableIntStateOf(groups.indexOfFirst { it.id == GroupRepo.currentId() }.coerceAtLeast(0))
-    }
-    val group = groups.getOrNull(groupIndex)
-    val profiles = remember(revision, group?.id) {
-        group?.let { SagerDatabase.proxyDao.getByGroup(it.id) } ?: emptyList()
-    }
-    val selectedId = remember(revision) { DataStore.selectedProxy }
-    val runningId = remember(revision) { ProfileManager.runningProfileId() }
+    var groups by remember { mutableStateOf<List<ProxyGroup>>(emptyList()) }
+    var selectedGroupId by remember { mutableStateOf<Long?>(null) }
+    var groupsLoaded by remember { mutableStateOf(false) }
+    var profiles by remember { mutableStateOf<List<ProxyEntity>>(emptyList()) }
+    var profilesGroupId by remember { mutableStateOf<Long?>(null) }
+    var profilesLoaded by remember { mutableStateOf(false) }
+    var selectedId by remember { mutableLongStateOf(-1L) }
+    var runningId by remember { mutableLongStateOf(-1L) }
     var deleteTarget by remember { mutableStateOf<ProxyEntity?>(null) }
     var addMenu by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var retryKey by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(dataVersion, selectionVersion, retryKey) {
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val all = GroupRepo.all()
+                val current = GroupRepo.currentId()
+                all to current
+            }
+        }
+        loaded.onSuccess { (all, current) ->
+            loadError = null
+            groups = all
+            groupsLoaded = true
+            selectedGroupId = current.takeIf { id -> all.any { it.id == id } }
+                ?: selectedGroupId?.takeIf { id -> all.any { it.id == id } }
+                ?: all.firstOrNull()?.id
+        }.onFailure { e ->
+            loadError = e.readableMessage
+        }
+    }
+    LaunchedEffect(selectedGroupId, dataVersion, retryKey) {
+        val gid = selectedGroupId
+        if (gid == null || gid <= 0L) {
+            profiles = emptyList()
+            profilesGroupId = null
+            profilesLoaded = true
+            return@LaunchedEffect
+        }
+        profilesLoaded = false
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching { SagerDatabase.proxyDao.getByGroup(gid) }
+        }
+        if (selectedGroupId == gid) {
+            loaded.onSuccess { members ->
+                profiles = members
+                profilesGroupId = gid
+                profilesLoaded = true
+                if (loadError != null) loadError = null
+            }.onFailure { e ->
+                if (profilesGroupId != gid) {
+                    profiles = emptyList()
+                    profilesGroupId = gid
+                }
+                loadError = e.readableMessage
+            }
+        }
+    }
+    LaunchedEffect(dataVersion, selectionVersion, serviceState) {
+        val values = withContext(Dispatchers.IO) {
+            runCatching { DataStore.selectedProxy to ProfileManager.runningProfileId() }.getOrNull()
+        }
+        if (values != null) {
+            selectedId = values.first
+            runningId = values.second
+        }
+    }
+    // Refresh only the finished test rows when a session snapshot changes (no whole-table reload).
+    val doneRows = remember(testState.rows) {
+        testState.rows.filterValues { it.phase == RowPhase.DONE }
+    }
+    LaunchedEffect(doneRows, profilesGroupId) {
+        val gid = profilesGroupId ?: return@LaunchedEffect
+        if (doneRows.isEmpty()) return@LaunchedEffect
+        val memberIds = profiles.mapTo(HashSet(profiles.size * 2)) { it.id }
+        val ids = doneRows.keys.filter { it in memberIds }
+        if (ids.isEmpty()) return@LaunchedEffect
+        val fresh = withContext(Dispatchers.IO) {
+            runCatching { ProfileManager.getProfiles(ids) }.getOrNull()
+        } ?: return@LaunchedEffect
+        if (profilesGroupId != gid) return@LaunchedEffect
+        val freshMap = fresh.associateBy { it.id }
+        val updated = profiles.map { profile -> freshMap[profile.id] ?: profile }
+        if (updated != profiles) profiles = updated
+    }
+
+    val groupIndex = if (groups.isEmpty()) 0 else groups.indexOfFirst { it.id == selectedGroupId }.let { if (it < 0) 0 else it }
+    val group = groups.getOrNull(groupIndex)
     // The pull gesture tests the group; the spinner follows the session, not the fire-and-forget call.
     val testing = testState.running
     var refreshing by remember { mutableStateOf(false) }
@@ -92,7 +177,7 @@ fun ProfilesPage(
         if (refreshing && !testing) {
             // The session publishes its running state synchronously on start; a beat later it is
             // still false only when the test already finished (or never started).
-            delay(400)
+            kotlinx.coroutines.delay(400)
             refreshing = false
         }
     }
@@ -181,8 +266,12 @@ fun ProfilesPage(
                     tabs = groups.map { it.displayName() },
                     selectedTabIndex = groupIndex,
                     onTabSelected = { index ->
-                        groupIndex = index
-                        groups.getOrNull(index)?.let { GroupRepo.setCurrent(it.id) }
+                        groups.getOrNull(index)?.let { picked ->
+                            selectedGroupId = picked.id
+                            runOnDefaultDispatcher {
+                                runCatching { GroupRepo.setCurrent(picked.id) }
+                            }
+                        }
                     },
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
@@ -191,7 +280,37 @@ fun ProfilesPage(
 
         item(key = "cat-nodes") { PreferenceCategory(title = stringResource(R.string.menu_configuration)) }
 
-        if (profiles.isEmpty()) {
+        val error = loadError
+        if (error != null) {
+            item(key = "load-error") {
+                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                    CardListGroup {
+                        item(key = "load-error-row") {
+                            BasicComponent(
+                                title = stringResource(R.string.coui_update_retry),
+                                summary = error,
+                                onClick = {
+                                    loadError = null
+                                    retryKey++
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val busy = error == null && (!groupsLoaded || !profilesLoaded)
+        if (busy) {
+            item(key = "loading") {
+                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                    CardListGroup {
+                        item(key = "loading-row") {
+                            BasicComponent(title = stringResource(R.string.coui_loading))
+                        }
+                    }
+                }
+            }
+        } else if (profiles.isEmpty()) {
             item(key = "empty") {
                 Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                     CardListGroup {
@@ -205,37 +324,37 @@ fun ProfilesPage(
                 }
             }
         } else {
-            item(key = "nodes") {
-                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+            // One lazy item per member: a group of hundreds never composes every row at once.
+            items(profiles, key = { profile -> "p-${profile.id}" }) { profile ->
+                val rowColor = COUITheme.colorScheme.cardBackground
+                val swipeState = rememberSwipeActionItemState()
+                val editLabel = stringResource(R.string.edit)
+                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
                     CardListGroup {
-                        profiles.forEachIndexed { index, profile ->
-                            item(key = "p-${profile.id}") {
-                                val rowColor = COUITheme.colorScheme.cardBackground
-                                val swipeState = rememberSwipeActionItemState()
-                                val editLabel = stringResource(R.string.edit)
-                                SwipeActionItem(
-                                    actions = listOf(
-                                        SwipeAction(label = editLabel, color = COUITheme.colorScheme.primary),
-                                    ),
-                                    onActionClick = { i ->
-                                        scope.launch { swipeState.close() }
-                                        if (i == 0) onEdit(profile)
+                        item(key = "p-${profile.id}") {
+                            SwipeActionItem(
+                                actions = listOf(
+                                    SwipeAction(label = editLabel, color = COUITheme.colorScheme.primary),
+                                ),
+                                onActionClick = { i ->
+                                    scope.launch { swipeState.close() }
+                                    if (i == 0) onEdit(profile)
+                                },
+                                state = swipeState,
+                                onDelete = { deleteTarget = profile },
+                                deleteContentDescription = stringResource(R.string.delete),
+                            ) {
+                                NodeCardRow(
+                                    modifier = Modifier.background(rowColor),
+                                    profile = profile,
+                                    selected = profile.id == selectedId,
+                                    running = profile.id == runningId,
+                                    showTestError = true,
+                                    onClick = {
+                                        if (profile.id != selectedId) ServiceBridge.switchProfile(profile.id)
                                     },
-                                    state = swipeState,
-                                    onDelete = { deleteTarget = profile },
-                                    deleteContentDescription = stringResource(R.string.delete),
-                                ) {
-                                    NodeCardRow(
-                                        modifier = Modifier.background(rowColor),
-                                        profile = profile,
-                                        selected = profile.id == selectedId,
-                                        running = profile.id == runningId,
-                                        onClick = {
-                                            if (profile.id != selectedId) ServiceBridge.switchProfile(profile.id)
-                                        },
-                                        onEdit = { onEdit(profile) },
-                                    )
-                                }
+                                    onEdit = { onEdit(profile) },
+                                )
                             }
                         }
                     }

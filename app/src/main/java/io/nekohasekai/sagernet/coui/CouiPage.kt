@@ -22,7 +22,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -133,11 +132,12 @@ fun CouiPageScaffold(
 ) {
     val backdrop = rememberPageBackdrop()
     // Let a host shell (the tab pager) reuse this page's backdrop for its floating bar instead of
-    // recording the page a second time in an outer layer.
-    val backdropCallback = rememberUpdatedState(onBackdrop)
-    DisposableEffect(backdrop) {
-        backdropCallback.value?.invoke(backdrop)
-        onDispose { backdropCallback.value?.invoke(null) }
+    // recording the page a second time in an outer layer. Key the effect on the callback too and
+    // capture it locally: if the host hands over a different sink, the old sink must be cleared and
+    // the new one registered, never the reverse.
+    DisposableEffect(backdrop, onBackdrop) {
+        onBackdrop?.invoke(backdrop)
+        onDispose { onBackdrop?.invoke(null) }
     }
     val scrollBehavior = COUIScrollBehavior()
     val materialBackdrop = rememberMaterialBackdropProvider(backdrop)

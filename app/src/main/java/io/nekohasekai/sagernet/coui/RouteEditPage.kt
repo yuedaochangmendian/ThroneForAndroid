@@ -1,10 +1,21 @@
 package io.nekohasekai.sagernet.coui
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -35,7 +46,9 @@ import io.github.suqi8.coui.kmp.preference.ListPreferenceEntry
 import io.github.suqi8.coui.kmp.preference.MultiSelectListPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.nekohasekai.sagernet.Action
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.route.OutboundIds
@@ -51,14 +64,17 @@ import io.nekohasekai.sagernet.ui.route.RouteServers
 import io.nekohasekai.sagernet.ui.route.RouteTexts
 import io.nekohasekai.sagernet.ui.route.RuleSetLabels
 import io.nekohasekai.sagernet.utils.PackageCache
+import io.nekohasekai.sagernet.utils.WifiStateAccess
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.matsuri.nb4a.proxy.PreferenceBindingManager
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** The TLS-fragment menu key: bit 1 handshake, bit 2 records, like the View editor's `tls_fragment` menu. */
 private const val FRAGMENT_KEY = "tls_fragment"
@@ -109,6 +125,9 @@ object RouteDrafts {
     class RuleSession(val rule: RouteRule) {
         var initialized = false
         var dirty = false
+
+        /** RouteRuleEditor Stash::fragmentDelay, kept across the sub-pages of one rule edit. */
+        var fragmentDelay = ""
     }
 
     class Draft(var profile: RouteProfile) {
@@ -328,6 +347,7 @@ fun RouteEditPage(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    val disposed = remember { AtomicBoolean(false) }
     val draftRevision by RouteDrafts.revision.collectAsStateWithLifecycle()
     var revision by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf(false) }
@@ -339,10 +359,13 @@ fun RouteEditPage(
     var nameEdit by remember { mutableStateOf(false) }
     var outboundPick by remember { mutableStateOf(false) }
     var quickPick by remember { mutableStateOf(false) }
+    var quickChoices by remember { mutableStateOf<List<RouteProfile>>(emptyList()) }
     var deleteIndex by remember { mutableStateOf<Int?>(null) }
     var confirmClose by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) { onDispose { disposed.set(true) } }
 
     LaunchedEffect(routeId) {
         val existing = RouteDrafts.get(routeId)
@@ -356,25 +379,33 @@ fun RouteEditPage(
             revision++
             return@LaunchedEffect
         }
-        val data = withContext(Dispatchers.IO) { loadRouteDraft(context, routeId) }
-        if (data == null) {
-            onBack()
-            return@LaunchedEffect
-        }
-        val draft = RouteDrafts.Draft(data.profile).apply {
-            this.servers = data.servers
-            this.appLabels = data.appLabels
-            this.catalog = data.catalog
+        try {
+            val data = withContext(Dispatchers.IO) { loadRouteDraft(context, routeId) }
+            if (disposed.get()) return@LaunchedEffect
+            if (data == null) {
+                onBack()
+                return@LaunchedEffect
+            }
+            val draft = RouteDrafts.Draft(data.profile).apply {
+                this.servers = data.servers
+                this.appLabels = data.appLabels
+                this.catalog = data.catalog
+                loaded = true
+            }
+            RouteDrafts.put(routeId, draft)
+            profile = data.profile
+            servers = data.servers.toMap()
+            catalog = data.catalog
+            appLabels = data.appLabels
+            dirty = false
             loaded = true
+            revision++
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logs.w(e)
+            if (!disposed.get()) errorText = e.message ?: e.toString()
         }
-        RouteDrafts.put(routeId, draft)
-        profile = data.profile
-        servers = data.servers.toMap()
-        catalog = data.catalog
-        appLabels = data.appLabels
-        dirty = false
-        loaded = true
-        revision++
     }
 
     fun changed() {
@@ -384,44 +415,92 @@ fun RouteEditPage(
     }
 
     fun closeNow() {
+        if (saving) return
         RouteDrafts.remove(routeId)
         onBack()
     }
 
     fun applyProfile() {
         val p = profile ?: return
-        if (saving) return
+        if (saving || disposed.get()) return
         saving = true
+        // RouteProfile.copy() deep-copies every rule; validate and save that snapshot so edits made while
+        // the IO pass is running cannot race with the loop or bypass validation.
+        val snapshot = p.copy()
         scope.launch {
-            val errors = ArrayList<String>()
-            val nameProblem = Validation.required(p.name)
-            if (nameProblem.isNotEmpty()) errors.add("${context.getString(R.string.route_profile_name)}: $nameProblem")
-            val env = RuleEnv(catalog, RuleEnv.storedProfiles())
-            for (rule in p.rules) {
-                if (rule.type == RuleType.ENDPOINT_PREFERRED_BY.id) continue
-                val issues = runCatching { rule.editorIssues(env) }.getOrDefault(emptyList())
-                for (issue in issues.filter { it.severity == Severity.Error }) {
-                    val label = context.getString(
-                        R.string.validation_route_rule_attr, rule.name, RouteRuleChecks.label(context, issue.attr),
-                    )
-                    errors.add("$label: ${issue.message}")
+            try {
+                val errors = withContext(Dispatchers.IO) {
+                    val found = ArrayList<String>()
+                    val nameProblem = Validation.required(snapshot.name)
+                    if (nameProblem.isNotEmpty()) found.add("${context.getString(R.string.route_profile_name)}: $nameProblem")
+                    val env = RuleEnv(catalog, RuleEnv.storedProfiles())
+                    for (rule in snapshot.rules) {
+                        if (rule.type == RuleType.ENDPOINT_PREFERRED_BY.id) continue
+                        // A validation exception must fail the save, not fall through as "no issues".
+                        val issues = rule.editorIssues(env)
+                        for (issue in issues.filter { it.severity == Severity.Error }) {
+                            val label = context.getString(
+                                R.string.validation_route_rule_attr, rule.name, RouteRuleChecks.label(context, issue.attr),
+                            )
+                            found.add("$label: ${issue.message}")
+                        }
+                    }
+                    found
+                }
+                if (disposed.get()) {
+                    saving = false
+                    return@launch
+                }
+                if (errors.isNotEmpty()) {
+                    errorText = errors.joinToString("\n")
+                    saving = false
+                    return@launch
+                }
+                snapshot.name = snapshot.name.trim()
+                val custom = RuleType.CUSTOM.id
+                val kept = snapshot.rules.filterNot { it.isEmpty() && !(it.disabled && it.type == custom) }
+                val toSave = snapshot.copy().apply { rules = kept.toMutableList() }
+                withContext(Dispatchers.IO) { RouteManager.save(toSave) }
+                // The save is committed: clean the draft even if this page was already popped, but never pop twice.
+                RouteDrafts.remove(routeId)
+                RouteDrafts.bump()
+                if (!disposed.get()) {
+                    dirty = false
+                    saving = false
+                    onSaved()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logs.w(e)
+                if (!disposed.get()) {
+                    errorText = e.message ?: e.toString()
+                    saving = false
                 }
             }
-            if (errors.isNotEmpty()) {
-                errorText = errors.joinToString("\n")
-                saving = false
-                return@launch
+        }
+    }
+
+    fun openQuickPick() {
+        if (saving || disposed.get()) return
+        scope.launch {
+            try {
+                val list = withContext(Dispatchers.IO) { RouteManager.usable() }
+                if (disposed.get()) return@launch
+                quickChoices = list
+                quickPick = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logs.w(e)
+                if (!disposed.get()) errorText = e.message ?: e.toString()
             }
-            p.name = p.name.trim()
-            val custom = RuleType.CUSTOM.id
-            val kept = p.rules.filterNot { it.isEmpty() && !(it.disabled && it.type == custom) }
-            val toSave = p.copy().apply { rules = kept.toMutableList() }
-            withContext(Dispatchers.IO) { RouteManager.save(toSave) }
-            RouteDrafts.remove(routeId)
-            RouteDrafts.bump()
-            dirty = false
-            saving = false
-            onSaved()
+        }
+    }
+
+    BackHandler(enabled = loaded) {
+        if (!saving) {
+            if (dirty) confirmClose = true else closeNow()
         }
     }
 
@@ -437,7 +516,7 @@ fun RouteEditPage(
         title = stringResource(R.string.route_profile_title),
         modifier = modifier,
         subtitle = profile?.name.orEmpty(),
-        onBack = { if (dirty) confirmClose = true else closeNow() },
+        onBack = { if (!saving) { if (dirty) confirmClose = true else closeNow() } },
         wide = isWideWindow(),
         snackbarHostState = snackbar,
         actions = {
@@ -445,7 +524,7 @@ fun RouteEditPage(
                 CouiCircleAction(
                     icon = COUIIcons.Ok,
                     contentDescription = stringResource(R.string.apply),
-                    enabled = !saving,
+                    enabled = loaded && !saving,
                     container = true,
                     onClick = { applyProfile() },
                 )
@@ -496,7 +575,7 @@ fun RouteEditPage(
                 }
             }
             if (quickPick) {
-                val list = runCatching { RouteManager.usable() }.getOrDefault(emptyList())
+                val list = quickChoices
                 CouiChoiceDialog(
                     show = true,
                     title = stringResource(R.string.route_profile_quick_switch),
@@ -506,12 +585,19 @@ fun RouteEditPage(
                         val picked = list.getOrNull(i)
                         if (picked != null && picked.id != DataStore.currentRouteId) {
                             scope.launch {
-                                val kept = runCatching { RouteQuickSwitch.switchTo(picked.id) }.getOrNull()
-                                val message = context.getString(
-                                    R.string.route_switched, picked.name.ifBlank { "#${picked.id}" },
-                                ) + if (kept != null) "\n" + context.getString(R.string.route_group_keeps_own, kept) else ""
-                                snackbar.showSnackbar(message)
-                                revision++
+                                try {
+                                    val kept = RouteQuickSwitch.switchTo(picked.id)
+                                    val message = context.getString(
+                                        R.string.route_switched, picked.name.ifBlank { "#${picked.id}" },
+                                    ) + if (kept != null) "\n" + context.getString(R.string.route_group_keeps_own, kept) else ""
+                                    snackbar.showSnackbar(message)
+                                    if (!disposed.get()) revision++
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Logs.w(e)
+                                    if (!disposed.get()) errorText = e.message ?: e.toString()
+                                }
                             }
                         }
                     },
@@ -529,22 +615,34 @@ fun RouteEditPage(
                     cancelText = stringResource(android.R.string.cancel),
                     destructive = true,
                     onConfirm = {
-                        profile?.rules?.let { list ->
-                            if (target in list.indices) {
-                                list.removeAt(target)
-                                changed()
+                        if (!saving) {
+                            profile?.rules?.let { list ->
+                                if (target in list.indices) {
+                                    list.removeAt(target)
+                                    changed()
+                                }
                             }
+                            deleteIndex = null
                         }
-                        deleteIndex = null
                     },
                     onDismiss = { deleteIndex = null },
                 )
             }
             if (confirmClose) {
                 UnsavedChangesDialog(
-                    onSave = { confirmClose = false; applyProfile() },
-                    onDiscard = { confirmClose = false; closeNow() },
-                    onCancel = { confirmClose = false },
+                    onSave = {
+                        if (!saving) {
+                            confirmClose = false
+                            applyProfile()
+                        }
+                    },
+                    onDiscard = {
+                        if (!saving) {
+                            confirmClose = false
+                            closeNow()
+                        }
+                    },
+                    onCancel = { if (!saving) confirmClose = false },
                 )
             }
             val message = errorText
@@ -568,7 +666,7 @@ fun RouteEditPage(
                             BasicComponent(
                                 title = stringResource(R.string.route_profile_name),
                                 summary = profile?.name?.ifBlank { stringResource(R.string.route_profile_name) },
-                                enabled = profile?.is_raw != true,
+                                enabled = profile?.is_raw != true && !saving,
                                 onClick = { nameEdit = true },
                             )
                         }
@@ -580,7 +678,7 @@ fun RouteEditPage(
                                     profile?.default_outbound_id ?: OutboundIds.PROXY,
                                     servers,
                                 ),
-                                enabled = profile?.is_raw != true,
+                                enabled = profile?.is_raw != true && !saving,
                                 onClick = { outboundPick = true },
                             )
                         }
@@ -588,7 +686,8 @@ fun RouteEditPage(
                             BasicComponent(
                                 title = stringResource(R.string.route_profile_quick_switch),
                                 summary = currentName ?: stringResource(R.string.route_profile_current),
-                                onClick = { quickPick = true },
+                                enabled = !saving,
+                                onClick = { openQuickPick() },
                             )
                         }
                     }
@@ -627,7 +726,7 @@ fun RouteEditPage(
                                         },
                                         title = rule.name,
                                         summary = summary,
-                                        enabled = rule.type != RuleType.ENDPOINT_PREFERRED_BY.id,
+                                        enabled = rule.type != RuleType.ENDPOINT_PREFERRED_BY.id && !saving,
                                     )
                                 }
                                 item(key = "rule-actions-$index") {
@@ -638,7 +737,7 @@ fun RouteEditPage(
                                         CouiCircleAction(
                                             icon = COUIIcons.ExpandLess,
                                             contentDescription = stringResource(R.string.move_up),
-                                            enabled = index > 0,
+                                            enabled = !saving && index > 0,
                                             onClick = {
                                                 profile?.rules?.let { list ->
                                                     list.add(index - 1, list.removeAt(index))
@@ -649,7 +748,7 @@ fun RouteEditPage(
                                         CouiCircleAction(
                                             icon = COUIIcons.ExpandMore,
                                             contentDescription = stringResource(R.string.move_down),
-                                            enabled = index < rules.size - 1,
+                                            enabled = !saving && index < rules.size - 1,
                                             onClick = {
                                                 profile?.rules?.let { list ->
                                                     list.add(index + 1, list.removeAt(index))
@@ -660,11 +759,13 @@ fun RouteEditPage(
                                         CouiCircleAction(
                                             icon = COUIIcons.Edit,
                                             contentDescription = stringResource(R.string.edit),
+                                            enabled = !saving,
                                             onClick = { onEditRule(index) },
                                         )
                                         CouiCircleAction(
                                             icon = COUIIcons.Delete,
                                             contentDescription = stringResource(R.string.delete),
+                                            enabled = !saving,
                                             onClick = { deleteIndex = index },
                                         )
                                     }
@@ -681,6 +782,7 @@ fun RouteEditPage(
                             item(key = "add-rule-row") {
                                 BasicComponent(
                                     title = stringResource(R.string.route_profile_add_rule),
+                                    enabled = !saving,
                                     onClick = { onEditRule(-1) },
                                 )
                             }
@@ -718,6 +820,8 @@ fun RouteRuleEditPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val wifiFlow = rememberWifiPermissionState()
+    val disposed = remember { AtomicBoolean(false) }
     val store = DataStore.profileCacheStore
     val pbm = remember {
         PreferenceBindingManager().apply {
@@ -744,42 +848,56 @@ fun RouteRuleEditPage(
     var ruleSetPick by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) { onDispose { disposed.set(true) } }
 
     LaunchedEffect(routeId, ruleIndex) {
-        val d = RouteDrafts.get(routeId)
-        if (d == null) {
-            onBack()
-            return@LaunchedEffect
-        }
-        if (!d.loaded) {
-            val data = withContext(Dispatchers.IO) {
-                RouteServers.list() to RouteManager.catalog()
+        try {
+            val d = RouteDrafts.get(routeId)
+            if (d == null) {
+                onBack()
+                return@LaunchedEffect
             }
-            d.servers = data.first
-            d.catalog = data.second
-            d.loaded = true
+            if (!d.loaded) {
+                val data = withContext(Dispatchers.IO) {
+                    RouteServers.list() to RouteManager.catalog()
+                }
+                d.servers = data.first
+                d.catalog = data.second
+                d.loaded = true
+            }
+            if (disposed.get()) return@LaunchedEffect
+            draft = d
+            servers = d.servers.toMap()
+            catalog = d.catalog
+            val existing = d.session(ruleIndex) {
+                RouteDrafts.RuleSession(
+                    if (ruleIndex in d.profile.rules.indices) d.profile.rules[ruleIndex].copy()
+                    else RouteRule().apply { name = RouteDrafts.nextRuleName(context, d.profile.rules) },
+                )
+            }
+            session = existing
+            fragmentDelay = existing.fragmentDelay
+            dirty = existing.dirty
+            if (!existing.initialized) {
+                withContext(Dispatchers.IO) {
+                    pbm.writeToCacheAll(existing.rule)
+                    val mode = (if (existing.rule.tls_fragment) FRAGMENT_HANDSHAKE else 0) or
+                        (if (existing.rule.tls_record_fragment) FRAGMENT_RECORDS else 0)
+                    store.putString(FRAGMENT_KEY, mode.toString())
+                }
+                DataStore.dirty = false
+                existing.initialized = true
+            }
+            loaded = true
+            revision++
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logs.w(e)
+            if (!disposed.get()) errorText = e.message ?: e.toString()
         }
-        draft = d
-        servers = d.servers.toMap()
-        catalog = d.catalog
-        val existing = d.session(ruleIndex) {
-            RouteDrafts.RuleSession(
-                if (ruleIndex in d.profile.rules.indices) d.profile.rules[ruleIndex].copy()
-                else RouteRule().apply { name = RouteDrafts.nextRuleName(context, d.profile.rules) },
-            )
-        }
-        session = existing
-        dirty = existing.dirty
-        if (!existing.initialized) {
-            pbm.writeToCacheAll(existing.rule)
-            val mode = (if (existing.rule.tls_fragment) FRAGMENT_HANDSHAKE else 0) or
-                (if (existing.rule.tls_record_fragment) FRAGMENT_RECORDS else 0)
-            store.putString(FRAGMENT_KEY, mode.toString())
-            DataStore.dirty = false
-            existing.initialized = true
-        }
-        loaded = true
-        revision++
     }
 
     fun changed() {
@@ -790,43 +908,22 @@ fun RouteRuleEditPage(
     }
 
     fun discardAndLeave() {
+        if (saving) return
         session?.let { draft?.clearSession(ruleIndex) }
         DataStore.dirty = false
         onBack()
     }
 
     fun close() {
+        if (saving) return
         if (dirty) confirmDiscard = true else discardAndLeave()
     }
 
-    suspend fun saveRule() {
-        val d = draft ?: return
-        val s = session ?: return
-        val edited = s.rule.copy()
-        pbm.fromCacheAll(edited)
-        edited.name = edited.name.trim()
-        if (edited.name.isBlank()) edited.name = RouteDrafts.nextRuleName(context, d.profile.rules)
-        val mode = store.getString(FRAGMENT_KEY)?.toIntOrNull() ?: 0
-        edited.tls_fragment = mode and FRAGMENT_HANDSHAKE != 0
-        edited.tls_record_fragment = mode and FRAGMENT_RECORDS != 0
-        val result = withContext(Dispatchers.IO) {
-            val cat = d.catalog ?: RouteManager.catalog().also { d.catalog = it }
-            val issues = runCatching {
-                edited.editorIssues(RuleEnv(cat, RuleEnv.storedProfiles()))
-            }.getOrDefault(emptyList())
-            issues to RouteRuleChecks.unknownRuleSets(edited.rule_set, cat)
-        }
-        if (result.second.isNotEmpty()) {
-            errorText = context.getString(R.string.route_rule_unknown_rule_sets, result.second.joinToString(", "))
+    fun commitRuleSave(d: RouteDrafts.Draft, edited: RouteRule) {
+        if (disposed.get()) {
+            saving = false
             return
         }
-        val errors = result.first.filter { it.severity == Severity.Error }
-        if (errors.isNotEmpty()) {
-            errorText = errors.joinToString("\n") { RouteRuleChecks.describe(context, it) }
-            return
-        }
-        val type = RuleType.ofId(edited.type)
-        if (type != RuleType.CUSTOM && !edited.fitsType(type)) edited.type = RuleType.CUSTOM.id
         if (ruleIndex in d.profile.rules.indices) {
             d.profile.rules[ruleIndex] = edited
         } else {
@@ -836,7 +933,85 @@ fun RouteRuleEditPage(
         d.clearSession(ruleIndex)
         DataStore.dirty = false
         RouteDrafts.bump()
+        saving = false
         onSaved()
+    }
+
+    suspend fun saveRule() {
+        val d = draft
+        val s = session
+        if (d == null || s == null) {
+            saving = false
+            return
+        }
+        val prepared = try {
+            withContext(Dispatchers.IO) {
+                val edited = s.rule.copy()
+                pbm.fromCacheAll(edited)
+                edited.name = edited.name.trim()
+                if (edited.name.isBlank()) edited.name = RouteDrafts.nextRuleName(context, d.profile.rules)
+                val mode = store.getString(FRAGMENT_KEY)?.toIntOrNull() ?: 0
+                edited.tls_fragment = mode and FRAGMENT_HANDSHAKE != 0
+                edited.tls_record_fragment = mode and FRAGMENT_RECORDS != 0
+                val cat = d.catalog ?: RouteManager.catalog().also { d.catalog = it }
+                // Validation exceptions must fail the save, not read as "no issues".
+                val issues = edited.editorIssues(RuleEnv(cat, RuleEnv.storedProfiles()))
+                val unknown = RouteRuleChecks.unknownRuleSets(edited.rule_set, cat)
+                PreparedRule(edited, issues, unknown)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logs.w(e)
+            if (!disposed.get()) {
+                errorText = e.message ?: e.toString()
+                saving = false
+            }
+            return
+        }
+        if (disposed.get()) {
+            saving = false
+            return
+        }
+        if (prepared.unknown.isNotEmpty()) {
+            errorText = context.getString(R.string.route_rule_unknown_rule_sets, prepared.unknown.joinToString(", "))
+            saving = false
+            return
+        }
+        val errors = prepared.issues.filter { it.severity == Severity.Error }
+        if (errors.isNotEmpty()) {
+            errorText = errors.joinToString("\n") { RouteRuleChecks.describe(context, it) }
+            saving = false
+            return
+        }
+        val edited = prepared.rule
+        val type = RuleType.ofId(edited.type)
+        if (type != RuleType.CUSTOM && !edited.fitsType(type)) edited.type = RuleType.CUSTOM.id
+        val usesWifi = edited.wifi_ssid.any { it.isNotBlank() } || edited.wifi_bssid.any { it.isNotBlank() }
+        if (usesWifi && WifiStateAccess.status(context) != WifiStateAccess.Status.OK) {
+            // RouteRuleActivity::finishWith: walk the Wi-Fi permission flow first; a refusal still saves the rule.
+            wifiFlow.run { commitRuleSave(d, edited) }
+        } else {
+            commitRuleSave(d, edited)
+        }
+    }
+
+    fun requestSave() {
+        if (!loaded || saving || disposed.get()) return
+        saving = true
+        scope.launch {
+            try {
+                saveRule()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logs.w(e)
+                if (!disposed.get()) {
+                    errorText = e.message ?: e.toString()
+                    saving = false
+                }
+            }
+        }
     }
 
     // The configuration the row visibility and the advanced count follow, read from the bound store.
@@ -922,6 +1097,8 @@ fun RouteRuleEditPage(
         if (expanded) R.string.route_rule_advanced_hide else R.string.route_rule_advanced_show,
     )
 
+    BackHandler(enabled = loaded) { if (!saving) close() }
+
     CouiPage(
         title = stringResource(R.string.route_rule_title),
         modifier = modifier,
@@ -931,8 +1108,9 @@ fun RouteRuleEditPage(
             CouiCircleAction(
                 icon = COUIIcons.Ok,
                 contentDescription = stringResource(R.string.save),
+                enabled = loaded && !saving,
                 container = true,
-                onClick = { scope.launch { saveRule() } },
+                onClick = { requestSave() },
             )
         },
         overlays = {
@@ -953,10 +1131,12 @@ fun RouteRuleEditPage(
                                 val delay = store.getString("tls_fragment_fallback_delay").orEmpty()
                                 if (!handshake && delay.isNotBlank()) {
                                     fragmentDelay = delay
+                                    session?.fragmentDelay = delay
                                     store.putString("tls_fragment_fallback_delay", "")
                                 } else if (handshake && delay.isBlank() && fragmentDelay.isNotEmpty()) {
                                     store.putString("tls_fragment_fallback_delay", fragmentDelay)
                                     fragmentDelay = ""
+                                    session?.fragmentDelay = ""
                                 }
                             }
                             store.putString(key, value)
@@ -996,9 +1176,19 @@ fun RouteRuleEditPage(
             }
             if (confirmDiscard) {
                 UnsavedChangesDialog(
-                    onSave = { confirmDiscard = false; scope.launch { saveRule() } },
-                    onDiscard = { confirmDiscard = false; discardAndLeave() },
-                    onCancel = { confirmDiscard = false },
+                    onSave = {
+                        if (!saving) {
+                            confirmDiscard = false
+                            requestSave()
+                        }
+                    },
+                    onDiscard = {
+                        if (!saving) {
+                            confirmDiscard = false
+                            discardAndLeave()
+                        }
+                    },
+                    onCancel = { if (!saving) confirmDiscard = false },
                 )
             }
             val message = errorText
@@ -1018,7 +1208,7 @@ fun RouteRuleEditPage(
             // content); the titled sections stay plain cards above it.
             val advancedRows = sections.filter { it.title == null }.flatMap { section ->
                 section.rows.filter { visible(it) }
-            }
+            }.filter { it.key != "advancedToggle" }
             sections.forEachIndexed { si, section ->
                 val toggle = section.rows.any { it.key == "advancedToggle" }
                 if (toggle || section.title == null) return@forEachIndexed
@@ -1155,5 +1345,237 @@ private fun CouiMessageDialog(title: String, message: String, onDismiss: () -> U
                 text = stringResource(android.R.string.ok), recommended = true, onClick = onDismiss,
             ),
         )
+    }
+}
+
+/** The validated fields of one rule save, produced off the main thread. */
+private class PreparedRule(
+    val rule: RouteRule,
+    val issues: List<RuleIssue>,
+    val unknown: List<String>,
+)
+
+/** One explanatory dialog of the Wi-Fi permission walk-through. */
+private class WifiPrompt(val message: Int, val positive: Int, val action: () -> Unit)
+
+/**
+ * Compose equivalent of [io.nekohasekai.sagernet.ui.WifiPermissionFlow]: foreground location, then background
+ * location, then location services, with the same dialogs and settings fallbacks. A call while a walk-through runs is
+ * dropped; [run]'s callback always fires once (with false on a refusal) so the caller can finish its save as the
+ * legacy RouteRuleActivity does.
+ */
+private class WifiFlowState(
+    private val context: Context,
+    private val activity: ComponentActivity?,
+) {
+    var prompt by mutableStateOf<WifiPrompt?>(null)
+    var foregroundResult by mutableStateOf<Map<String, Boolean>?>(null)
+    var backgroundResult by mutableStateOf<Boolean?>(null)
+    var settingsResult by mutableStateOf(false)
+
+    var launchForeground: ((Array<String>) -> Unit)? = null
+    var launchBackground: ((String) -> Unit)? = null
+    var launchSettings: ((Intent) -> Unit)? = null
+
+    private var pendingDone: ((Boolean) -> Unit)? = null
+    private var step: WifiStateAccess.Status? = null
+
+    fun onForeground(result: Map<String, Boolean>) {
+        foregroundResult = result
+    }
+
+    fun onBackground(result: Boolean) {
+        backgroundResult = result
+    }
+
+    fun onSettings() {
+        settingsResult = true
+    }
+
+    fun consumeForeground() {
+        if (foregroundResult != null) {
+            foregroundResult = null
+            afterRequest(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+    }
+
+    fun consumeBackground() {
+        if (backgroundResult != null) {
+            backgroundResult = null
+            afterRequest(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        }
+    }
+
+    fun consumeSettings() {
+        if (settingsResult) {
+            settingsResult = false
+            next()
+        }
+    }
+
+    fun run(onDone: (Boolean) -> Unit) {
+        if (pendingDone != null) return
+        pendingDone = onDone
+        step = null
+        next()
+    }
+
+    fun confirm() {
+        val current = prompt ?: return
+        prompt = null
+        current.action()
+    }
+
+    fun dismiss() {
+        finish(false)
+    }
+
+    private fun finish(granted: Boolean) {
+        step = null
+        if (granted) {
+            // A running service re-reads the Wi-Fi state and drops its warning.
+            context.sendBroadcast(Intent(Action.REFRESH_WIFI_STATE).setPackage(context.packageName))
+        }
+        val callback = pendingDone
+        pendingDone = null
+        prompt = null
+        callback?.invoke(granted)
+    }
+
+    private fun next() {
+        val act = activity
+        if (act == null || act.isFinishing || act.isDestroyed) {
+            finish(false)
+            return
+        }
+        val status = WifiStateAccess.status(act)
+        if (status == WifiStateAccess.Status.OK) {
+            finish(true)
+            return
+        }
+        if (status == step) {
+            finish(false)
+            return
+        }
+        step = status
+        when (status) {
+            WifiStateAccess.Status.NEED_FOREGROUND -> explain(
+                R.string.wifi_permission_message, R.string.wifi_permission_continue,
+            ) {
+                val launcher = launchForeground
+                if (launcher == null) {
+                    finish(false)
+                } else {
+                    try {
+                        launcher(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    } catch (_: ActivityNotFoundException) {
+                        finish(false)
+                    } catch (_: SecurityException) {
+                        finish(false)
+                    }
+                }
+            }
+            WifiStateAccess.Status.NEED_BACKGROUND -> explain(
+                R.string.wifi_permission_background_message, R.string.wifi_permission_continue,
+            ) {
+                val launcher = launchBackground
+                if (launcher == null) {
+                    finish(false)
+                } else {
+                    try {
+                        launcher(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    } catch (_: ActivityNotFoundException) {
+                        finish(false)
+                    } catch (_: SecurityException) {
+                        finish(false)
+                    }
+                }
+            }
+            WifiStateAccess.Status.LOCATION_OFF -> explain(
+                R.string.wifi_location_off_message, R.string.location_settings,
+            ) {
+                openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            }
+            WifiStateAccess.Status.OK -> Unit
+        }
+    }
+
+    private fun afterRequest(permission: String) {
+        val act = activity
+        if (act == null || act.isFinishing || act.isDestroyed) {
+            finish(false)
+            return
+        }
+        if (WifiStateAccess.status(act) == step && !act.shouldShowRequestPermissionRationale(permission)) {
+            explain(R.string.wifi_permission_settings_message, R.string.open_app_settings) {
+                openSettings(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", act.packageName, null)),
+                )
+            }
+        } else {
+            next()
+        }
+    }
+
+    private fun explain(message: Int, positive: Int, action: () -> Unit) {
+        prompt = WifiPrompt(message, positive, action)
+    }
+
+    private fun openSettings(intent: Intent) {
+        val launcher = launchSettings
+        if (launcher == null) {
+            finish(false)
+            return
+        }
+        try {
+            launcher(intent)
+        } catch (_: ActivityNotFoundException) {
+            finish(false)
+        } catch (_: SecurityException) {
+            finish(false)
+        }
+    }
+}
+
+@Composable
+private fun rememberWifiPermissionState(): WifiFlowState {
+    val context = LocalContext.current
+    val activity = context.findActivity()
+    val state = remember(context, activity) { WifiFlowState(context, activity) }
+    val foreground = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { state.onForeground(it) }
+    val background = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { state.onBackground(it) }
+    val settings = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { state.onSettings() }
+    state.launchForeground = { foreground.launch(it) }
+    state.launchBackground = { background.launch(it) }
+    state.launchSettings = { settings.launch(it) }
+    LaunchedEffect(state.foregroundResult) { state.consumeForeground() }
+    LaunchedEffect(state.backgroundResult) { state.consumeBackground() }
+    LaunchedEffect(state.settingsResult) { state.consumeSettings() }
+    val prompt = state.prompt
+    if (prompt != null) {
+        CouiConfirmDialog(
+            show = true,
+            title = stringResource(R.string.wifi_permission_title),
+            summary = stringResource(prompt.message),
+            confirmText = stringResource(prompt.positive),
+            cancelText = stringResource(R.string.not_now),
+            onConfirm = { state.confirm() },
+            onDismiss = { state.dismiss() },
+        )
+    }
+    return state
+}
+
+private fun Context.findActivity(): ComponentActivity? {
+    var current: Context = this
+    while (true) {
+        if (current is ComponentActivity) return current
+        current = (current as? ContextWrapper)?.baseContext ?: return null
     }
 }

@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.os.Build
 import android.os.IBinder
 import android.os.RemoteException
 import io.nekohasekai.sagernet.Action
@@ -59,6 +60,7 @@ class SagerConnection(
     private var connectionActive = false
     private var callbackRegistered = false
     private var callback: Callback? = null
+    private var connectionContext: Context? = null
     private val serviceCallback = object : ISagerNetServiceCallback.Stub() {
 
         override fun stateChanged(state: Int, profileName: String?, msg: String?) {
@@ -129,6 +131,21 @@ class SagerConnection(
         binder = null
     }
 
+    /** The service returned a null binder: bindService won't call onServiceDisconnected for this, so reset here. */
+    override fun onNullBinding(name: ComponentName?) {
+        unregisterCallback()
+        connectionActive = false
+        callbackRegistered = false
+        service = null
+        binder = null
+        val context = connectionContext
+        connectionContext = null
+        if (context != null) runCatching { context.unbindService(this) }
+        val callback = callback
+        callback?.also { runOnMainDispatcher { it.onServiceDisconnected() } }
+        if (this.callback === callback) this.callback = null
+    }
+
     override fun binderDied() {
         service = null
         callbackRegistered = false
@@ -148,11 +165,26 @@ class SagerConnection(
 
     fun connect(context: Context, callback: Callback?) {
         if (connectionActive) return
-        connectionActive = true
         check(this.callback == null)
+        connectionActive = true
         this.callback = callback
+        connectionContext = context
         val intent = Intent(context, serviceClass).setAction(Action.SERVICE)
-        context.bindService(intent, this, Context.BIND_AUTO_CREATE)
+        // binding may fail synchronously (e.g. service not declared for this mode); reset the flag so a later retry works
+        val bound = try {
+            context.bindService(intent, this, Context.BIND_AUTO_CREATE)
+        } catch (e: Exception) {
+            connectionActive = false
+            this.callback = null
+            connectionContext = null
+            throw e
+        }
+        if (!bound) {
+            connectionActive = false
+            this.callback = null
+            connectionContext = null
+            callback?.also { runOnMainDispatcher { it.onServiceDisconnected() } }
+        }
     }
 
     fun disconnect(context: Context) {
@@ -162,6 +194,7 @@ class SagerConnection(
         } catch (_: IllegalArgumentException) {
         }   // ignore
         connectionActive = false
+        connectionContext = null
         if (listenForDeath) try {
             binder?.unlinkToDeath(this, 0)
         } catch (_: NoSuchElementException) {

@@ -1,30 +1,72 @@
 package io.nekohasekai.sagernet.coui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.nekohasekai.sagernet.BuildConfig
-import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.update.UpdateManager
+import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
-import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.nekohasekai.sagernet.BuildConfig
+import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.ktx.launchCustomTab
+import io.nekohasekai.sagernet.update.UpdateChecker
+import io.nekohasekai.sagernet.update.UpdateManager
 
 /**
  * Check for updates against the fork's releases (the COUI build line). Drives UpdateManager and shows its state.
+ * The page owns UpdateManager.uiVisible for its whole composition lifetime (including system back / activity
+ * destruction), so a failure that arrives after leaving the page still raises the notification.
  */
 @Composable
 fun UpdatePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     val state by UpdateManager.state.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> UpdateManager.uiVisible = true
+                Lifecycle.Event.ON_STOP -> UpdateManager.uiVisible = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        UpdateManager.uiVisible = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            UpdateManager.uiVisible = false
+        }
+    }
     LaunchedEffect(Unit) {
-        UpdateManager.uiVisible = true
-        if (state is UpdateManager.State.Idle) UpdateManager.check()
+        if (UpdateManager.state.value is UpdateManager.State.Idle) UpdateManager.check()
+    }
+
+    fun openReleasePage(offer: UpdateChecker.Offer?) {
+        val url = offer?.release?.htmlUrl ?: UpdateChecker.RELEASES_PAGE
+        try {
+            context.launchCustomTab(url)
+        } catch (_: Exception) {
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        }
+    }
+
+    val availableOffer = (state as? UpdateManager.State.Available)?.offer
+    val browserOnlyReason = availableOffer?.takeIf { !it.installable }?.let {
+        it.browserReason ?: stringResource(R.string.update_reason_no_manifest)
     }
 
     CouiPage(
@@ -58,17 +100,44 @@ fun UpdatePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         }
                         BasicComponent(title = text)
                     }
-                    if (state is UpdateManager.State.Available) {
-                        item(key = "update") {
+                    val offer = availableOffer
+                    if (offer != null) {
+                        if (offer.installable) {
+                            item(key = "update") {
+                                BasicComponent(
+                                    title = stringResource(R.string.update_action_update),
+                                    onClick = { UpdateManager.download(offer) },
+                                )
+                            }
+                        } else {
+                            val reason = browserOnlyReason ?: ""
+                            item(key = "browser-reason") {
+                                BasicComponent(
+                                    title = stringResource(R.string.update_browser_only, reason),
+                                    onClick = { openReleasePage(offer) },
+                                )
+                            }
+                        }
+                        item(key = "available-browser") {
                             BasicComponent(
-                                title = stringResource(R.string.update_action_update),
-                                onClick = { UpdateManager.download((state as UpdateManager.State.Available).offer) },
+                                title = stringResource(R.string.update_action_browser),
+                                onClick = { openReleasePage(offer) },
                             )
                         }
                     }
                     if (state is UpdateManager.State.Failed) {
+                        val failed = state as UpdateManager.State.Failed
                         item(key = "retry") {
-                            BasicComponent(title = stringResource(R.string.update_action_retry), onClick = { UpdateManager.check() })
+                            BasicComponent(
+                                title = stringResource(R.string.update_action_retry),
+                                onClick = { UpdateManager.check() },
+                            )
+                        }
+                        item(key = "failed-browser") {
+                            BasicComponent(
+                                title = stringResource(R.string.update_action_browser),
+                                onClick = { openReleasePage(failed.offer) },
+                            )
                         }
                     }
                 }

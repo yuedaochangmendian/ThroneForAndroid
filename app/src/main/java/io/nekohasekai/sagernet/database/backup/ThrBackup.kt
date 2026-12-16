@@ -38,6 +38,12 @@ object ThrBackup {
     /** 0xFFFFFFFE only announces a 64-bit size from Qt_6_7 on, so a Qt_6_0 stream holds at most this. */
     private const val MAX_SIZE = 0xFFFFFFFDL
     private const val MAX_TEXT = 16L shl 20
+    /** An Android profile/configuration database is tiny; cap untrusted containers well below the cache budget. */
+    private const val MAX_DATABASE_SIZE = 256L * 1024 * 1024
+    private const val MAX_ENTRIES = 4096L
+    /** Non-database entries (desktop tray icons) are small; bound what a skipped entry may cost before confirming. */
+    private const val MAX_SKIPPED_ENTRY_SIZE = 16L * 1024 * 1024
+    private const val MAX_SKIPPED_TOTAL_SIZE = 64L * 1024 * 1024
 
     enum class Kind { NOT_BACKUP, UNSUPPORTED_VERSION, CORRUPT }
 
@@ -101,6 +107,7 @@ object ThrBackup {
      * Reads a container. The [DATABASE] entry is streamed into [database] (skipped when null); all other entries are
      * skipped. Trailing bytes are ignored, like Qt does.
      */
+    @android.annotation.SuppressLint("UsableSpace")
     fun read(input: InputStream, database: File?): Contents {
         val r = Reader(if (input is BufferedInputStream) input else BufferedInputStream(input, 64 * 1024))
         if (!hasMagic(r.input)) throw FormatException(Kind.NOT_BACKUP, "Not a valid Throne backup file.")
@@ -111,16 +118,24 @@ object ThrBackup {
         val metaText = r.qstring()
         val meta = metaText?.let { JsonInput.parseObjectOrNull(it) } ?: JsonObject()
         val count = r.u32()
-        if (count == NULL_SIZE) throw corrupt("invalid entry count")
+        if (count == NULL_SIZE || count > MAX_ENTRIES) throw corrupt("invalid entry count")
         val keys = LinkedHashSet<String>()
         var i = 0L
+        var skippedBytes = 0L
         while (i < count) {
             val key = r.qstring() ?: throw corrupt("null entry name")
             val size = r.size() ?: 0L
             keys.add(key)
             if (key == DATABASE && database != null) {
+                if (size > MAX_DATABASE_SIZE) throw corrupt("database entry too large")
+                val parent = database.parentFile
+                if (parent != null && !parent.exists() && !parent.mkdirs()) throw IOException("cannot create backup cache directory")
+                if (parent != null && parent.usableSpace in 1 until size) throw IOException("not enough space for backup restore")
                 database.outputStream().use { r.copy(size, it) }
             } else {
+                if (size > MAX_SKIPPED_ENTRY_SIZE) throw corrupt("entry too large")
+                skippedBytes += size
+                if (skippedBytes > MAX_SKIPPED_TOTAL_SIZE) throw corrupt("skipped entries too large")
                 r.copy(size, null)
             }
             i++

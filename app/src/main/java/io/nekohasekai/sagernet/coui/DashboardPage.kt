@@ -2,10 +2,12 @@ package io.nekohasekai.sagernet.coui
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.net.Uri
 import android.view.View
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
@@ -34,12 +36,12 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * The sing-box dashboard: the bundled web panel in a WebView, kept from the View version (the one
- * surface COUI does not replace). Loads only while the core runs.
+ * The sing-box dashboard: the bundled web panel in a WebView, served by the local core. The panel is
+ * a single-page app that keeps its server list in `localStorage`, so [dashboardSeedScript] writes the
+ * local core into that list; the secret is read off the main thread.
  *
- * The panel is a single-page app that keeps its server list in `localStorage`; nothing seeds it, so
- * the panel came up on its own "add a server" screen (or blank). [dashboardSeedScript] writes the
- * local core into that list, which is why the panel now opens connected.
+ * The WebView is locked to the local dashboard origin: file/content access and script-opened
+ * windows are off, and any navigation off the origin is rejected instead of being loaded.
  */
 @Composable
 fun DashboardPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -51,38 +53,58 @@ fun DashboardPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         topBarStyle = CouiTopBarStyle.Small,
         wide = isWideWindow(),
     ) { scope ->
-        val port = DataStore.coreBoxApiPort
+        var port by remember { mutableStateOf<Int?>(null) }
+        LaunchedEffect(Unit) {
+            port = withContext(Dispatchers.IO) { DataStore.coreBoxApiPort }
+        }
         val contentModifier = Modifier.fillMaxSize().padding(scope.contentPadding)
-        when {
+        val currentPort = port
+        if (!state.connected) {
             // The dashboard is served by the running core, so there is nothing to show while it is down.
-            !state.connected -> DashboardMessage(
+            DashboardMessage(
                 title = stringResource(R.string.dashboard_stopped_title),
                 subtitle = stringResource(R.string.dashboard_stopped),
                 modifier = contentModifier,
             )
+        } else if (currentPort == null) {
+            DashboardMessage(
+                title = stringResource(R.string.dashboard_loading),
+                subtitle = "",
+                modifier = contentModifier,
+            )
+        } else if (currentPort <= 0) {
             // A negative port is the stored "off" (DataStore.apiDashboardEnabled): the core serves no API at all.
-            port <= 0 -> DashboardMessage(
+            DashboardMessage(
                 title = stringResource(R.string.dashboard_off_title),
                 subtitle = stringResource(R.string.dashboard_off),
                 modifier = contentModifier,
             )
-            else -> DashboardPanel(port = port, modifier = contentModifier)
+        } else {
+            DashboardPanel(port = currentPort, modifier = contentModifier)
         }
     }
 }
 
-/** The WebView, once the bundled panel is unpacked and the page has somewhere to be served from. */
+/** The WebView, once the bundled panel is unpacked, the secret loaded off-main and there is a page to serve. */
 @Composable
 private fun DashboardPanel(port: Int, modifier: Modifier) {
     // Unpacking is ~46 files on the first open of an install: never on the main thread, and the
-    // install is idempotent (a stamp keeps it a no-op afterwards).
+    // install is idempotent (a stamp keeps it a no-op afterwards). The API secret may be generated
+    // on first read (and saved), so it is read on the same background pass, never in composition.
     var installed by remember { mutableStateOf(false) }
+    var secret by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(attempt) {
-        withContext(Dispatchers.IO) { SingBoxDashboard.install() }
+        installed = false
+        val loaded = withContext(Dispatchers.IO) {
+            SingBoxDashboard.install()
+            DataStore.coreBoxApiSecret
+        }
+        secret = loaded
         installed = true
     }
-    if (!installed) {
+    val currentSecret = secret
+    if (!installed || currentSecret == null) {
         DashboardMessage(
             title = stringResource(R.string.dashboard_loading),
             subtitle = "",
@@ -119,8 +141,9 @@ private fun DashboardPanel(port: Int, modifier: Modifier) {
         key(origin, attempt) {
             DashboardWebView(
                 origin = origin,
+                port = port,
                 url = "$origin/dashboard/",
-                seedScript = remember(origin) { dashboardSeedScript(port, DataStore.coreBoxApiSecret) },
+                seedScript = remember(origin, currentSecret) { dashboardSeedScript(port, currentSecret) },
                 onFailure = { failure.value = it },
                 modifier = modifier,
             )
@@ -130,9 +153,11 @@ private fun DashboardPanel(port: Int, modifier: Modifier) {
 
 /** The live WebView; [seedScript] runs on the page's own origin, so it can write its `localStorage`. */
 @SuppressLint("SetJavaScriptEnabled")
+@Suppress("DEPRECATION")
 @Composable
 private fun DashboardWebView(
     origin: String,
+    port: Int,
     url: String,
     seedScript: String,
     onFailure: (DashboardFailure) -> Unit,
@@ -164,57 +189,117 @@ private fun DashboardWebView(
                 }
             } else {
                 holder.webView = webView
-                webView.settings.javaScriptEnabled = true
-                webView.settings.domStorageEnabled = true
+                webView.settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    allowFileAccess = false
+                    allowContentAccess = false
+                    javaScriptCanOpenWindowsAutomatically = false
+                    setSupportMultipleWindows(false)
+                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    allowFileAccessFromFileURLs = false
+                    allowUniversalAccessFromFileURLs = false
+                }
                 // A same-version reinstall keeps the old service worker and its precache, which then
                 // serves stale assets and throws add-to-cache-list-conflicting-entries. The panel is
-                // local and re-fetched in milliseconds, so start every page from a clean slate.
+                // local and re-fetched in milliseconds, so clear the HTTP cache now and let the
+                // client below unregister the worker and drop the caches on the real origin.
                 webView.clearCache(true)
-                // unregister() unregisters for the origin, and the caches API clears the precache the
-                // stale worker left; both are best-effort and the reload below re-registers the new one.
-                webView.evaluateJavascript(
-                    "navigator.serviceWorker&&navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister()})});" +
-                    "window.caches&&caches.keys().then(function(ks){ks.forEach(function(k){caches.delete(k)})});",
-                    null,
-                )
-                webView.webViewClient = DashboardWebViewClient(origin, seedScript, onFailure)
+                webView.webViewClient = DashboardWebViewClient(origin, port, seedScript, onFailure)
                 // The one load: update below is a no-op, so a recomposition never reloads the panel.
-                webView.loadUrl(url)
-                webView
+                var loaded = true
+                try {
+                    webView.loadUrl(url)
+                } catch (e: Exception) {
+                    loaded = false
+                    holder.webView = null
+                    runCatching { webView.destroy() }
+                }
+                if (loaded) {
+                    webView
+                } else {
+                    View(ctx).also { placeholder ->
+                        placeholder.post { onFailure(DashboardFailure.Network(-1, "loadUrl failed")) }
+                    }
+                }
             }
         },
         update = {},
     )
 }
 
-/** Reports main-frame failures, and seeds the panel's server list before the app settles. */
+/** Reports main-frame failures, restricts navigation to the local origin, prepares the sw/cache and seeds. */
 private class DashboardWebViewClient(
     private val origin: String,
+    private val port: Int,
     private val seedScript: String,
     private val onFailure: (DashboardFailure) -> Unit,
 ) : WebViewClient() {
 
+    private var prepared = false
     private var seeded = false
     private var mainFrameFailed = false
 
+    /** Only the local dashboard origin may load in this WebView; everything else is refused. */
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+        !isLocal(request.url?.toString().orEmpty())
+
+    private fun isLocal(url: String): Boolean {
+        if (url.isEmpty()) return false
+        val uri = Uri.parse(url)
+        return uri.scheme.equals("http", ignoreCase = true) && uri.host == "127.0.0.1" && uri.port == port
+    }
+
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-        mainFrameFailed = false
+        if (isLocal(url)) mainFrameFailed = false
     }
 
     override fun onPageFinished(view: WebView, url: String) {
         // The error page the WebView shows in place of a failed load is no page to seed.
-        if (!url.startsWith(origin)) return
+        if (!isLocal(url)) return
         // The panel sizes itself with html/body/#root { height: 100% }, which resolves to 0 in this
         // WebView (the initial containing block reports 0 to percentages while clientHeight is right),
         // so the whole app renders zero-height. Pin the chain to the real viewport in pixels and keep
         // it pinned across resizes; harmless where percentages already work.
-        view.evaluateJavascript(HEIGHT_FIX_SCRIPT, null)
-        if (mainFrameFailed || seeded) return
+        evaluate(view, HEIGHT_FIX_SCRIPT, null)
+        if (mainFrameFailed) return
+        if (!prepared) {
+            prepared = true
+            // The cleanup needs the page's real origin (about:blank has no service workers/caches for
+            // this origin). The script waits for unregister/caches.delete and reloads the page itself,
+            // so the reload cannot race the asynchronous cleanup.
+            try {
+                view.evaluateJavascript(CLEANUP_SCRIPT, null)
+            } catch (_: Exception) {
+                reloadSafely(view)
+            }
+            return
+        }
+        if (seeded) return
         seeded = true
         // The app has already mounted and read an empty list: seed, then reload once so it reads
         // the seeded one. The script answers `true` only when it changed the storage.
-        view.evaluateJavascript(seedScript) { result ->
-            if (result == "true") view.reload()
+        evaluate(view, seedScript) { result ->
+            if (result == "true") reloadSafely(view)
+        }
+    }
+
+    private fun evaluate(view: WebView, script: String, callback: ((String?) -> Unit)?) {
+        try {
+            if (callback != null) {
+                view.evaluateJavascript(script) { value -> callback(value) }
+            } else {
+                view.evaluateJavascript(script, null)
+            }
+        } catch (_: Exception) {
+            callback?.invoke(null)
+        }
+    }
+
+    private fun reloadSafely(view: WebView) {
+        try {
+            view.reload()
+        } catch (_: Exception) {
         }
     }
 
@@ -269,13 +354,51 @@ private const val HEIGHT_FIX_SCRIPT = """
 """
 
 /**
+ * Runs on the local page origin after the first load: unregisters the stale service worker, drops the
+ * precache the previous install left, then reloads once cleanup settled, so the next load fetches the
+ * new assets cleanly and the reload cannot race the asynchronous cleanup.
+ */
+private const val CLEANUP_SCRIPT = """
+(function () {
+  var reloaded = false;
+  function done() {
+    if (reloaded) return;
+    reloaded = true;
+    try { location.reload(); } catch (e) {}
+  }
+  try {
+    var tasks = [];
+    if (navigator.serviceWorker) {
+      tasks.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+        rs.forEach(function (r) { r.unregister(); });
+      }).catch(function () {}));
+    }
+    if (window.caches) {
+      tasks.push(caches.keys().then(function (ks) {
+        ks.forEach(function (k) { caches.delete(k); });
+      }).catch(function () {}));
+    }
+    if (window.Promise && tasks.length) {
+      Promise.all(tasks).then(done, done);
+    } else {
+      done();
+    }
+    setTimeout(done, 1500);
+  } catch (e) {
+    done();
+  }
+})();
+"""
+
+/**
  * The panel's own storage, as `index-*.js` uses it: every key is prefixed `sing-box-dashboard.`,
  * `servers` holds `{servers: [{id, name, url, secret}], activeId}` and `server` is the legacy
  * single-server key the app migrates from (and deletes) itself. Entries store the url without the
  * scheme (`re(e.url)`), and the panel re-adds `http://` when it connects (`k(e.url)`).
  *
- * Adds the local core when the list has no entry for its url, and picks it as active when the
- * stored one is unknown, leaving every user entry alone. Returns whether it wrote anything.
+ * Finds the entry for the local core's url: refreshes its secret in place (so an old secret or a
+ * duplicate append never lingers), removes duplicate entries for the same url, or adds one when
+ * absent; picks it as active when the stored activeId is unknown. Returns whether it wrote.
  */
 private fun dashboardSeedScript(port: Int, secret: String): String {
     val key = JSONObject.quote("sing-box-dashboard.servers")
@@ -306,6 +429,17 @@ private fun dashboardSeedScript(port: Int, secret: String): String {
               local = { id: id, name: name, url: url, secret: secret };
               servers.push(local);
               changed = true;
+            } else {
+              if (typeof local.id !== 'string' || !local.id) { local.id = id; changed = true; }
+              if (local.secret !== secret) { local.secret = secret; changed = true; }
+              for (var k = servers.length - 1; k >= 0; k--) {
+                var other = servers[k];
+                if (other !== local && other && typeof other === 'object' &&
+                    typeof other.url === 'string' && normalize(other.url) === url) {
+                  servers.splice(k, 1);
+                  changed = true;
+                }
+              }
             }
             var active = typeof state.activeId === 'string' ? state.activeId : '';
             var known = false;

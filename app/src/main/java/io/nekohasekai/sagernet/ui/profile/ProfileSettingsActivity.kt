@@ -28,6 +28,7 @@ import io.nekohasekai.sagernet.widget.Empty
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.QuickToggleShortcut
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.utils.QuickShortcutToken
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
@@ -439,12 +440,13 @@ abstract class ProfileSettingsActivity<T : Outbound>(
                         IconCompat.createWithResource(
                             activity, R.drawable.ic_qu_shadowsocks_launcher
                         )
-                    ).setIntent(Intent(
-                        context, QuickToggleShortcut::class.java
-                    ).apply {
-                        action = Intent.ACTION_MAIN
-                        putExtra("profile", ent.id)
-                    }).build()
+                    ).setIntent(QuickShortcutToken.addToIntent(
+                        activity,
+                        Intent(context, QuickToggleShortcut::class.java).apply {
+                            action = Intent.ACTION_MAIN
+                            putExtra("profile", ent.id)
+                        },
+                    )).build()
                 ShortcutManagerCompat.requestPinShortcut(activity, shortcut, null)
             }
 

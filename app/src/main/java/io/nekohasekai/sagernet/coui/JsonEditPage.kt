@@ -6,11 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -29,7 +31,6 @@ import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.ktx.Logs
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.ui.json.JsonRelaxations
@@ -37,10 +38,13 @@ import io.nekohasekai.sagernet.ui.json.ProfileJson
 import io.nekohasekai.sagernet.ui.json.engine.JsonTree
 import io.nekohasekai.sagernet.ui.json.engine.SchemaStore
 import io.nekohasekai.sagernet.ui.json.engine.Severity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The JSON a [JsonEditPage] saved, waiting for the editor it was opened from.
@@ -83,16 +87,16 @@ internal suspend fun saveRawJsonProfile(
     entity: ProxyEntity?,
     name: String,
     obj: JsonObject,
-) {
+): Boolean {
     val tag = obj.string("tag").ifEmpty { name }
     val compact = obj.toCompact()
     if (profileId == 0L) {
         val ob = RawJsonOutbound(type, obj).apply { this.name = tag }
         val created = ProfileManager.createProfile(DataStore.editingGroup, ob)
         ProfileManager.postUpdate(created.id)
-        return
+        return true
     }
-    val e = entity ?: return
+    val e = entity ?: return false
     val before = JsonInput.parseObjectOrNull(e.outboundJson)
     if (before?.string("server").orEmpty() != obj.string("server") ||
         (before?.int("server_port") ?: 0) != obj.int("server_port")
@@ -102,7 +106,16 @@ internal suspend fun saveRawJsonProfile(
     e.name = tag
     e.outboundJson = compact
     ProfileManager.updateOutbound(e)
+    return true
 }
+
+/** What the JSON editor loads off the main thread before showing its field. */
+private class JsonEditLoaded(
+    val text: String,
+    val fallbackRaw: String,
+    val schemaRoots: List<String>,
+    val relaxations: JsonRelaxations,
+)
 
 /** Errors of the schema check; 0 also when there is no schema for the roots (unknown types). */
 private fun schemaErrorCount(
@@ -141,9 +154,13 @@ fun JsonEditPage(
     entryDirty: Boolean = false,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val disposed = remember { AtomicBoolean(false) }
     var text by remember { mutableStateOf("") }
     var baseline by remember { mutableStateOf("") }
     var loaded by remember { mutableStateOf(false) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var fallbackRaw by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var saveAnyway by remember { mutableIntStateOf(0) }
     var confirmDiscard by remember { mutableStateOf(false) }
@@ -152,76 +169,142 @@ fun JsonEditPage(
     var relaxations by remember { mutableStateOf(JsonRelaxations()) }
     val invalidJson = stringResource(R.string.raw_json_invalid)
 
+    DisposableEffect(Unit) { onDispose { disposed.set(true) } }
+
     LaunchedEffect(profileId, type, fromRaw) {
-        runOnDefaultDispatcher {
-            try {
+        try {
+            val data = withContext(Dispatchers.IO) {
                 // The page that opened this one is disposed by the navigation: its result is taken here, first.
                 val pending = JsonEditResult.take(profileId)
                 val e = if (profileId > 0) ProfileManager.getProfile(profileId) else null
-                if (!fromRaw && profileId > 0 && e == null) {
-                    // The row disappeared under us (deleted elsewhere): nothing to edit.
-                    withContext(Dispatchers.Main) { onBack() }
-                    return@runOnDefaultDispatcher
-                }
+                if (!fromRaw && profileId > 0 && e == null) return@withContext null
                 DataStore.editingId = profileId
                 DataStore.editingGroup = e?.groupId ?: GroupRepo.currentId()
+                val cachedRaw = DataStore.profileCacheStore.getString(PROFILE_RAW_JSON_KEY)
+                val roots: List<String>
+                val rel: JsonRelaxations
                 if (fromRaw) {
                     // The type is outside the schema; every key is a warning at most (ProfileSettingsActivity's custom page).
-                    relaxations = JsonRelaxations(unknownKeysAsWarnings = true)
+                    roots = emptyList()
+                    rel = JsonRelaxations(unknownKeysAsWarnings = true)
                 } else {
                     // The stored outbound may not parse (an InvalidOutbound): the rows still come from the type.
                     val ob = e?.outbound?.takeIf { !it.invalid } ?: ProtocolBindings.create(type)
-                    if (ob != null) {
-                        schemaRoots = ProfileJson.schemaRoots(ob)
-                        relaxations = ProfileJson.relaxations(ob)
+                    roots = if (ob != null) ProfileJson.schemaRoots(ob) else emptyList()
+                    rel = if (ob != null) ProfileJson.relaxations(ob) else JsonRelaxations()
+                }
+                val raw = pending?.text ?: cachedRaw ?: e?.outboundJson.orEmpty()
+                val formatted = pretty(raw)
+                JsonEditLoaded(formatted, cachedRaw.orEmpty(), roots, rel)
+            }
+            if (disposed.get()) return@LaunchedEffect
+            if (data == null) {
+                // The row disappeared under us (deleted elsewhere): nothing to edit.
+                onBack()
+                return@LaunchedEffect
+            }
+            schemaRoots = data.schemaRoots
+            relaxations = data.relaxations
+            fallbackRaw = data.fallbackRaw
+            text = data.text
+            baseline = data.text
+            loaded = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logs.w(e)
+            val fallback = try {
+                withContext(Dispatchers.IO) {
+                    DataStore.profileCacheStore.getString(PROFILE_RAW_JSON_KEY).orEmpty()
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                ""
+            }
+            if (!disposed.get()) {
+                fallbackRaw = fallback
+                loadFailed = true
+                error = e.message ?: e.toString()
+            }
+        }
+    }
+
+    /** Validates and writes the text back: the protocol editor applies it on load, a raw profile is stored here. */
+    suspend fun commitInternal(value: String) {
+        try {
+            val obj = withContext(Dispatchers.IO) { JsonInput.parseObjectOrNull(value) }
+            if (obj == null || obj.isEmpty()) {
+                if (!disposed.get()) {
+                    busy = false
+                    error = invalidJson
+                }
+                return
+            }
+            if (!fromRaw) {
+                // The parent editor applies the text through its own outbound type: refuse anything parseFromJson rejects
+                // so a bad object never falls back to the old outbound and overwrites the user's JSON.
+                val parsed = withContext(Dispatchers.IO) {
+                    val target = ProtocolBindings.create(type) ?: return@withContext false
+                    try {
+                        target.parseFromJson(obj)
+                    } catch (e: Exception) {
+                        Logs.w(e)
+                        false
                     }
                 }
-                val raw = pending?.text
-                    ?: DataStore.profileCacheStore.getString(PROFILE_RAW_JSON_KEY)
-                    ?: e?.outboundJson.orEmpty()
-                text = pretty(raw)
-                baseline = text
-                loaded = true
-            } catch (e: Exception) {
-                Logs.w(e)
-                withContext(Dispatchers.Main) { error = e.message ?: e.toString() }
+                if (!parsed) {
+                    if (!disposed.get()) {
+                        busy = false
+                        error = invalidJson
+                    }
+                    return
+                }
+            }
+            withContext(Dispatchers.IO) {
+                DataStore.profileCacheStore.putString(PROFILE_RAW_JSON_KEY, value)
+            }
+            if (fromRaw && profileId > 0) {
+                // The name stays when the JSON carries no tag (RawJsonEditorPage's own Apply does the same).
+                val saved = withContext(Dispatchers.IO) {
+                    val e = ProfileManager.getProfile(profileId) ?: return@withContext false
+                    saveRawJsonProfile(profileId, type, e, e.name.orEmpty(), obj)
+                }
+                if (!saved) {
+                    if (!disposed.get()) {
+                        busy = false
+                        error = context.getString(R.string.grp_missing_profile, profileId)
+                    }
+                    return
+                }
+                withContext(Dispatchers.IO) { DataStore.dirty = false }
+            } else {
+                // Not stored yet: RawJsonEditorPage's own Save writes a new raw profile, the protocol editor's
+                // Save writes a new protocol one.
+                JsonEditResult.put(profileId, value, dirty = true)
+            }
+            if (disposed.get()) {
+                busy = false
+                return
+            }
+            busy = false
+            onSaved()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logs.w(e)
+            if (!disposed.get()) {
+                busy = false
+                error = e.message ?: e.toString()
             }
         }
     }
 
     /** Writes the text back: the protocol editor applies it on load, a raw profile is stored right here. */
     fun commit(value: String) {
+        if (busy) return
         busy = true
-        runOnDefaultDispatcher {
-            try {
-                val obj = JsonInput.parseObjectOrNull(value)
-                if (obj == null || obj.isEmpty()) {
-                    withContext(Dispatchers.Main) {
-                        busy = false
-                        error = invalidJson
-                    }
-                    return@runOnDefaultDispatcher
-                }
-                DataStore.profileCacheStore.putString(PROFILE_RAW_JSON_KEY, value)
-                if (fromRaw && profileId > 0) {
-                    // The name stays when the JSON carries no tag (RawJsonEditorPage's own Apply does the same).
-                    val e = ProfileManager.getProfile(profileId)
-                    saveRawJsonProfile(profileId, type, e, e?.name.orEmpty(), obj)
-                    DataStore.dirty = false
-                } else {
-                    // Not stored yet: RawJsonEditorPage's own Save writes a new raw profile, the protocol editor's
-                    // Save writes a new protocol one.
-                    JsonEditResult.put(profileId, value, dirty = true)
-                }
-                withContext(Dispatchers.Main) { onSaved() }
-            } catch (e: Exception) {
-                Logs.w(e)
-                withContext(Dispatchers.Main) {
-                    busy = false
-                    error = e.message ?: e.toString()
-                }
-            }
-        }
+        scope.launch { commitInternal(value) }
     }
 
     /**
@@ -229,34 +312,52 @@ fun JsonEditPage(
      * had pending survive the reload, and its Save state is the one it had before.
      */
     fun close() {
-        if (loaded) JsonEditResult.put(profileId, baseline, entryDirty)
+        if (loaded) {
+            JsonEditResult.put(profileId, baseline, entryDirty)
+        } else if (loadFailed) {
+            // The load failed before baseline existed: hand back the pending raw text so the parent's form edits are not lost.
+            JsonEditResult.put(profileId, fallbackRaw, entryDirty)
+        }
         onBack()
     }
 
     /** JsonEditorActivity's save: syntax blocks, schema problems ask, an unchanged text is just a close. */
     fun save() {
-        if (busy) return
+        if (busy || !loaded) return
         val current = text
         if (current == baseline) {
             close()
             return
         }
-        val obj = JsonInput.parseObjectOrNull(current)
-        if (obj == null || obj.isEmpty()) {
-            error = invalidJson
-            return
-        }
         busy = true
-        runOnDefaultDispatcher {
+        scope.launch {
             try {
-                val errors = schemaErrorCount(context, current, schemaRoots, relaxations)
-                withContext(Dispatchers.Main) {
-                    busy = false
-                    if (errors > 0) saveAnyway = errors else commit(current)
+                val obj = withContext(Dispatchers.IO) { JsonInput.parseObjectOrNull(current) }
+                if (obj == null || obj.isEmpty()) {
+                    if (!disposed.get()) {
+                        busy = false
+                        error = invalidJson
+                    }
+                    return@launch
                 }
+                val errors = withContext(Dispatchers.IO) {
+                    schemaErrorCount(context, current, schemaRoots, relaxations)
+                }
+                if (disposed.get()) {
+                    busy = false
+                    return@launch
+                }
+                if (errors > 0) {
+                    saveAnyway = errors
+                    busy = false
+                } else {
+                    commitInternal(current)
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Logs.w(e)
-                withContext(Dispatchers.Main) {
+                if (!disposed.get()) {
                     busy = false
                     error = e.message ?: e.toString()
                 }
@@ -265,8 +366,13 @@ fun JsonEditPage(
     }
 
     val dirty = loaded && text != baseline
-    val requestBack: () -> Unit = { if (dirty) confirmDiscard = true else close() }
-    BackHandler(enabled = loaded) { requestBack() }
+    val requestBack: () -> Unit = {
+        if (!busy && (loaded || loadFailed)) {
+            if (dirty) confirmDiscard = true else close()
+        }
+    }
+    // Swallow back while loading (or on a failed load) so the parent's pending edits are never dropped.
+    BackHandler(enabled = true) { requestBack() }
 
     CouiPage(
         title = stringResource(R.string.edit_as_json),
@@ -320,8 +426,10 @@ fun JsonEditPage(
                     title = stringResource(R.string.unsaved_changes_prompt),
                     items = listOf(stringResource(R.string.save), stringResource(R.string.discard)),
                     onPick = { i ->
-                        confirmDiscard = false
-                        if (i == 0) save() else close()
+                        if (!busy) {
+                            confirmDiscard = false
+                            if (i == 0) save() else close()
+                        }
                     },
                     onDismiss = { confirmDiscard = false },
                 )

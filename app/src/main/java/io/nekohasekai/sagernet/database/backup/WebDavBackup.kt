@@ -80,10 +80,16 @@ class WebDavBackup private constructor(private val base: HttpUrl, private val se
         if (user.isEmpty() && password.isEmpty()) null else Credentials.basic(user, password, Charsets.UTF_8)
     }
 
-    /** Direct; net_insecure lets self-signed and private-CA servers through, as on desktop. */
-    private val client = newHttpClient(viaProxy = false, allowInsecure = DataStore.netInsecure, timeoutSeconds = 60)
+    /**
+     * Direct. WebDAV credentials and backup files never inherit net_insecure: unless HTTPS is required
+     * and the certificate verified, a hostile network could read the credentials or replace a backup.
+     * Redirects are refused too so a 30x cannot move an authenticated request to another scheme/host.
+     */
+    private val client = newHttpClient(viaProxy = false, allowInsecure = false, timeoutSeconds = 60)
         .newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
     /** For PROPFIND, MKCOL, PUT and DELETE: a followed 301/302 may turn into a GET. */
@@ -471,14 +477,23 @@ class WebDavBackup private constructor(private val base: HttpUrl, private val se
             "<d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/>" +
             "<d:getetag/></d:prop></d:propfind>"
 
-        /** The configured server, or null when there is none. */
+        /**
+         * The configured server, or null when there is none. WebDAV carries Basic-auth credentials and
+         * full backup files, so only an https:// server is accepted; plain http:// would expose the
+         * password and let a network client tamper with a restore. TLS verification is always on
+         * (net_insecure is deliberately ignored for WebDAV).
+         */
         fun configured(): WebDavBackup? {
             val server = DataStore.webdavServer?.trim().orEmpty()
             if (server.isEmpty()) return null
-            if (!server.startsWith("http://", true) && !server.startsWith("https://", true)) {
-                throw IOException("Invalid server URL: must start with http:// or https://")
+            if (server.startsWith("http://", true)) {
+                throw IOException(app.getString(R.string.webdav_https_required))
             }
-            val base = server.toHttpUrlOrNull() ?: throw IOException("Invalid server URL: $server")
+            if (!server.startsWith("https://", true)) {
+                throw IOException(app.getString(R.string.webdav_https_prefix))
+            }
+            val base = server.toHttpUrlOrNull() ?: throw IOException(app.getString(R.string.webdav_invalid_url, server))
+            if (!base.isHttps) throw IOException(app.getString(R.string.webdav_https_required))
             val path = DataStore.webdavPath?.trim('/')?.takeIf { it.isNotBlank() } ?: "Throne"
             return WebDavBackup(base, path.split('/').filter { it.isNotBlank() })
         }

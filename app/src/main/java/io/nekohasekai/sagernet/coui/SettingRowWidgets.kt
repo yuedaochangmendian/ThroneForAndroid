@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.preference.PreferenceDataStore
 import io.github.suqi8.coui.kmp.basic.BasicComponent
@@ -28,6 +30,7 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsRegistry
+import io.nekohasekai.sagernet.outbound.config.DnsServers
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 
 @Composable
@@ -82,8 +85,13 @@ internal fun SettingTextDialog(
     var error by remember { mutableStateOf<String?>(null) }
     val cancel = stringResource(android.R.string.cancel)
     val ok = stringResource(android.R.string.ok)
+    val password = SettingsBehavior.isPassword(row.key)
     val invalid = stringResource(R.string.invalid_value, value)
-    val keyboard = if (numeric) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default
+    val keyboard = when {
+        password -> KeyboardOptions(keyboardType = KeyboardType.Password)
+        numeric || SettingsBehavior.isNumeric(row.key) -> KeyboardOptions(keyboardType = KeyboardType.Number)
+        else -> KeyboardOptions.Default
+    }
     CouiOverlayDialog(
         title = row.title,
         summary = error ?: row.dialogMessage ?: row.summary,
@@ -98,6 +106,12 @@ internal fun SettingTextDialog(
                         onValueChange = { value = it; error = null },
                         title = row.title,
                         keyboardOptions = keyboard,
+                        showPasswordToggle = password,
+                        visualTransformation = if (password) {
+                            PasswordVisualTransformation()
+                        } else {
+                            VisualTransformation.None
+                        },
                     )
                 }
             }
@@ -108,18 +122,16 @@ internal fun SettingTextDialog(
             positive = DialogButtonBarAction(
                 text = ok, recommended = true,
                 onClick = {
-                    val text = value.trim()
                     val key = row.key
-                    if (VirtualSettings.handles(key)) {
+                    val text = if (password) value else value.trim()
+                    val problem = SettingsBehavior.validate(row, value)
+                    if (problem != null) {
+                        error = problem
+                    } else if (key != null && VirtualSettings.handles(key)) {
                         // Validate only; the caller's onSave performs the single write.
-                        if (VirtualSettings.accepts(key!!, text)) onSave(text) else error = invalid
+                        if (VirtualSettings.accepts(key, text)) onSave(text) else error = invalid
                     } else {
-                        val setting = SettingsRegistry.find(key.orEmpty())
-                        if (numeric && setting != null && !setting.accepts(text)) {
-                            error = invalid
-                        } else {
-                            onSave(text)
-                        }
+                        onSave(text)
                     }
                 },
             ),
@@ -177,16 +189,17 @@ internal fun SettingDnsDialog(
     onSave: (String) -> Unit,
 ) {
     var value by remember(row.key) { mutableStateOf(SettingValues.textValue(row)) }
+    var error by remember { mutableStateOf<String?>(null) }
     val cancel = stringResource(android.R.string.cancel)
     val ok = stringResource(android.R.string.ok)
     val hint = stringResource(R.string.dns_server_list_race)
     CouiOverlayDialog(
         title = row.title,
-        summary = row.dialogMessage ?: row.summary,
+        summary = error ?: row.dialogMessage ?: row.summary,
         onDismissRequest = onDismiss,
         customContent = {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                CouiMultilineField(value = value, onValueChange = { value = it }, label = row.title)
+                CouiMultilineField(value = value, onValueChange = { value = it; error = null }, label = row.title)
                 Text(
                     text = hint,
                     style = COUITheme.textStyles.caption,
@@ -200,8 +213,21 @@ internal fun SettingDnsDialog(
             positive = DialogButtonBarAction(
                 text = ok, recommended = true,
                 onClick = {
-                    val servers = value.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
-                    onSave(servers.distinct().joinToString(",")); onDismiss()
+                    val normalized = DnsServers.normalizeDnsAddressList(value.replace('\n', ','))
+                    val problem = SettingsBehavior.validate(row, normalized)
+                    if (problem != null) {
+                        error = problem
+                    } else {
+                        val before = SettingValues.textValue(row)
+                        if (normalized != before) {
+                            if (row.key == SettingsRegistry.REMOTE_DNS.key) {
+                                io.nekohasekai.sagernet.database.DnsServerHistory.rememberRemote(normalized)
+                            } else if (row.key == SettingsRegistry.DIRECT_DNS.key) {
+                                io.nekohasekai.sagernet.database.DnsServerHistory.rememberDirect(normalized)
+                            }
+                        }
+                        onSave(normalized); onDismiss()
+                    }
                 },
             ),
         )
@@ -242,8 +268,8 @@ internal fun SettingJsonDialog(
                 text = ok, recommended = true,
                 onClick = {
                     val text = value.trim()
-                    val valid = text.isEmpty() || JsonInput.parseValue(text) != null
-                    if (valid) onSave(text) else error = invalid
+                    val problem = SettingsBehavior.validate(row, text)
+                    if (problem == null) onSave(text) else error = problem
                 },
             ),
         )
@@ -293,8 +319,11 @@ internal fun SettingUrlTestDialog(
                 onClick = {
                     val c = concurrent.trim().toIntOrNull()
                     val t = timeout.trim().toIntOrNull()
+                    val urlProblem = if (row.key != null) SettingsBehavior.validate(row, url) else null
                     if (url.isBlank() || c == null || c !in 1..499 || t == null || t < 0) {
                         error = invalid
+                    } else if (urlProblem != null) {
+                        error = urlProblem
                     } else {
                         onSave(url.trim(), c, t); onDismiss()
                     }

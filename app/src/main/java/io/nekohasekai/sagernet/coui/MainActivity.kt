@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,8 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.suqi8.coui.kmp.basic.Scaffold
 import io.github.suqi8.coui.kmp.effect.LocalCOUIMaterialEffectEnabled
 import io.github.suqi8.coui.kmp.nav.core.NavController
@@ -35,30 +38,39 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.RouteManager
+import io.nekohasekai.sagernet.database.SendHwid
 import io.nekohasekai.sagernet.database.SettingsMapper
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.backup.BackupEntry
 import io.nekohasekai.sagernet.database.backup.BackupExport
 import io.nekohasekai.sagernet.database.backup.BackupRestore
+import io.nekohasekai.sagernet.database.backup.ThrBackup
 import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.outbound.`import`.ProfileImport
+import io.nekohasekai.sagernet.outbound.`import`.ReportAction
 import io.nekohasekai.sagernet.ui.BackupFragment
 import io.nekohasekai.sagernet.ui.MessageStore
 import io.nekohasekai.sagernet.ui.SaveDocument
 import io.nekohasekai.sagernet.ui.SubscribeFlows
 import io.nekohasekai.sagernet.ui.VpnRequestActivity
 import io.nekohasekai.sagernet.ui.WifiPermissionFlow
+import io.nekohasekai.sagernet.ui.profiles.GroupFields
 import io.nekohasekai.sagernet.utils.AlwaysOnVpn
 import io.nekohasekai.sagernet.utils.AppShortcuts
 import io.nekohasekai.sagernet.utils.BatteryOptimizations
 import io.nekohasekai.sagernet.utils.OemBackground
 import io.nekohasekai.sagernet.utils.PlatformNotifications
 import io.nekohasekai.sagernet.utils.WifiStateAccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
 
 /**
  * The single Compose activity: COUITheme + coui-nav over the existing core. The View fragments are gone;
@@ -84,22 +96,44 @@ class MainActivity : FragmentActivity() {
     /** A profile link opened from outside, awaiting the import confirmation: display name to the link. */
     private var pendingProfileImport by mutableStateOf<Pair<String, String>?>(null)
 
+    /** An external SEND/VIEW payload (text, file(s) or link) awaiting the confirmation preview. */
+    private var pendingExternalImport by mutableStateOf<ExternalImportDraft?>(null)
+
+    private data class ExternalImportDraft(
+        val kind: String,
+        val values: List<String>,
+        val summary: String,
+    )
+
+    /** An externally opened backup URI; it is parsed off the main thread and confirmed on the Backup page. */
+    private var pendingBackupUri by mutableStateOf<Uri?>(null)
+    private var pendingBackupLoaded by mutableStateOf<BackupRestore.Loaded?>(null)
+    private var backupBusy by mutableStateOf(false)
+    private var backupBusyText by mutableStateOf<String?>(null)
+    private var backupRestoreInProgress = false
+    private var backupCreateInProgress = false
+    private var backupResultMessage by mutableStateOf<String?>(null)
+    private var backupResultRestart by mutableStateOf(false)
+    private var pendingOpenBackup by mutableStateOf(false)
+
     /** The notification's switch action opened the picker: picking a profile leaves the app again. */
     private var pendingSwitchFinish = false
+
+    /** A subscription-defined popup report awaiting the user; app-scoped so page changes never swallow it. */
+    private var pendingSubscriptionReport by mutableStateOf<SubscriptionReportUi?>(null)
+    private var subscriptionReloadPrompt by mutableStateOf(false)
+
+    private data class SubscriptionReportUi(
+        val title: String,
+        val text: String,
+        val actions: List<ReportAction>,
+    )
 
     /** A navigation intent that arrived before the first composition. */
     private var pendingNavigation: Intent? = null
 
     private val backupCreate = registerForActivityResult(SaveDocument("application/octet-stream")) { uri ->
-        if (uri != null) runOnDefaultDispatcher {
-            try {
-                contentResolver.openOutputStream(uri)?.use { out ->
-                    BackupExport.write(
-                        BackupExport.Selection(true, true, true, true), out
-                    )
-                }
-            } catch (e: Exception) { Logs.w(e) }
-        }
+        if (uri != null) createBackupTo(uri)
     }
 
     /** The SAF picker of the one-time unsupported-profile cleanup's automatic backup. */
@@ -108,16 +142,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private val backupRestore = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) runOnDefaultDispatcher {
-            try {
-                contentResolver.openInputStream(uri)?.use { input ->
-                    val loaded = BackupRestore.load(input)
-                    val choice = BackupRestore.available(loaded.contents)
-                    BackupRestore.restore(loaded, choice)
-                    loaded.discard()
-                }
-            } catch (e: Exception) { Logs.w(e) }
-        }
+        if (uri != null) requestBackupRestore(uri, navigate = false)
     }
 
     private val importFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -135,9 +160,30 @@ class MainActivity : FragmentActivity() {
         MessageStore.setCurrentActivity(this)
         ServiceBridge.install()
         CouiAppearance.install()
+        restoreInstance(savedInstanceState)
 
         wifiFlow = WifiPermissionFlow(this)
-        firstStart = CouiFirstStart(this) { pendingNav?.push(Route.General) }
+        firstStart = CouiFirstStart(this)
+        firstStart.restorePrompt(savedInstanceState)
+
+        // Subscription refresh reports belong to the app, not to one page: the store queues them even while
+        // the activity is stopped, and this collector drains the queue once the UI is started again.
+        SubscriptionQueueStore.install()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                SubscriptionQueueStore.uiReports.collect { reports ->
+                    val report = reports.firstOrNull() ?: return@collect
+                    try {
+                        handleSubscriptionReport(report)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Logs.w(e)
+                    }
+                    SubscriptionQueueStore.consumeReport(report)
+                }
+            }
+        }
 
         setContent {
             val mode = rememberCouiSchemeMode()
@@ -166,7 +212,111 @@ class MainActivity : FragmentActivity() {
                 wifiFlow.run()
             }
             runOnDefaultDispatcher { AppShortcuts.publish(applicationContext) }
+        } else {
+            // A confirmed restore was interrupted by rotation? The pending URI is still saved and
+            // gets parsed again; a dialog that was already showing is restored from the bundle.
+            pendingBackupUri?.let { uri ->
+                pendingBackupUri = null
+                requestBackupRestore(uri, navigate = false)
+            }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_PENDING_IMPORT_URL, pendingImportUrl)
+        outState.putBoolean(KEY_PENDING_FIRST_CONNECT, pendingFirstConnect)
+        outState.putBoolean(KEY_PENDING_PICK_TYPE, pendingPickType)
+        outState.putBoolean(KEY_PENDING_ADD_SUBSCRIPTION, pendingAddSubscription)
+        outState.putBoolean(KEY_PENDING_SWITCH_FINISH, pendingSwitchFinish)
+        outState.putBoolean(KEY_PENDING_OPEN_BACKUP, pendingOpenBackup)
+        pendingProtocolEdit?.let {
+            outState.putLong(KEY_PROTOCOL_ID, it.first)
+            outState.putString(KEY_PROTOCOL_TYPE, it.second)
+        }
+        pendingRawJsonEdit?.let {
+            outState.putLong(KEY_RAW_ID, it.first)
+            outState.putString(KEY_RAW_TYPE, it.second)
+        }
+        pendingProfileImport?.let {
+            outState.putString(KEY_PROFILE_NAME, it.first)
+            outState.putString(KEY_PROFILE_LINK, it.second)
+        }
+        pendingExternalImport?.let {
+            outState.putString(KEY_EXTERNAL_KIND, it.kind)
+            outState.putString(KEY_EXTERNAL_SUMMARY, it.summary)
+            // Large shared text would exceed the Binder transaction limit if put in the saved-state Bundle.
+            if (it.values.sumOf { value -> value.length } > MAX_PERSISTED_EXTERNAL_CHARS) {
+                runCatching { writeExternalValues(it.values) }.getOrNull()?.let { path ->
+                    outState.putString(KEY_EXTERNAL_VALUES_FILE, path)
+                }
+            } else {
+                outState.putStringArrayList(KEY_EXTERNAL_VALUES, ArrayList(it.values))
+            }
+        }
+        pendingBackupUri?.let { outState.putString(KEY_PENDING_BACKUP_URI, it.toString()) }
+        backupResultMessage?.let { outState.putString(KEY_BACKUP_RESULT, it) }
+        outState.putBoolean(KEY_BACKUP_RESULT_RESTART, backupResultRestart)
+        pendingSubscriptionReport?.let { report ->
+            outState.putString(KEY_SUBSCRIPTION_REPORT_TITLE, report.title)
+            outState.putString(KEY_SUBSCRIPTION_REPORT_TEXT, report.text)
+            outState.putString(KEY_SUBSCRIPTION_REPORT_ACTIONS, ReportAction.toJson(report.actions))
+        }
+        outState.putBoolean(KEY_SUBSCRIPTION_RELOAD_PROMPT, subscriptionReloadPrompt)
+        pendingNavigation?.let { outState.putParcelable(KEY_PENDING_NAVIGATION, it) }
+        firstStart.savePrompt(outState)
+    }
+
+    private fun restoreInstance(state: Bundle?) {
+        if (state == null) return
+        pendingImportUrl = state.getBoolean(KEY_PENDING_IMPORT_URL, false)
+        pendingFirstConnect = state.getBoolean(KEY_PENDING_FIRST_CONNECT, false)
+        pendingPickType = state.getBoolean(KEY_PENDING_PICK_TYPE, false)
+        pendingAddSubscription = state.getBoolean(KEY_PENDING_ADD_SUBSCRIPTION, false)
+        pendingSwitchFinish = state.getBoolean(KEY_PENDING_SWITCH_FINISH, false)
+        pendingOpenBackup = state.getBoolean(KEY_PENDING_OPEN_BACKUP, false)
+        if (state.containsKey(KEY_PROTOCOL_TYPE)) {
+            pendingProtocolEdit = state.getLong(KEY_PROTOCOL_ID) to (state.getString(KEY_PROTOCOL_TYPE) ?: "")
+        }
+        if (state.containsKey(KEY_RAW_TYPE)) {
+            pendingRawJsonEdit = state.getLong(KEY_RAW_ID) to (state.getString(KEY_RAW_TYPE) ?: "")
+        }
+        state.getString(KEY_PROFILE_NAME)?.let { name ->
+            state.getString(KEY_PROFILE_LINK)?.let { link ->
+                pendingProfileImport = name to link
+            }
+        }
+        state.getString(KEY_EXTERNAL_KIND)?.let { kind ->
+            val values = state.getStringArrayList(KEY_EXTERNAL_VALUES)
+                ?: state.getString(KEY_EXTERNAL_VALUES_FILE)?.let { path ->
+                    readExternalValues(path)?.also { runCatching { File(path).delete() } }
+                }
+            val summary = state.getString(KEY_EXTERNAL_SUMMARY).orEmpty()
+            if (!values.isNullOrEmpty()) pendingExternalImport = ExternalImportDraft(kind, values, summary)
+        }
+        pendingBackupUri = state.getString(KEY_PENDING_BACKUP_URI)?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        backupResultMessage = state.getString(KEY_BACKUP_RESULT)
+        backupResultRestart = state.getBoolean(KEY_BACKUP_RESULT_RESTART, false)
+        state.getString(KEY_SUBSCRIPTION_REPORT_TITLE)?.let { title ->
+            pendingSubscriptionReport = SubscriptionReportUi(
+                title = title,
+                text = state.getString(KEY_SUBSCRIPTION_REPORT_TEXT).orEmpty(),
+                actions = ReportAction.fromJson(state.getString(KEY_SUBSCRIPTION_REPORT_ACTIONS)),
+            )
+        }
+        subscriptionReloadPrompt = state.getBoolean(KEY_SUBSCRIPTION_RELOAD_PROMPT, false)
+        @Suppress("DEPRECATION")
+        pendingNavigation = state.getParcelable(KEY_PENDING_NAVIGATION)
+    }
+
+    override fun onDestroy() {
+        if (!isChangingConfigurations || !backupBusy) {
+            // A parsed-but-unconfirmed backup owns a temporary database; drop it. The URI itself is
+            // in the saved state, so rotation re-parses it for the still-open confirmation dialog.
+            pendingBackupLoaded?.discard()
+            pendingBackupLoaded = null
+        }
+        super.onDestroy()
     }
 
     /** The nav controller of the current composition, for the activity-level flows (first start, imports). */
@@ -183,6 +333,12 @@ class MainActivity : FragmentActivity() {
             pendingNavigation?.let {
                 pendingNavigation = null
                 handleNavigationIntent(it)
+            }
+        }
+        LaunchedEffect(nav, pendingOpenBackup) {
+            if (pendingOpenBackup) {
+                pendingOpenBackup = false
+                nav.push(Route.Backup)
             }
         }
         // A connection started elsewhere (notification, tile, widget) clears the denied notice too.
@@ -294,6 +450,59 @@ class MainActivity : FragmentActivity() {
                     SubscribeFlows.importText(this@MainActivity, importConfirm.second)
                 },
                 onDismiss = { pendingProfileImport = null },
+            )
+        }
+        val externalImport = pendingExternalImport
+        if (externalImport != null) {
+            CouiConfirmDialog(
+                show = true,
+                title = stringResource(R.string.validation_import_title),
+                summary = externalImport.summary,
+                confirmText = stringResource(R.string.yes),
+                cancelText = stringResource(android.R.string.cancel),
+                onConfirm = {
+                    pendingExternalImport = null
+                    executeExternalImport(externalImport)
+                },
+                onDismiss = { pendingExternalImport = null },
+            )
+        }
+        val subscriptionReport = pendingSubscriptionReport
+        if (subscriptionReport != null) {
+            SubscriptionReportOverlay(
+                title = subscriptionReport.title,
+                text = subscriptionReport.text,
+                actions = subscriptionReport.actions,
+                onAction = { action ->
+                    pendingSubscriptionReport = null
+                    performSubscriptionReportAction(action)
+                },
+                onDismiss = { pendingSubscriptionReport = null },
+            )
+        }
+        if (subscriptionReloadPrompt) {
+            CouiConfirmDialog(
+                show = true,
+                title = stringResource(R.string.need_reload),
+                confirmText = stringResource(R.string.apply),
+                cancelText = stringResource(android.R.string.cancel),
+                onConfirm = {
+                    subscriptionReloadPrompt = false
+                    if (DataStore.serviceState.started) ServiceBridge.reload()
+                },
+                onDismiss = { subscriptionReloadPrompt = false },
+            )
+        }
+        val backupResult = backupResultMessage
+        if (backupResult != null) {
+            CouiConfirmDialog(
+                show = true,
+                title = stringResource(R.string.settings_backup),
+                summary = backupResult,
+                confirmText = stringResource(android.R.string.ok),
+                cancelText = null,
+                onConfirm = { dismissBackupResult() },
+                onDismiss = { dismissBackupResult() },
             )
         }
         val importClipboard: () -> Unit = {
@@ -493,26 +702,238 @@ class MainActivity : FragmentActivity() {
                 }
                 entry<Route.Backup> {
                     BackupPage(
-                        onBack = { nav.pop() },
-                        onCreate = { backupCreate.launch(BackupFragment.fileName()) },
-                        onRestore = { backupRestore.launch(arrayOf("*/*")) },
+                        onBack = {
+                            if (!backupRestoreInProgress) {
+                                cancelPendingBackup()
+                                nav.pop()
+                            }
+                        },
+                        onCreate = {
+                            if (!backupBusy) {
+                                try {
+                                    backupCreate.launch(BackupFragment.fileName())
+                                } catch (e: Exception) {
+                                    Logs.w(e)
+                                    backupResultMessage = getString(R.string.backup_failed, e.readableMessage)
+                                    backupResultRestart = false
+                                }
+                            }
+                        },
+                        onRestore = {
+                            if (!backupBusy) {
+                                try {
+                                    backupRestore.launch(arrayOf("*/*"))
+                                } catch (e: Exception) {
+                                    Logs.w(e)
+                                    backupResultMessage = getString(R.string.backup_restore_failed, e.readableMessage)
+                                    backupResultRestart = false
+                                }
+                            }
+                        },
                         onWebDav = { nav.push(Route.WebDav) },
+                        busy = backupBusy,
+                        busyText = backupBusyText,
+                        pendingRestore = pendingBackupLoaded,
+                        onConfirmRestore = { choice -> confirmBackupRestore(choice) },
+                        onCancelRestore = { cancelPendingBackup() },
                     )
                 }
                 entry<Route.WebDav> { WebDavPage(onBack = { nav.pop() }) }
                 entry<Route.About> { AboutPage(onBack = { nav.pop() }) }
                 entry<Route.ProfileSelect> {
-                    ProfileSelectPage(onDone = {
-                        nav.pop()
-                        // Opened by the notification's switch action: leave the app once a profile is picked.
-                        if (pendingSwitchFinish) {
+                    ProfileSelectPage(
+                        onDone = {
+                            nav.pop()
+                            // Opened by the notification's switch action: leave the app once a profile is picked.
+                            if (pendingSwitchFinish) {
+                                pendingSwitchFinish = false
+                                moveTaskToBack(true)
+                            }
+                        },
+                        onBack = {
                             pendingSwitchFinish = false
-                            moveTaskToBack(true)
-                        }
-                    })
+                            nav.pop()
+                        },
+                    )
                 }
             }
         }
+    }
+
+    // ------------------------------------------------------------------------------------------------ backups
+
+    private fun createBackupTo(uri: Uri) {
+        if (backupBusy) return
+        backupBusy = true
+        backupCreateInProgress = true
+        backupBusyText = getString(R.string.backup_creating)
+        val selection = BackupExport.Selection(true, true, true, true)
+        lifecycleScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        BackupExport.write(selection, out)
+                    } ?: error("cannot write $uri")
+                }
+            }
+            backupCreateInProgress = false
+            if (isFinishing || isDestroyed) return@launch
+            backupBusy = false
+            backupBusyText = null
+            result.onSuccess {
+                val included = listOf(
+                    R.string.backup_part_profiles, R.string.backup_part_routes,
+                    R.string.backup_part_settings, R.string.backup_part_ip_lists,
+                ).joinToString(", ") { getString(it) }
+                backupResultMessage = getString(R.string.backup_created, included)
+                backupResultRestart = false
+            }.onFailure {
+                Logs.w(it)
+                backupResultMessage = getString(R.string.backup_failed, BackupCoordinator.describeRestoreFailure(it))
+                backupResultRestart = false
+            }
+        }
+    }
+
+    /**
+     * Starts parsing [uri] into the pending restore confirmation. External backup URIs also open the
+     * Backup page; a repeated URI while one is already pending/parsing is ignored (no duplicate flow).
+     */
+    private fun requestBackupRestore(uri: Uri, navigate: Boolean) {
+        if (uri.scheme?.lowercase() != "content") {
+            notifyImportProblem(getString(R.string.external_import_backup_content_only))
+            return
+        }
+        if (pendingBackupUri == uri && (backupBusy || pendingBackupLoaded != null)) {
+            if (navigate) openBackupPage()
+            return
+        }
+        if (backupBusy) {
+            notifyImportProblem(getString(R.string.restore_in_progress))
+            return
+        }
+        pendingBackupLoaded?.discard()
+        pendingBackupLoaded = null
+        pendingBackupUri = uri
+        backupBusy = true
+        backupBusyText = getString(R.string.backup_reading)
+        if (navigate) openBackupPage()
+        lifecycleScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        BackupRestore.load(input)
+                    } ?: error("cannot read $uri")
+                }
+            }
+            if (pendingBackupUri != uri) {
+                loaded.onSuccess { it.discard() }
+                return@launch
+            }
+            if (isFinishing || isDestroyed) {
+                loaded.onSuccess { it.discard() }
+                return@launch
+            }
+            backupBusy = false
+            backupBusyText = null
+            loaded.onSuccess { value ->
+                if (!BackupRestore.available(value.contents).any()) {
+                    value.discard()
+                    pendingBackupUri = null
+                    backupResultMessage = getString(R.string.backup_error_nothing)
+                    backupResultRestart = false
+                } else {
+                    pendingBackupLoaded = value
+                }
+            }.onFailure { e ->
+                Logs.w(e)
+                pendingBackupUri = null
+                backupResultMessage = BackupCoordinator.restoreFailure(this@MainActivity, e)
+                backupResultRestart = false
+            }
+        }
+    }
+
+    private fun openBackupPage() {
+        val nav = pendingNav
+        if (nav != null) nav.push(Route.Backup) else pendingOpenBackup = true
+    }
+
+    private fun confirmBackupRestore(choice: BackupRestore.Choice) {
+        val loaded = pendingBackupLoaded ?: return
+        pendingBackupLoaded = null
+        pendingBackupUri = null
+        if (!choice.any()) {
+            loaded.discard()
+            backupResultMessage = getString(R.string.backup_restore_select_part)
+            backupResultRestart = false
+            return
+        }
+        if (backupBusy) {
+            loaded.discard()
+            return
+        }
+        backupBusy = true
+        backupRestoreInProgress = true
+        backupBusyText = getString(R.string.backup_restoring)
+        lifecycleScope.launch {
+            var wasRunning = false
+            try {
+                withContext(Dispatchers.IO) {
+                    if (BackupCoordinator.isServiceRunning()) {
+                        wasRunning = true
+                        BackupCoordinator.stopServiceForRestore()
+                    }
+                }
+                val warnings = withContext(Dispatchers.IO) { BackupRestore.restore(loaded, choice) }
+                BackupCoordinator.applyRestoredState()
+                BackupCoordinator.restartAfterRestore(wasRunning)
+                backupRestoreInProgress = false
+                if (isFinishing || isDestroyed) return@launch
+                backupBusy = false
+                backupBusyText = null
+                backupResultMessage = if (warnings.isEmpty()) {
+                    getString(R.string.backup_restored)
+                } else {
+                    getString(R.string.backup_restored_warnings, warnings.joinToString("\n") { "• $it" })
+                }
+                backupResultRestart = true
+            } catch (e: CancellationException) {
+                runCatching { loaded.discard() }
+                BackupCoordinator.applyRestoredState()
+                BackupCoordinator.restartAfterRestore(wasRunning)
+                backupRestoreInProgress = false
+                throw e
+            } catch (e: Exception) {
+                Logs.w(e)
+                runCatching { loaded.discard() }
+                BackupCoordinator.restartAfterRestore(wasRunning)
+                backupRestoreInProgress = false
+                if (isFinishing || isDestroyed) return@launch
+                backupBusy = false
+                backupBusyText = null
+                backupResultMessage = BackupCoordinator.restoreFailure(this@MainActivity, e)
+                backupResultRestart = false
+            }
+        }
+    }
+
+    private fun cancelPendingBackup() {
+        pendingBackupUri = null
+        pendingBackupLoaded?.discard()
+        pendingBackupLoaded = null
+        // Never clear the busy flag of a create/restore that is still running; only cancel the pending parse.
+        if (!backupRestoreInProgress && !backupCreateInProgress) {
+            backupBusy = false
+            backupBusyText = null
+        }
+    }
+
+    private fun dismissBackupResult() {
+        backupResultMessage = null
+        val restart = backupResultRestart
+        backupResultRestart = false
+        if (restart) recreate()
     }
 
     /** Wi-Fi rules of the selected profile's routing ask for location access once before a start from here. */
@@ -586,42 +1007,282 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private class ImportRejected(message: String) : Exception(message)
+
+    private class InspectedUris(val backup: Uri?, val labels: List<String>)
+
+    private fun notifyImportProblem(message: String) {
+        if (isFinishing || isDestroyed) return
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun hasReadGrant(intent: Intent): Boolean =
+        (intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
+
+    /**
+     * External VIEW / SEND / SEND_MULTIPLE entrants. Nothing is imported directly: files and links are
+     * previewed and confirmed first, .thrbackup files open the Backup page's restore confirmation, and
+     * file:// URIs are refused. The old cross-activity importTexts extra is gone (the in-app scanner
+     * calls SubscribeFlows itself).
+     */
     private fun handleImportIntent(intent: Intent) {
-        intent.getStringArrayListExtra(EXTRA_IMPORT_TEXTS)?.let {
-            SubscribeFlows.importTexts(this, it)
-            return
-        }
         when (intent.action) {
-            Intent.ACTION_VIEW -> openLink(intent.data ?: return)
+            Intent.ACTION_VIEW -> {
+                val uri = intent.data ?: return
+                val scheme = uri.scheme?.lowercase()
+                when (scheme) {
+                    "content" -> {
+                        if (!hasReadGrant(intent)) {
+                            notifyImportProblem(getString(R.string.external_import_untrusted))
+                            return
+                        }
+                        inspectExternalUris(listOf(uri))
+                    }
+
+                    "file" -> notifyImportProblem(getString(R.string.external_import_untrusted))
+
+                    else -> {
+                        val link = uri.toString()
+                        // A throne://add profile link keeps its existing parse + import confirmation.
+                        if (scheme == "throne" && uri.host.equals("add", ignoreCase = true)) {
+                            runOnDefaultDispatcher { importProfile(uri) }
+                        } else {
+                            stageExternalImport(
+                                ExternalImportDraft(KIND_LINK, listOf(link), linkPreview(link))
+                            )
+                        }
+                    }
+                }
+            }
+
             Intent.ACTION_SEND -> {
                 @Suppress("DEPRECATION")
                 val stream = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-                if (stream != null) openFile(stream)
-                else intent.getStringExtra(Intent.EXTRA_TEXT)?.let { SubscribeFlows.importText(this, it) }
+                if (stream != null) {
+                    if (!hasReadGrant(intent)) {
+                        notifyImportProblem(getString(R.string.external_import_untrusted))
+                        return
+                    }
+                    inspectExternalUris(listOf(stream))
+                } else {
+                    val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+                        ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                    if (text != null) stageExternalText(text)
+                }
             }
+
             Intent.ACTION_SEND_MULTIPLE -> {
                 @Suppress("DEPRECATION")
                 val streams = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
-                if (streams.size == 1) openFile(streams[0]) else SubscribeFlows.importUris(this, streams)
+                if (streams.isNotEmpty()) {
+                    if (!hasReadGrant(intent)) {
+                        notifyImportProblem(getString(R.string.external_import_untrusted))
+                        return
+                    }
+                    inspectExternalUris(streams)
+                }
             }
         }
     }
 
-    private fun openLink(uri: Uri) {
-        val scheme = uri.scheme?.lowercase()
-        if (scheme == "content" || scheme == "file") return openFile(uri)
-        val link = uri.toString()
-        val wrapped = ProfileImport.unwrapSubscriptionLink(link)
-        if (!wrapped.none || scheme == "clash" || (scheme == "throne" && !uri.host.equals("add", ignoreCase = true))) {
-            SubscribeFlows.importText(this, link)
-        } else {
-            runOnDefaultDispatcher { importProfile(uri) }
+    private fun stageExternalImport(draft: ExternalImportDraft) {
+        val current = pendingExternalImport
+        if (current != null && current.kind == draft.kind && current.values == draft.values) return
+        pendingExternalImport = draft
+    }
+
+    /** Large confirmation payloads are parked in the cache directory instead of the saved-state Bundle. */
+    private fun externalValuesFile(): File = File(cacheDir, "pending_external_import.bin")
+
+    private fun writeExternalValues(values: List<String>): String {
+        val file = externalValuesFile()
+        DataOutputStream(file.outputStream().buffered()).use { out ->
+            out.writeInt(values.size)
+            for (value in values) {
+                val bytes = value.toByteArray(Charsets.UTF_8)
+                out.writeInt(bytes.size)
+                out.write(bytes)
+            }
+        }
+        return file.absolutePath
+    }
+
+    private fun readExternalValues(path: String): List<String>? = runCatching {
+        val file = File(path)
+        if (!file.exists() || file.length() > MAX_EXTERNAL_VALUES_FILE_BYTES) return null
+        if (file.canonicalFile.parentFile != cacheDir.canonicalFile) return null
+        DataInputStream(file.inputStream().buffered()).use { input ->
+            val count = input.readInt()
+            if (count !in 0..MAX_EXTERNAL_FILES) return null
+            val values = ArrayList<String>(count)
+            repeat(count) {
+                val length = input.readInt()
+                if (length !in 0..MAX_EXTERNAL_TEXT_BYTES) return null
+                val bytes = ByteArray(length)
+                input.readFully(bytes)
+                values.add(String(bytes, Charsets.UTF_8))
+            }
+            values
+        }
+    }.getOrNull()
+
+    private fun stageExternalText(raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty()) return
+        if (text.length > MAX_EXTERNAL_TEXT_CHARS) {
+            notifyImportProblem(getString(R.string.external_import_text_too_large))
+            return
+        }
+        val preview = buildString {
+            append(getString(R.string.external_import_source_shared_text))
+            append("\n").append(getString(R.string.external_import_preview_length, text.length))
+            append("\n\n").append(getString(R.string.external_import_preview_label)).append("\n")
+            append(text.take(240))
+            if (text.length > 240) append("…")
+        }
+        stageExternalImport(ExternalImportDraft(KIND_TEXT, listOf(text), preview))
+    }
+
+    private fun linkPreview(link: String): String = buildString {
+        append(getString(R.string.external_import_source_external_link))
+        append("\n\n")
+        append(link.take(300))
+        if (link.length > 300) append("…")
+    }
+
+    private fun queryDisplayName(uri: Uri): String? = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull()
+
+    private fun querySize(uri: Uri): Long? = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null
+        }
+    }.getOrNull() ?: runCatching {
+        contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length.takeIf { len -> len >= 0 } }
+    }.getOrNull()
+
+    /**
+     * Inspects shared file URIs off the main thread: rejects file://, missing grants, oversized files
+     * and too many items; a THRN magic opens the restore confirmation instead of a file import.
+     */
+    private fun inspectExternalUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        if (uris.size > MAX_EXTERNAL_FILES) {
+            notifyImportProblem(getString(R.string.external_import_too_many_files))
+            return
+        }
+        for (uri in uris) {
+            if (uri.scheme?.lowercase() != "content") {
+                notifyImportProblem(getString(R.string.external_import_untrusted))
+                return
+            }
+        }
+        lifecycleScope.launch {
+            val inspected = withContext(Dispatchers.IO) {
+                runCatching {
+                    val labels = ArrayList<String>()
+                    var backup: Uri? = null
+                    for (uri in uris) {
+                        val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: uri.toString()
+                        val magic = try {
+                            contentResolver.openInputStream(uri)?.use { ThrBackup.hasMagic(it) } == true
+                        } catch (e: Exception) {
+                            throw ImportRejected(e.readableMessage)
+                        }
+                        val size = querySize(uri)
+                        // Backups go to their own restore confirmation and may legitimately be large;
+                        // ordinary shared config files are capped more tightly than SubscribeFlows' 50 MB.
+                        if (!magic) {
+                            if (size != null && size > MAX_EXTERNAL_FILE_BYTES) {
+                                throw ImportRejected(getString(R.string.external_import_file_too_large, name))
+                            }
+                            if (size == null) {
+                                val tooLarge = try {
+                                    contentResolver.openInputStream(uri)?.use { input ->
+                                        val buffer = ByteArray(64 * 1024)
+                                        var total = 0L
+                                        while (true) {
+                                            val read = input.read(buffer)
+                                            if (read < 0) break
+                                            total += read
+                                            if (total > MAX_EXTERNAL_FILE_BYTES) return@use true
+                                        }
+                                        false
+                                    } ?: false
+                                } catch (e: Exception) {
+                                    throw ImportRejected(e.readableMessage)
+                                }
+                                if (tooLarge) throw ImportRejected(getString(R.string.external_import_file_too_large, name))
+                            }
+                        }
+                        if (magic) backup = uri
+                        labels += if (size != null && size >= 0) {
+                            "$name (${android.text.format.Formatter.formatShortFileSize(applicationContext, size)})"
+                        } else {
+                            name
+                        }
+                    }
+                    InspectedUris(backup, labels)
+                }
+            }
+            if (isFinishing || isDestroyed) return@launch
+            val result = inspected.getOrNull()
+            if (result == null) {
+                notifyImportProblem(
+                    inspected.exceptionOrNull()?.readableMessage ?: getString(R.string.external_import_untrusted)
+                )
+                return@launch
+            }
+            val backupUri = result.backup
+            if (backupUri != null) {
+                if (uris.size != 1) {
+                    notifyImportProblem(getString(R.string.external_import_backup_one_at_a_time))
+                } else if (BackupEntry.open(this@MainActivity, backupUri)) {
+                    val pending = BackupEntry.takePending() ?: backupUri
+                    requestBackupRestore(pending, navigate = true)
+                } else {
+                    notifyImportProblem(getString(R.string.external_import_backup_open_failed))
+                }
+                return@launch
+            }
+            val summary = buildString {
+                append(getString(R.string.external_import_source_shared_files))
+                append("\n").append(getString(R.string.external_import_preview_files, uris.size))
+                append("\n\n")
+                result.labels.take(5).forEach { append("• ").append(it).append('\n') }
+                if (result.labels.size > 5) {
+                    append(getString(R.string.external_import_preview_more, result.labels.size - 5))
+                }
+            }.trim()
+            stageExternalImport(
+                ExternalImportDraft(KIND_URIS, uris.map { it.toString() }, summary)
+            )
         }
     }
 
-    private fun openFile(uri: Uri) {
-        runOnDefaultDispatcher {
-            if (!BackupEntry.open(this@MainActivity, uri)) SubscribeFlows.importUris(this@MainActivity, listOf(uri))
+    private fun executeExternalImport(draft: ExternalImportDraft) {
+        when (draft.kind) {
+            KIND_TEXT -> draft.values.firstOrNull()?.let { SubscribeFlows.importText(this@MainActivity, it) }
+            KIND_URIS -> {
+                val uris = draft.values.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
+                if (uris.isNotEmpty()) SubscribeFlows.importUris(this@MainActivity, uris)
+            }
+
+            KIND_LINK -> draft.values.firstOrNull()?.let { executeExternalLink(it) }
+        }
+    }
+
+    private fun executeExternalLink(link: String) {
+        val uri = Uri.parse(link)
+        val scheme = uri.scheme?.lowercase()
+        val wrapped = ProfileImport.unwrapSubscriptionLink(link)
+        if (!wrapped.none || scheme == "clash" || (scheme == "throne" && !uri.host.equals("add", ignoreCase = true))) {
+            SubscribeFlows.importText(this@MainActivity, link)
+        } else {
+            runOnDefaultDispatcher { importProfile(uri) }
         }
     }
 
@@ -659,22 +1320,30 @@ class MainActivity : FragmentActivity() {
             }
             "settingsWarp" -> nav.push(Route.Warp)
             "dnsAdvanced" -> nav.push(Route.DnsAdvanced)
+            "dnsRouteOverride" -> nav.push(Route.RouteProfiles)
             "routeProfiles", "currentRouteProfile" -> nav.push(Route.RouteProfiles)
+            "service_check_services" -> io.nekohasekai.sagernet.ui.test.ServiceCheckSelector.show(this)
             "tunRestoreRanges" -> {
                 SettingsRegistry.VPN_PRIVATE_RANGES.write(
                     DataStore.configurationStore,
                     SettingsRegistry.DEFAULT_PRIVATE_RANGES,
                 )
-                SagerNet.reloadService()
+                SettingsBehavior.reloadIfRunning()
             }
             "tunRestoreAddresses" -> {
                 val registry = SettingsRegistry
                 registry.VPN_TUN_IPV4_CIDR.write(DataStore.configurationStore, registry.VPN_TUN_IPV4_CIDR.default)
                 registry.VPN_TUN_IPV6_CIDR.write(DataStore.configurationStore, registry.VPN_TUN_IPV6_CIDR.default)
-                SagerNet.reloadService()
+                SettingsBehavior.reloadIfRunning()
             }
-            else -> { /* fragment rows handled by their own pages */ }
+            else -> { /* rows handled by their own pages */ }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Keep the recents exclusion in step with the stored setting after returning from any page.
+        BackupCoordinator.applyHideFromRecentApps(this, DataStore.hideFromRecentApps)
     }
 
     /**
@@ -696,8 +1365,100 @@ class MainActivity : FragmentActivity() {
     private var pendingProtocolEdit by mutableStateOf<Pair<Long, String>?>(null)
     private var pendingRawJsonEdit by mutableStateOf<Pair<Long, String>?>(null)
 
+    /** Mirrors the legacy SubscriptionReportDialog.observe/handle behavior without depending on a View window. */
+    private suspend fun handleSubscriptionReport(report: SubscriptionClient.Report) {
+        when {
+            report.reload -> {
+                if (DataStore.serviceState.started) subscriptionReloadPrompt = true
+            }
+            report.error -> {
+                val message = report.text.ifBlank { report.title }
+                val groupName = if (report.gid > 0) {
+                    withContext(Dispatchers.IO) { GroupRepo.get(report.gid)?.displayName() }
+                } else {
+                    null
+                }
+                val shown = if (groupName != null) "$groupName: $message" else message
+                if (shown.isNotBlank()) Toast.makeText(this, shown, Toast.LENGTH_LONG).show()
+            }
+            report.popup -> {
+                val groupName = if (report.gid > 0) {
+                    withContext(Dispatchers.IO) { GroupRepo.get(report.gid)?.displayName() }
+                } else {
+                    null
+                }
+                val title = report.title.ifBlank { getString(R.string.grp_change_of, groupName.orEmpty()) }
+                pendingSubscriptionReport = SubscriptionReportUi(title, report.text, report.actions)
+            }
+            report.title.isEmpty() && report.text.isNotBlank() -> {
+                Toast.makeText(this, report.text, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun performSubscriptionReportAction(action: ReportAction) {
+        runOnDefaultDispatcher {
+            try {
+                when (action.kind) {
+                    ReportAction.SEND_HWID -> {
+                        val stored = GroupFields.update(action.gid) {
+                            if (!it.archive) it.subOptions = it.subOptions.copy(sendHwid = SendHwid.ON)
+                        } ?: return@runOnDefaultDispatcher
+                        if (stored.archive) return@runOnDefaultDispatcher
+                        GroupRepo.postUpdate(action.gid)
+                        SubscriptionClient.refreshGroup(action.gid, showDiff = true)
+                    }
+                    ReportAction.ADD_SUBSCRIPTIONS -> {
+                        var last = -1L
+                        for (subscription in action.subscriptions) {
+                            val gid = SubscriptionClient.subscribeUrl(subscription.url, subscription.name, autoUpdate = true)
+                            if (gid > 0) last = gid
+                        }
+                        if (last > 0) GroupRepo.setCurrent(last)
+                    }
+                }
+            } catch (e: Exception) {
+                Logs.w(e)
+            }
+        }
+    }
+
     companion object {
-        const val EXTRA_IMPORT_TEXTS = "importTexts"
+        private const val MAX_EXTERNAL_FILE_BYTES = 10L * 1024 * 1024
+        private const val MAX_EXTERNAL_FILES = 32
+        private const val MAX_EXTERNAL_TEXT_CHARS = 400_000
+        private const val MAX_EXTERNAL_TEXT_BYTES = MAX_EXTERNAL_TEXT_CHARS * 4
+        private const val MAX_EXTERNAL_VALUES_FILE_BYTES = 2L * 1024 * 1024
+        private const val MAX_PERSISTED_EXTERNAL_CHARS = 16_000
+
+        private const val KIND_TEXT = "text"
+        private const val KIND_URIS = "uris"
+        private const val KIND_LINK = "link"
+
+        private const val KEY_PENDING_IMPORT_URL = "pendingImportUrl"
+        private const val KEY_PENDING_FIRST_CONNECT = "pendingFirstConnect"
+        private const val KEY_PENDING_PICK_TYPE = "pendingPickType"
+        private const val KEY_PENDING_ADD_SUBSCRIPTION = "pendingAddSubscription"
+        private const val KEY_PENDING_SWITCH_FINISH = "pendingSwitchFinish"
+        private const val KEY_PENDING_OPEN_BACKUP = "pendingOpenBackup"
+        private const val KEY_PROTOCOL_ID = "pendingProtocolId"
+        private const val KEY_PROTOCOL_TYPE = "pendingProtocolType"
+        private const val KEY_RAW_ID = "pendingRawId"
+        private const val KEY_RAW_TYPE = "pendingRawType"
+        private const val KEY_PROFILE_NAME = "pendingProfileName"
+        private const val KEY_PROFILE_LINK = "pendingProfileLink"
+        private const val KEY_EXTERNAL_KIND = "pendingExternalKind"
+        private const val KEY_EXTERNAL_VALUES = "pendingExternalValues"
+        private const val KEY_EXTERNAL_VALUES_FILE = "pendingExternalValuesFile"
+        private const val KEY_EXTERNAL_SUMMARY = "pendingExternalSummary"
+        private const val KEY_PENDING_BACKUP_URI = "pendingBackupUri"
+        private const val KEY_BACKUP_RESULT = "backupResultMessage"
+        private const val KEY_BACKUP_RESULT_RESTART = "backupResultRestart"
+        private const val KEY_SUBSCRIPTION_REPORT_TITLE = "subscriptionReportTitle"
+        private const val KEY_SUBSCRIPTION_REPORT_TEXT = "subscriptionReportText"
+        private const val KEY_SUBSCRIPTION_REPORT_ACTIONS = "subscriptionReportActions"
+        private const val KEY_SUBSCRIPTION_RELOAD_PROMPT = "subscriptionReloadPrompt"
+        private const val KEY_PENDING_NAVIGATION = "pendingNavigation"
 
         /** Open the profile picker (the notification's switch action); picking leaves the app again. */
         const val EXTRA_SWITCH = "openSwitch"

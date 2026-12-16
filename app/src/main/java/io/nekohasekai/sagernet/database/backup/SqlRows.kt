@@ -105,7 +105,7 @@ internal object BackupTemp {
     fun newFile(prefix: String): File {
         val dir = SagerNet.application.cacheDir
         dir.mkdirs()
-        return File(dir, "$prefix${System.currentTimeMillis()}.db")
+        return File.createTempFile(prefix, ".db", dir)
     }
 
     fun delete(file: File?) {

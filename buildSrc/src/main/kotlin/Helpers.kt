@@ -29,12 +29,15 @@ fun Project.buildChannel(): String {
 }
 
 /**
- * The last three digits of versionCode: 999 for a stable tag build, the commit count since the last stable tag for a
- * preview, 0 for a local build (`-Pthrone.build` / `THRONE_BUILD`).
+ * The build part of versionCode (`VERSION_CODE * 1000 + build`): 999 for a stable tag build, the commit count since
+ * the last stable tag for a preview, 0 for a local build (`-Pthrone.build` / `THRONE_BUILD`).
  */
 fun Project.buildNumber(): Int {
     val raw = buildOption("throne.build", "THRONE_BUILD") ?: return 0
-    return raw.toIntOrNull()?.takeIf { it in 0..999 } ?: throw GradleException("throne.build must be 0..999, got $raw")
+    val channel = buildChannel()
+    val max = if (channel == "preview") 998 else 999
+    return raw.toIntOrNull()?.takeIf { it in 0..max }
+        ?: throw GradleException("throne.build must be 0..$max for $channel builds, got $raw")
 }
 
 /** SHA-256 of the release signing certificate pinned by the in-app updater, "" = no pin (`UPDATE_SIGNER_SHA256`). */
@@ -145,8 +148,11 @@ fun Project.setupApp() {
     android.apply {
         defaultConfig {
             applicationId = pkgName
-            versionCode = versionIndex * 10 + build
-            versionName = if (preview && !baseVersion.contains("-coui.")) "$baseVersion-pre.$build" else baseVersion
+            // build is 0..999 (999 for a stable tag build, below it for previews), so 1000 builds per VERSION_CODE.
+            versionCode = versionIndex * 1000 + build
+            // Preview builds always carry one unique -pre.<build> suffix; a -pre.* already in baseVersion is replaced.
+            val previewBase = baseVersion.substringBefore("-pre.")
+            versionName = if (preview) "$previewBase-pre.$build" else baseVersion
             buildConfigField("String", "THRONE_CORE_REF", "\"$coreRef\"")
             buildConfigField("boolean", "PREVIEW", preview.toString())
             buildConfigField("String", "UPDATE_SIGNER_SHA256", "\"${updateSignerPin()}\"")

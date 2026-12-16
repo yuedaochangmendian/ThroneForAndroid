@@ -46,6 +46,9 @@ fun XmlSettingsPage(
     var jsonEdit by remember { mutableStateOf<SettingRow?>(null) }
     var urlTestEdit by remember { mutableStateOf<SettingRow?>(null) }
     var colorEdit by remember { mutableStateOf<SettingRow?>(null) }
+    var settingsError by remember { mutableStateOf<String?>(null) }
+    val settingsTitle = stringResource(R.string.settings)
+    val warpMode = remember(revision) { SettingValues.rawValue("warp_mode", "wireguard") ?: "wireguard" }
 
     CouiPage(
         title = title,
@@ -61,7 +64,12 @@ fun XmlSettingsPage(
                     title = menu.title,
                     items = menu.entries.ifEmpty { values },
                     onPick = { i ->
-                        menu.key?.let { key -> values.getOrNull(i)?.let { SettingValues.setRaw(key, it) } }
+                        val key = menu.key
+                        val value = values.getOrNull(i)
+                        if (key != null && value != null) {
+                            val problem = SettingsBehavior.validateKey(key, value, menu)
+                            if (problem != null) settingsError = problem else SettingValues.setRaw(key, value)
+                        }
                         menuPick = null
                     },
                     onDismiss = { menuPick = null },
@@ -71,14 +79,22 @@ fun XmlSettingsPage(
             if (text != null) {
                 SettingTextDialog(
                     row = text,
-                    numeric = text.kind == SettingRow.Kind.NUMBER || VirtualSettings.handles(text.key),
+                    numeric = text.kind == SettingRow.Kind.NUMBER || SettingsBehavior.isNumeric(text.key),
                     multiline = text.kind == SettingRow.Kind.LIST_TEXT,
                     onDismiss = { textEdit = null },
                     onSave = { value ->
                         val key = text.key
                         if (key != null) {
                             when {
-                                VirtualSettings.handles(key) -> VirtualSettings.setText(key, value)
+                                VirtualSettings.handles(key) -> {
+                                    val problem = VirtualSettings.validate(key, value)
+                                    if (problem != null) {
+                                        settingsError = problem
+                                    } else if (!VirtualSettings.setText(key, value)) {
+                                        settingsError = SettingsBehavior.validateKey(key, value, text)
+                                    }
+                                }
+
                                 // A list row lives as a JSON array in the store: writing it as a plain string would
                                 // never be read back by the getStringList consumers.
                                 text.kind == SettingRow.Kind.LIST_TEXT -> SettingValues.setListText(key, value)
@@ -128,9 +144,25 @@ fun XmlSettingsPage(
                     onConfirm = { colorEdit = null }, onDismiss = { colorEdit = null },
                 )
             }
+            val problem = settingsError
+            if (problem != null) {
+                CouiConfirmDialog(
+                    show = true,
+                    title = settingsTitle,
+                    summary = problem,
+                    confirmText = stringResource(android.R.string.ok),
+                    cancelText = null,
+                    onConfirm = { settingsError = null },
+                    onDismiss = { settingsError = null },
+                )
+            }
         },
     ) {
         sections.forEachIndexed { sectionIndex, section ->
+            // The two WARP mode groups belong to the selected warp_mode (WireGuard vs MASQUE).
+            val hidden = (section.key == "warpWireGuard" && warpMode == "masque") ||
+                (section.key == "warpMasque" && warpMode != "masque")
+            if (hidden) return@forEachIndexed
             if (section.title != null) {
                 item(key = "cat-$sectionIndex") { PreferenceCategory(title = section.title) }
             }
@@ -150,6 +182,7 @@ fun XmlSettingsPage(
                                     onJson = { jsonEdit = row },
                                     onUrlTest = { urlTestEdit = row },
                                     onColor = { colorEdit = row },
+                                    onError = { settingsError = it },
                                 )
                             }
                         }
@@ -172,6 +205,7 @@ private fun SettingRowView(
     onJson: () -> Unit,
     onUrlTest: () -> Unit,
     onColor: () -> Unit,
+    onError: (String) -> Unit,
 ) {
     when (row.kind) {
         SettingRow.Kind.SWITCH -> {
@@ -187,7 +221,8 @@ private fun SettingRowView(
                     checked = checked,
                     onCheckedChange = { on ->
                         row.key?.let { key ->
-                            if (virtual) VirtualSettings.setBool(key, on) else SettingValues.setBool(key, on)
+                            val problem = if (virtual) VirtualSettings.setBool(key, on) else SettingValues.setBool(key, on)
+                            if (problem != null) onError(problem)
                         }
                     },
                     title = row.title,
@@ -201,7 +236,8 @@ private fun SettingRowView(
                 checked = checked,
                 onCheckedChange = { on ->
                     row.key?.let { key ->
-                        if (virtual) VirtualSettings.setBool(key, on) else SettingValues.setBool(key, on)
+                        val problem = if (virtual) VirtualSettings.setBool(key, on) else SettingValues.setBool(key, on)
+                        if (problem != null) onError(problem)
                     }
                 },
                 title = row.title,
@@ -225,7 +261,10 @@ private fun SettingRowView(
                     enabled = !disabled,
                     onClick = {
                         val key = row.key ?: return@SlideSelectPreference
-                        values.getOrNull((index + 1) % values.size)?.let { SettingValues.setRaw(key, it) }
+                        values.getOrNull((index + 1) % values.size)?.let { value ->
+                            val problem = SettingsBehavior.validateKey(key, value, row)
+                            if (problem != null) onError(problem) else SettingValues.setRaw(key, value)
+                        }
                     },
                 )
             } else {
@@ -248,7 +287,12 @@ private fun SettingRowView(
             }
             BasicComponent(
                 title = row.title,
-                summary = value.ifEmpty { row.summary ?: "" },
+                summary = when {
+                    SettingsBehavior.isPassword(row.key) && value.isNotEmpty() ->
+                        SettingsBehavior.passwordSummary(value)
+
+                    else -> value.ifEmpty { row.summary ?: "" }
+                },
                 enabled = !disabled && (!virtual || VirtualSettings.enabled(row.key!!)),
                 onClick = onEdit,
             )
@@ -261,9 +305,18 @@ private fun SettingRowView(
                 SettingRow.Kind.JSON -> onJson
                 else -> onColor
             }
+            val summary = when {
+                SettingsBehavior.isPassword(row.key) && value.isNotEmpty() ->
+                    SettingsBehavior.passwordSummary(value)
+
+                row.kind == SettingRow.Kind.JSON && value.isNotEmpty() ->
+                    stringResource(R.string.lines, value.lines().size)
+
+                else -> value.ifEmpty { row.summary ?: "" }
+            }
             BasicComponent(
                 title = row.title,
-                summary = value.ifEmpty { row.summary ?: "" },
+                summary = summary,
                 enabled = !disabled,
                 onClick = onClick,
             )

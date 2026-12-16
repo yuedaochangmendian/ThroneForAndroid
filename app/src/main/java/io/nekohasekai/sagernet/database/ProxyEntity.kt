@@ -10,6 +10,7 @@ import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Update
+import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.outbound.InvalidOutbound
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.OutboundFactory
@@ -278,15 +279,25 @@ data class ProxyEntity(
         }
 
         /**
-         * The stored (type, JSON) pair as an [Outbound]: an [InvalidOutbound] for an unknown type or unparsable
-         * text; a blank or empty document yields the type's defaults (a freshly created profile).
+         * The stored (type, JSON) pair as an [Outbound]: an [InvalidOutbound] for an unknown type, unparsable
+         * text, or an object the type refuses (`parseFromJson` false). A blank or empty document yields the type's
+         * defaults (a freshly created profile). The stored JSON itself is never rewritten here, so a profile that
+         * fails to parse stays editable as raw JSON.
          */
         @JvmStatic
         fun parseOutbound(type: String, json: String): Outbound {
             val outbound = OutboundFactory.newByType(type)
             if (outbound.invalid) return outbound
             val obj = if (json.isBlank()) JsonObject() else JsonInput.parseObjectOrNull(json) ?: return InvalidOutbound(type)
-            if (obj.isNotEmpty()) outbound.parseFromJson(obj)
+            if (obj.isNotEmpty()) {
+                val parsed = try {
+                    outbound.parseFromJson(obj)
+                } catch (e: Exception) {
+                    Logs.w(e)
+                    false
+                }
+                if (!parsed) return InvalidOutbound(type)
+            }
             return outbound
         }
     }

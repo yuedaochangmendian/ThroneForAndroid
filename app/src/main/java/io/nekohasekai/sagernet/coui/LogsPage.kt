@@ -15,6 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.suqi8.coui.kmp.basic.Chip
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
@@ -28,26 +31,34 @@ import java.io.RandomAccessFile
 
 /**
  * The log browser: a live tail of core.log with level filter chips, monospace lines coloured by level,
- * auto-scroll to the newest, and clear / export actions.
+ * auto-scroll to the newest while the reader is at the bottom, and a confirmed clear action.
  */
 @Composable
 fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var lines by remember { mutableStateOf<List<String>>(emptyList()) }
     var filter by remember { mutableStateOf(0) } // 0 all 1 info 2 warn 3 error
+    var confirmClear by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            val read = withContext(Dispatchers.IO) { readTail() }
-            lines = read
-            delay(1000)
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val read = withContext(Dispatchers.IO) { readTail() }
+                lines = read
+                delay(1000)
+            }
         }
     }
     val shown = remember(lines, filter) {
         lines.filter { levelOf(it) >= filter }
     }
-    LaunchedEffect(shown.size) {
-        if (shown.isNotEmpty()) listState.animateScrollToItem(shown.size)
+    LaunchedEffect(shown) {
+        if (shown.isEmpty()) return@LaunchedEffect
+        val info = listState.layoutInfo
+        val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+        val nearBottom = info.totalItemsCount == 0 || lastVisible >= info.totalItemsCount - 2
+        if (nearBottom) listState.animateScrollToItem(shown.size)
     }
 
     CouiPage(
@@ -60,8 +71,26 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         actions = {
             TextButton(
                 text = stringResource(R.string.logcat_clear),
-                onClick = { CoreLog.clear(); lines = emptyList() },
+                onClick = { confirmClear = true },
             )
+        },
+        overlays = {
+            if (confirmClear) {
+                CouiConfirmDialog(
+                    show = true,
+                    title = stringResource(R.string.menu_log),
+                    summary = stringResource(R.string.logcat_clear),
+                    confirmText = stringResource(R.string.logcat_clear),
+                    cancelText = stringResource(android.R.string.cancel),
+                    destructive = true,
+                    onConfirm = {
+                        CoreLog.clear()
+                        lines = emptyList()
+                        confirmClear = false
+                    },
+                    onDismiss = { confirmClear = false },
+                )
+            }
         },
     ) {
         item(key = "filters") {
@@ -103,13 +132,16 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/** 0 debug/trace, 1 info, 2 warn, 3 error/fatal/panic. */
+private val logLevelPrefix = Regex("""^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}\s+\[([^\]]+)]""")
+
+/** 0 debug/trace, 1 info, 2 warn, 3 error/fatal/panic. Reads the bracketed level at the head of the line. */
 private fun levelOf(line: String): Int {
-    val u = line.uppercase()
+    val level = logLevelPrefix.find(line)?.groupValues?.get(1)?.lowercase()
+        ?: line.take(64).lowercase()
     return when {
-        "ERROR" in u || "FATAL" in u || "PANIC" in u -> 3
-        "WARN" in u -> 2
-        "INFO" in u -> 1
+        "fatal" in level || "panic" in level || "error" in level -> 3
+        "warn" in level -> 2
+        "info" in level -> 1
         else -> 0
     }
 }
@@ -123,7 +155,10 @@ private fun readTail(): List<String> = try {
         raf.seek(start)
         val bytes = ByteArray((len - start).toInt())
         raf.readFully(bytes)
-        String(bytes, Charsets.UTF_8).split('\n').filter { it.isNotBlank() }.takeLast(2000)
+        val text = String(bytes, Charsets.UTF_8)
+        // When the tail starts inside a line, drop that partial first line instead of showing mojibake.
+        val body = if (start > 0L) text.substringAfter('\n', "") else text
+        body.removePrefix("\uFEFF").split('\n').filter { it.isNotBlank() }.takeLast(2000)
     }
 } catch (_: Exception) {
     emptyList()

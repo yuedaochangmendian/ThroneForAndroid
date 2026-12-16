@@ -25,7 +25,7 @@ object ReleaseNotes {
     fun select(changelog: String, installed: String, target: String): String {
         val current = Semver.parse(installed) ?: return ""
         val offered = Semver.parse(target) ?: return ""
-        val withPreReleases = offered.pre.isNotEmpty()
+        val withPreReleases = offered.isPrerelease
 
         val sections = ArrayList<String>()
         var heading: String? = null
@@ -34,7 +34,7 @@ object ReleaseNotes {
             val version = heading?.let(Semver::parse) ?: return
             val text = body.joinToString("\n").trim()
             if (text.isEmpty() || Semver.compare(version, current) <= 0 || Semver.compare(version, offered) > 0) return
-            if (version.pre.isNotEmpty() && !withPreReleases) return
+            if (version.isPrerelease && !withPreReleases) return
             sections += "$HEADING$heading\n\n$text"
         }
         for (line in changelog.lineSequence().map { it.removeSuffix("\r") }) {

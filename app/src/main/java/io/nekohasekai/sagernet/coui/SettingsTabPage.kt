@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.EmptyState
@@ -39,12 +41,22 @@ import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+private data class SettingsSearchResult(
+    val label: String,
+    val target: SettingsTarget? = null,
+    val profile: ProxyEntity? = null,
+)
 
 /**
  * The 设置 tab: the settings entries in two groups — 网络 (inbound / TUN / routing / DNS / presets /
- * core) and 通用 (general / appearance / testing / backup / about / check for updates). The global
- * search over profiles and settings lives here.
+ * subscription / core) and 通用 (general / appearance / testing / backup / about / check for updates).
+ * The global search over profiles and settings lives here.
  */
 @Composable
 fun SettingsTabPage(
@@ -53,6 +65,7 @@ fun SettingsTabPage(
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
     onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
+    onOpenProfile: (ProxyEntity) -> Unit = {},
 ) {
     val dataVersion = rememberDataVersion()
     val context = LocalContext.current
@@ -80,6 +93,7 @@ fun SettingsTabPage(
         stringResource(R.string.settings_routing) to SettingsTarget.Routing,
         stringResource(R.string.settings_dns) to SettingsTarget.Dns,
         stringResource(R.string.settings_presets) to SettingsTarget.Presets,
+        stringResource(R.string.grp_settings_subscription) to SettingsTarget.Subscriptions,
         stringResource(R.string.settings_core) to SettingsTarget.Core,
     )
     val generalItems = listOf(
@@ -92,19 +106,42 @@ fun SettingsTabPage(
     )
     val allItems = networkItems + generalItems
 
-    val results: List<Pair<String, SettingsTarget?>> = remember(query, dataVersion) {
-        if (query.isBlank()) emptyList()
-        else {
-            val q = query.trim().lowercase()
-            val profiles = runCatching {
+    // Debounce the input before querying; the database scan runs on IO and an older request is cancelled by
+    // LaunchedEffect when the query changes.
+    var searchQuery by remember { mutableStateOf("") }
+    LaunchedEffect(query) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            searchQuery = ""
+            return@LaunchedEffect
+        }
+        delay(280L)
+        searchQuery = trimmed
+    }
+    var results by remember { mutableStateOf<List<SettingsSearchResult>>(emptyList()) }
+    var resultsFor by remember { mutableStateOf("") }
+    var resultsLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(searchQuery, dataVersion, allItems) {
+        if (searchQuery.isBlank()) {
+            results = emptyList()
+            resultsFor = ""
+            resultsLoading = false
+            return@LaunchedEffect
+        }
+        val q = searchQuery.trim().lowercase()
+        resultsLoading = true
+        val profileResults = withContext(Dispatchers.IO) {
+            runCatching {
                 SagerDatabase.proxyDao.getAll()
                     .filter { it.displayName().lowercase().contains(q) }
-                    .map { it.displayName() to null }
+                    .map { SettingsSearchResult(label = it.displayName(), profile = it) }
             }.getOrDefault(emptyList())
-            val settings = allItems.filter { it.first.lowercase().contains(q) }
-                .map { it.first to it.second as SettingsTarget? }
-            profiles + settings
         }
+        val settings = allItems.filter { it.first.lowercase().contains(q) }
+            .map { SettingsSearchResult(label = it.first, target = it.second) }
+        results = profileResults + settings
+        resultsFor = searchQuery
+        resultsLoading = false
     }
 
     CouiPageScaffold(
@@ -154,6 +191,9 @@ fun SettingsTabPage(
                 )
             }
             if (searchState.isResultsVisible) {
+                val displayQuery = query.trim()
+                val waiting = displayQuery.isNotEmpty() && resultsFor != displayQuery
+                val loading = waiting || resultsLoading
                 LazyColumn(
                     state = resultsListState,
                     modifier = Modifier.couiPageScroll(scope).topAppBarSearchResults(searchState),
@@ -174,21 +214,41 @@ fun SettingsTabPage(
                                 modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
+                    } else if (loading) {
+                        item(key = "search-loading") {
+                            BasicComponent(title = stringResource(R.string.coui_loading))
+                        }
                     } else if (results.isEmpty()) {
                         item(key = "no-results") { EmptyState(title = stringResource(R.string.coui_no_results)) }
                     }
-                    items(results.size) { i ->
-                        val (label, target) = results[i]
+                    if (query.isNotBlank() && !loading) items(
+                        results.size,
+                        key = { index ->
+                            val item = results[index]
+                            when {
+                                item.profile != null -> "profile-${item.profile?.id}"
+                                item.target != null -> "setting-${item.target?.name}"
+                                else -> "res-$index"
+                            }
+                        },
+                    ) { index ->
+                        val item = results[index]
                         Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                             CardListGroup {
-                                item(key = "res-$i") {
+                                item(key = "res-$index") {
                                     ArrowPreference(
-                                        title = label,
+                                        title = item.label,
                                         onClick = {
                                             rememberQuery(query)
                                             searching = false
                                             query = ""
-                                            if (target != null) onSettings(target) else onOpenProfiles()
+                                            val target = item.target
+                                            if (target != null) {
+                                                onSettings(target)
+                                            } else {
+                                                val profile = item.profile
+                                                if (profile != null) onOpenProfile(profile) else onOpenProfiles()
+                                            }
                                         },
                                     )
                                 }

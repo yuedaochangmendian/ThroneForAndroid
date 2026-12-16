@@ -694,22 +694,13 @@ class BaseService {
                     addAction(Action.REFRESH_NOTIFICATION)
                     addAction(Action.KILL_SWITCH_OFF)
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    registerReceiver(
-                        data.receiver,
-                        filter,
-                        "$packageName.SERVICE",
-                        null,
-                        Context.RECEIVER_EXPORTED
-                    )
-                } else {
-                    registerReceiver(
-                        data.receiver,
-                        filter,
-                        "$packageName.SERVICE",
-                        null
-                    )
-                }
+                registerReceiver(
+                    data.receiver,
+                    filter,
+                    "$packageName.SERVICE",
+                    null,
+                    Context.RECEIVER_EXPORTED
+                )
                 data.closeReceiverRegistered = true
             }
 

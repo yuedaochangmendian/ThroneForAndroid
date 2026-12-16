@@ -28,9 +28,11 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.database.RouteRepo
+import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.route.RuleSetCatalog
 import io.nekohasekai.sagernet.route.RuleSets
 import io.nekohasekai.sagernet.ui.route.RuleSetLabels
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,7 +68,38 @@ internal fun RuleSetPickerDialog(
 
     // Parsing srslist.h is a few megabytes of text: never on the UI thread.
     LaunchedEffect(Unit) {
-        catalog = withContext(Dispatchers.IO) { RouteManager.catalog() }
+        try {
+            catalog = withContext(Dispatchers.IO) { RouteManager.catalog() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logs.w(e)
+            error = e.message ?: e.toString()
+        }
+    }
+
+    fun refreshCatalog() {
+        if (refreshing) return
+        // Set on the main thread before launching so a second tap cannot start a parallel refresh.
+        refreshing = true
+        error = null
+        scope.launch {
+            try {
+                val outcome = withContext(Dispatchers.IO) {
+                    val refreshError = RouteRepo.refresh()
+                    refreshError to RouteManager.catalog()
+                }
+                catalog = outcome.second
+                error = outcome.first
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logs.w(e)
+                error = e.message ?: e.toString()
+            } finally {
+                refreshing = false
+            }
+        }
     }
 
     if (custom) {
@@ -105,8 +138,24 @@ internal fun RuleSetPickerDialog(
                     singleLine = true,
                 )
                 val current = catalog
+                val refreshError = error
+                if (refreshError != null && current != null && current.size > 0) {
+                    Text(
+                        text = stringResource(R.string.route_repo_failed, refreshError),
+                        style = COUITheme.textStyles.caption,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
                 if (current == null) {
-                    Text(stringResource(R.string.coui_loading), Modifier.padding(vertical = 12.dp))
+                    if (refreshError != null) {
+                        Text(
+                            text = stringResource(R.string.route_repo_failed, refreshError),
+                            style = COUITheme.textStyles.caption,
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                    } else {
+                        Text(stringResource(R.string.coui_loading), Modifier.padding(vertical = 12.dp))
+                    }
                 } else if (current.size == 0) {
                     // Nothing to pick from: offer the same repository download the View picker pointed at.
                     Text(
@@ -114,7 +163,6 @@ internal fun RuleSetPickerDialog(
                         style = COUITheme.textStyles.caption,
                         modifier = Modifier.padding(top = 8.dp),
                     )
-                    val refreshError = error
                     // The repository download as the official progress row: Updating while it runs,
                     // Retry after a failure (the error text stays in the summary).
                     LoadInstallProgressPreference(
@@ -133,16 +181,7 @@ internal fun RuleSetPickerDialog(
                             else -> InstallLoadState.Idle
                         },
                         enabled = !refreshing,
-                        onProgressClick = {
-                            if (!refreshing) {
-                                scope.launch {
-                                    refreshing = true
-                                    error = withContext(Dispatchers.IO) { RouteRepo.refresh() }
-                                    catalog = withContext(Dispatchers.IO) { RouteManager.catalog() }
-                                    refreshing = false
-                                }
-                            }
-                        },
+                        onProgressClick = { refreshCatalog() },
                     )
                 } else {
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {

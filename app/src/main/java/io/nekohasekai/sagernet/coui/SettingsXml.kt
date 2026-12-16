@@ -37,11 +37,13 @@ data class SettingRow(
 }
 
 /** A settings screen: category headers and their rows, in XML order. */
-data class SettingSection(val title: String?, val rows: List<SettingRow>)
+data class SettingSection(val title: String?, val rows: List<SettingRow>, val key: String? = null)
 
 /** Rows that stand between categories and must not be merged into the preceding one. */
 private val SECTION_BREAK_KEYS = setOf("advancedToggle", "groupAdvancedToggle")
 
+// Preference XML stores some references as resource names, so getIdentifier is required to resolve them.
+@android.annotation.SuppressLint("DiscouragedApi")
 object SettingsXml {
 
     /** The resource package (the namespace), not the applicationId which carries a .debug suffix. */
@@ -51,12 +53,14 @@ object SettingsXml {
     fun parse(context: Context, xmlRes: Int): List<SettingSection> {
         val sections = ArrayList<SettingSection>()
         var currentTitle: String? = null
+        var currentKey: String? = null
         var currentRows = ArrayList<SettingRow>()
         fun flush() {
             if (currentRows.isNotEmpty() || currentTitle != null) {
-                sections += SettingSection(currentTitle, currentRows)
+                sections += SettingSection(currentTitle, currentRows, currentKey)
             }
             currentRows = ArrayList()
+            currentKey = null
         }
 
         val parser = context.resources.getXml(xmlRes)
@@ -68,6 +72,7 @@ object SettingsXml {
                     name == "PreferenceCategory" -> {
                         flush()
                         currentTitle = attr(context, parser, "title")
+                        currentKey = attrRaw(parser, "key")
                     }
                     name == "PreferenceScreen" -> { /* root */ }
                     else -> {
@@ -95,21 +100,30 @@ object SettingsXml {
         val key = attrRaw(parser, "key")
         val title = attr(context, parser, "title") ?: return null
         val summary = attr(context, parser, "summary")
-        val entries = attrArray(context, parser, "entries")
-        val entryValues = attrArray(context, parser, "entryValues")
-        val defaultValue = attrRaw(parser, "defaultValue")
+        var entries = attrArray(context, parser, "entries")
+        var entryValues = attrArray(context, parser, "entryValues")
+        var defaultValue = attrRaw(parser, "defaultValue")
+        if (key == "exit_through") {
+            val (labels, values) = SettingsBehavior.exitEntries(context)
+            entries = labels
+            entryValues = values
+            if (defaultValue == null) defaultValue = values.firstOrNull()
+        }
         val persistent = attrRaw(parser, "persistent") != "false"
         val fragment = attrRaw(parser, "fragment")
         val dialogMessage = attr(context, parser, "dialogMessage")
         val dependency = attrRaw(parser, "dependency")
-        val jsonRequireObject = attrRaw(parser, "jsonRequireObject") == "true"
+        val jsonRequireObject = attrRaw(parser, "jsonRequireObject") != "false"
         val jsonAllowEmpty = attrRaw(parser, "jsonAllowEmpty") == "true"
 
         val kind = when {
             tag.endsWith("SwitchPreference") -> SettingRow.Kind.SWITCH
             tag.endsWith("UrlTestPreference") -> SettingRow.Kind.URL_TEST
-            tag.endsWith("SimpleMenuPreference") || tag.endsWith("LongClickListPreference") ||
-                tag.endsWith("MTUPreference") -> SettingRow.Kind.MENU
+            tag.endsWith("MTUPreference") ->
+                if (SettingsBehavior.isNumeric(key)) SettingRow.Kind.NUMBER else SettingRow.Kind.MENU
+
+            tag.endsWith("SimpleMenuPreference") || tag.endsWith("LongClickListPreference") ->
+                SettingRow.Kind.MENU
             tag.endsWith("ColorPickerPreference") -> SettingRow.Kind.COLOR
             tag == "MultiSelectListPreference" -> SettingRow.Kind.MULTI
             tag.endsWith("StringLinesPreference") || tag.endsWith("StringListPreference") ->
@@ -117,7 +131,8 @@ object SettingsXml {
             tag.endsWith("DnsServerPreference") -> SettingRow.Kind.DNS_SERVER
             tag.endsWith("EditConfigPreference") -> SettingRow.Kind.JSON
             tag.endsWith("WarpEntryPreference") -> SettingRow.Kind.ACTION
-            tag == "EditTextPreference" -> SettingRow.Kind.TEXT
+            tag == "EditTextPreference" ->
+                if (SettingsBehavior.isNumeric(key)) SettingRow.Kind.NUMBER else SettingRow.Kind.TEXT
             tag == "Preference" -> SettingRow.Kind.ACTION
             else -> SettingRow.Kind.ACTION
         }
@@ -169,9 +184,19 @@ object SettingValues {
     fun boolValue(key: String, default: Boolean): Boolean =
         DataStore.configurationStore.getBoolean(key, default)
 
-    fun setBool(key: String, value: Boolean) = DataStore.configurationStore.putBoolean(key, value)
+    /** Returns null on success, or the reason the switch change was refused (port conflicts). */
+    fun setBool(key: String, value: Boolean): String? {
+        SettingsBehavior.validateBool(key, value)?.let { return it }
+        DataStore.configurationStore.putBoolean(key, value)
+        SettingsBehavior.afterBoolWrite(key, value)
+        return null
+    }
 
-    fun setRaw(key: String, value: String) = DataStore.configurationStore.putString(key, value)
+    fun setRaw(key: String, value: String) {
+        val normalized = SettingsBehavior.normalize(key, value)
+        DataStore.configurationStore.putString(key, normalized)
+        SettingsBehavior.afterRawWrite(key, normalized)
+    }
 
     /**
      * A string-set setting (JSON array in the store), used by notification actions and group filters. An absent row
@@ -185,8 +210,10 @@ object SettingValues {
         return (row.defaultValues.ifEmpty { default }).toSet()
     }
 
-    fun setStringSet(key: String, values: Set<String>) =
+    fun setStringSet(key: String, values: Set<String>) {
         DataStore.configurationStore.putStringSet(key, values.toMutableSet())
+        SettingsBehavior.afterStringSetWrite(key)
+    }
 
     /** The menu's selected index for its stored value; -1 when the value is not among the entries. */
     fun menuIndex(row: SettingRow): Int {
@@ -210,6 +237,7 @@ object SettingValues {
     fun setListText(key: String, text: String) {
         val items = text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         DataStore.configurationStore.putStringList(key, items)
+        SettingsBehavior.afterRawWrite(key, text)
     }
 }
 
@@ -227,6 +255,11 @@ object SettingsRevision {
                 _version.value = _version.value + 1
             }
         })
+    }
+
+    /** Forces rows to re-read (after a restore rewrote the store directly). */
+    fun bump() {
+        _version.value = _version.value + 1
     }
 }
 

@@ -95,22 +95,20 @@ object DiagnosticsCapture {
         // The core only takes a stop once its window is open (after the attachments, the foreground and the capture
         // lock); an earlier one is dropped, so it is sent again until the capture returns.
         runOnIoDispatcher {
+            var loggedFailure = false
             while (onMainDispatcher { capturing && stopping && generation == current }) {
                 try {
                     CoreServiceClient.call { it.stopDiagnostics() }
+                    loggedFailure = false
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Logs.w(e)
-                    onMainDispatcher {
-                        if (capturing && generation == current) {
-                            stopping = false
-                            changed()
-                        }
+                    if (!loggedFailure) {
+                        Logs.w("diagnostics: stop request failed; retrying until capture ends", e)
+                        loggedFailure = true
                     }
-                    break
                 }
-                delay(STOP_RESEND_MS)
+                delay(if (loggedFailure) 1_000L else STOP_RESEND_MS)
             }
         }
     }
@@ -146,6 +144,8 @@ object DiagnosticsCapture {
             deleteRecursively()
             mkdirs()
         }
+        var output: File? = null
+        var keepOutput = false
         try {
             val attachments = ArrayList<String>()
             attachments.add(File(work, "client.json").apply { writeText(clientInfo()) }.path)
@@ -162,11 +162,12 @@ object DiagnosticsCapture {
                     Logs.w(e)
                 }
             }
-            val output = archiveFile(dir)
+            val archive = archiveFile(dir)
+            output = archive
             val coreError = try {
                 CoreServiceClient.call {
                     it.captureDiagnostics(
-                        CAPTURE_MS, options.contention, options.trace, attachments.toTypedArray(), output.path
+                        CAPTURE_MS, options.contention, options.trace, attachments.toTypedArray(), archive.path
                     )
                 }
             } catch (e: CancellationException) {
@@ -176,13 +177,14 @@ object DiagnosticsCapture {
                 error(app.getString(R.string.diagnostics_core_unreachable))
             }
             if (!coreError.isNullOrEmpty()) error(app.getString(R.string.diagnostics_core_failed, coreError))
-            if (!output.isFile || output.length() == 0L) {
-                output.delete()
+            if (!archive.isFile || archive.length() == 0L) {
                 error(app.getString(R.string.diagnostics_empty))
             }
-            return output
+            keepOutput = true
+            return archive
         } finally {
             work.deleteRecursively()
+            if (!keepOutput) output?.delete()
         }
     }
 

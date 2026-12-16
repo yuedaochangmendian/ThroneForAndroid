@@ -230,4 +230,26 @@ class ThrBackupTest {
         assertTrue(ThrBackup.hasMagic(ByteArrayInputStream(container(2, "{}"))))
         assertFalse(ThrBackup.hasMagic(ByteArrayInputStream("{\"version\":3}".toByteArray())))
     }
+
+    @Test
+    fun refusesUnboundedEntryHeadersBeforeReadingThem() {
+        // A skipped entry announcing a huge size must be refused before any of its bytes are drained.
+        val oversizedEntry = ByteArrayOutputStream().apply {
+            write("THRN".toByteArray())
+            write(u32(2))
+            write(qstring("{}"))
+            write(u32(1))
+            write(qstring("icons/huge.png"))
+            write(u32(17L * 1024 * 1024))
+        }.toByteArray()
+        expectError(ThrBackup.Kind.CORRUPT, oversizedEntry)
+        // An entry count beyond the container budget is refused from its header alone.
+        val tooManyEntries = ByteArrayOutputStream().apply {
+            write("THRN".toByteArray())
+            write(u32(2))
+            write(qstring("{}"))
+            write(u32(4097))
+        }.toByteArray()
+        expectError(ThrBackup.Kind.CORRUPT, tooManyEntries)
+    }
 }

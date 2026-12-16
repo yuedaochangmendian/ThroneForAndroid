@@ -104,16 +104,13 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("io.github.suqi8.coui.kmp:coui-ui-android:2.2.0")
     implementation("io.github.suqi8.coui.kmp:coui-preference-android:2.2.0")
     implementation("io.github.suqi8.coui.kmp:coui-icons-android:2.2.0")
     implementation("io.github.suqi8.coui.kmp:coui-blur-android:2.2.0")
-    implementation("io.github.suqi8.coui.kmp:coui-squircle-android:2.2.0")
     implementation("io.github.suqi8.coui.kmp:coui-nav-android:2.2.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-collections-immutable:0.5.1")
-    // QR scanning rebuilt on CameraX + zxing core (the View-based zxing-lite scanner is gone).
+    // QR scanning rebuilt on CameraX + zxing core (the legacy com.king.zxing ScannerActivity still uses zxing-lite).
     implementation("com.google.zxing:core:3.5.4")
     implementation("androidx.camera:camera-core:1.5.3")
     implementation("androidx.camera:camera-camera2:1.5.3")

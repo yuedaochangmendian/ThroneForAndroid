@@ -75,7 +75,11 @@ object KillSwitch {
                 }
             }
             // None of the chosen apps is installed: an empty allow list would hold every app, Throne included.
-            if (added > 0) return
+            if (added > 0) {
+                // Android rejects mixing allowed and disallowed lists, and Throne was already filtered out of
+                // the allowed list, so it stays outside this tunnel without a disallowed-app call.
+                return
+            }
         }
         builder.addDisallowedApplication(own)
         if (DataStore.bypass) for (app in packages) {

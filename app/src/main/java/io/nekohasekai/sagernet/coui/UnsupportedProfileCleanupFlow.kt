@@ -185,7 +185,12 @@ object UnsupportedProfileCleanupFlow {
                         ).show()
                         stage = null
                     } else {
-                        deleteError = outcome.kept.joinToString(", ").ifEmpty { "database error" }
+                        val kept = outcome.kept.map { id ->
+                            items.firstOrNull { it.id == id }?.let { item ->
+                                item.name.trim().ifEmpty { item.type }
+                            } ?: id.toString()
+                        }
+                        deleteError = kept.joinToString(", ").ifEmpty { "database error" }
                         stage = Stage.CONFIRM_DELETE
                     }
                 }.onFailure { e ->
@@ -297,6 +302,23 @@ fun UnsupportedProfileCleanupDialogs(onLaunchSave: (String) -> Unit) {
                 onDismiss = { UnsupportedProfileCleanupFlow.cancel() },
                 destructive = true,
             )
+        }
+
+        UnsupportedProfileCleanupFlow.Stage.SAVING,
+        UnsupportedProfileCleanupFlow.Stage.UPLOADING,
+        UnsupportedProfileCleanupFlow.Stage.DELETING,
+        -> {
+            CouiOverlayDialog(
+                title = stringResource(R.string.upgrade_cleanup_title),
+                summary = stringResource(
+                    if (stage == UnsupportedProfileCleanupFlow.Stage.UPLOADING) {
+                        R.string.webdav_uploading
+                    } else {
+                        R.string.coui_loading
+                    }
+                ),
+                onDismissRequest = {},
+            ) {}
         }
 
         else -> Unit

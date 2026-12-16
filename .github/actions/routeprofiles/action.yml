@@ -1,23 +1,46 @@
 name: Fetch routeprofiles snapshot
 description: >-
-  Downloads srslist.h from the rule-set branch and the whole profile branch of throneproj/routeprofiles into
-  app/src/main/assets/routeprofiles/ (gitignored), the rule-set list and route profiles the app bundles.
+  Resolves the rule-set and profile branches of throneproj/routeprofiles to commit SHAs, then downloads srslist.h from
+  the rule-set commit and the whole profile commit into app/src/main/assets/routeprofiles/ (gitignored), the rule-set
+  list and route profiles the app bundles. Both SHAs are exported (profile-sha / rule-set-sha outputs and
+  THRONE_ROUTEPROFILES_SHA / THRONE_ROUTEPROFILES_RULESET_SHA env) for release provenance.
+outputs:
+  profile-sha:
+    description: Resolved commit SHA of the routeprofiles profile branch
+    value: ${{ steps.fetch.outputs.profile-sha }}
+  rule-set-sha:
+    description: Resolved commit SHA of the routeprofiles rule-set branch
+    value: ${{ steps.fetch.outputs.rule-set-sha }}
 runs:
   using: composite
   steps:
     - name: Fetch routeprofiles snapshot
+      id: fetch
       shell: bash
       run: |
         set -euo pipefail
         DEST=app/src/main/assets/routeprofiles
         rm -rf "$DEST"
         mkdir -p "$DEST/profile"
+        PROFILE_SHA=$(git ls-remote https://github.com/throneproj/routeprofiles refs/heads/profile | awk 'NR==1 {print $1}')
+        RULE_SET_SHA=$(git ls-remote https://github.com/throneproj/routeprofiles refs/heads/rule-set | awk 'NR==1 {print $1}')
+        test -n "$PROFILE_SHA"
+        test -n "$RULE_SET_SHA"
         curl -fsSL --retry 3 -o "$DEST/srslist.h" \
-          https://raw.githubusercontent.com/throneproj/routeprofiles/rule-set/srslist.h
+          "https://raw.githubusercontent.com/throneproj/routeprofiles/$RULE_SET_SHA/srslist.h"
         if [ ! -s "$DEST/srslist.h" ]; then
           echo "::error::srslist.h is missing or empty"
           exit 1
         fi
-        curl -fsSL --retry 3 https://codeload.github.com/throneproj/routeprofiles/tar.gz/refs/heads/profile \
+        curl -fsSL --retry 3 "https://codeload.github.com/throneproj/routeprofiles/tar.gz/$PROFILE_SHA" \
           | tar -xz --strip-components=1 -C "$DEST/profile"
+        {
+          echo "THRONE_ROUTEPROFILES_SHA=$PROFILE_SHA"
+          echo "THRONE_ROUTEPROFILES_RULESET_SHA=$RULE_SET_SHA"
+        } >> "$GITHUB_ENV"
+        {
+          echo "profile-sha=$PROFILE_SHA"
+          echo "rule-set-sha=$RULE_SET_SHA"
+        } >> "$GITHUB_OUTPUT"
+        echo "routeprofiles profile=$PROFILE_SHA rule-set=$RULE_SET_SHA"
         ls -l "$DEST" "$DEST/profile"

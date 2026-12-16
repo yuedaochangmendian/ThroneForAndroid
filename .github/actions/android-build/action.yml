@@ -1,8 +1,8 @@
 name: Android build
 description: >-
-  Shared build steps of ci.yml, preview.yml and release.yml: JDK 17, ThroneCore AAR + sing-box schema, routeprofiles
+  Shared build steps of preview.yml and release.yml: JDK 21, ThroneCore AAR + sing-box schema, routeprofiles
   snapshot, sing-box dashboard, Gradle, then ./gradlew <tasks>. With sign=true, release builds are signed with the
-  SIGNING_* secrets from the job environment; the build fails without them.
+  signing inputs (passed only to the Gradle step); the build fails without them.
 inputs:
   tasks:
     description: Gradle tasks to run
@@ -12,7 +12,7 @@ inputs:
     required: false
     default: stable
   build-number:
-    description: last three digits of versionCode (999 stable tag build, commits since the last stable tag for previews)
+    description: build part of versionCode (VERSION_CODE * 1000 + build; 999 for stable tags, commits since last tag for previews)
     required: false
     default: '0'
   sign:
@@ -23,6 +23,22 @@ inputs:
     description: extra ABI to verify in the same AAR (x86_64 or empty)
     required: false
     default: ''
+  signing-keystore-b64:
+    description: base64 release keystore (SIGNING_KEYSTORE_B64 secret); only exposed to the Gradle step
+    required: false
+    default: ''
+  signing-store-password:
+    description: release keystore password; only exposed to the Gradle step
+    required: false
+    default: ''
+  signing-key-alias:
+    description: release key alias; only exposed to the Gradle step
+    required: false
+    default: ''
+  signing-key-password:
+    description: release key password (defaults to the store password); only exposed to the Gradle step
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
@@ -30,11 +46,11 @@ runs:
       uses: actions/setup-java@v6
       with:
         distribution: temurin
-        java-version: '17'
+        java-version: '21'
     - name: ThroneCore AAR and schema
       uses: ./.github/actions/throne-core
-      env:
-        THRONE_VERIFY_ABI: ${{ inputs.verify-abi }}
+      with:
+        verify-abi: ${{ inputs.verify-abi }}
     - name: Fetch routeprofiles snapshot
       uses: ./.github/actions/routeprofiles
     - name: Fetch sing-box dashboard
@@ -50,6 +66,10 @@ runs:
         THRONE_BUILD: ${{ inputs.build-number }}
         THRONE_SIGN: ${{ inputs.sign }}
         THRONE_VERIFY_ABI: ${{ inputs.verify-abi }}
+        SIGNING_KEYSTORE_B64: ${{ inputs.signing-keystore-b64 }}
+        SIGNING_STORE_PASSWORD: ${{ inputs.signing-store-password }}
+        SIGNING_KEY_ALIAS: ${{ inputs.signing-key-alias }}
+        SIGNING_KEY_PASSWORD: ${{ inputs.signing-key-password }}
       run: |
         set -euo pipefail
         if [ "$THRONE_SIGN" = "true" ]; then

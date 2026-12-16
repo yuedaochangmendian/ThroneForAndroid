@@ -15,7 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.RouteManager
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.route.RouteProfile
 import io.nekohasekai.sagernet.ui.route.RouteQuickSwitch
 import io.github.suqi8.coui.kmp.basic.Card
@@ -29,7 +29,10 @@ import io.github.suqi8.coui.kmp.icon.extended.Edit
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Routing profiles: the list with the active one marked, tap to switch (RouteQuickSwitch), edit / new via the
@@ -48,6 +51,8 @@ fun RouteProfilesPage(
     val profiles = remember(dataVersion, draftsRevision) { RouteManager.usable() }
     val currentId = remember(dataVersion, draftsRevision) { DataStore.currentRouteId }
     var deleteTarget by remember { mutableStateOf<RouteProfile?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
 
     CouiPage(
         title = stringResource(R.string.menu_route),
@@ -60,6 +65,18 @@ fun RouteProfilesPage(
             }
         },
         overlays = {
+            val msg = error
+            if (msg != null) {
+                CouiConfirmDialog(
+                    show = true,
+                    title = stringResource(R.string.route_profile_title),
+                    summary = msg,
+                    confirmText = stringResource(android.R.string.ok),
+                    cancelText = stringResource(android.R.string.cancel),
+                    onConfirm = { error = null },
+                    onDismiss = { error = null },
+                )
+            }
             val target = deleteTarget
             if (target != null) {
                 CouiConfirmDialog(
@@ -71,7 +88,21 @@ fun RouteProfilesPage(
                     destructive = true,
                     onConfirm = {
                         deleteTarget = null
-                        runOnDefaultDispatcher { RouteManager.delete(target.id) }
+                        if (!busy) {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { RouteManager.delete(target.id) }
+                                    busy = false
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Logs.w(e)
+                                    busy = false
+                                    error = e.message ?: e.toString()
+                                }
+                            }
+                        }
                     },
                     onDismiss = { deleteTarget = null },
                 )
@@ -88,8 +119,20 @@ fun RouteProfilesPage(
                                 title = profile.name.ifBlank { "#${profile.id}" },
                                 selected = profile.id == currentId,
                                 onClick = {
-                                    if (profile.id != currentId) {
-                                        scope.launch { RouteQuickSwitch.switchTo(profile.id) }
+                                    if (!busy && profile.id != currentId) {
+                                        busy = true
+                                        scope.launch {
+                                            try {
+                                                RouteQuickSwitch.switchTo(profile.id)
+                                                busy = false
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (e: Exception) {
+                                                Logs.w(e)
+                                                busy = false
+                                                error = e.message ?: e.toString()
+                                            }
+                                        }
                                     }
                                 },
                                 summary = pluralStringResource(R.plurals.route_item_rules, profile.rules.size, profile.rules.size),

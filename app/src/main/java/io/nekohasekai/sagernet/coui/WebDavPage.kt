@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.coui
 
+import android.app.Activity
 import android.content.Context
 import android.text.format.DateUtils
 import android.text.format.Formatter
@@ -12,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -28,17 +30,16 @@ import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.preference.InputPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.SagerNet
-import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.backup.BackupRestore
 import io.nekohasekai.sagernet.database.backup.ThrBackup
 import io.nekohasekai.sagernet.database.backup.WebDavBackup
-import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.readableMessage
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
 
 /**
@@ -77,22 +78,50 @@ fun WebDavPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var detailEntry by remember { mutableStateOf<WebDavBackup.Entry?>(null) }
     var pendingRestore by remember { mutableStateOf<BackupRestore.Loaded?>(null) }
     var restoring by remember { mutableStateOf(false) }
+    var recreateAfterMessage by remember { mutableStateOf(false) }
 
-    // A downloaded backup waits in a temporary database: drop it when the page goes away untouched.
+    val scope = rememberCoroutineScope()
+    // Latest downloaded-but-unconfirmed backup, so dispose drops it even after recomposition.
+    val pendingHolder = remember { arrayOfNulls<BackupRestore.Loaded>(1) }
+    val disposed = remember { booleanArrayOf(false) }
+
+    fun clearPending(keep: BackupRestore.Loaded? = null) {
+        val previous = pendingHolder[0]
+        if (previous != null && previous !== keep) previous.discard()
+        pendingHolder[0] = null
+        pendingRestore = null
+    }
+
+    fun setPending(loaded: BackupRestore.Loaded) {
+        clearPending()
+        pendingHolder[0] = loaded
+        pendingRestore = loaded
+    }
+
+    // A downloaded backup waits in a temporary database: cancel work and drop it when the page goes away.
     DisposableEffect(Unit) {
-        onDispose { pendingRestore?.discard() }
+        onDispose {
+            disposed[0] = true
+            pendingHolder[0]?.discard()
+            pendingHolder[0] = null
+            pendingRestore = null
+        }
     }
 
     LaunchedEffect(refreshTick) {
         val dav = try {
             WebDavBackup.configured()
         } catch (e: Exception) {
+            listLoading = false
+            backupsLoaded = true
+            backups = emptyList()
             listError = e.readableMessage
             return@LaunchedEffect
         }
         if (dav == null) {
             backups = emptyList()
             backupsLoaded = true
+            listLoading = false
             listError = null
             return@LaunchedEffect
         }
@@ -101,17 +130,19 @@ fun WebDavPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         listError = null
         val generation = loadGeneration + 1
         loadGeneration = generation
-        runOnDefaultDispatcher {
-            val result = runCatching { dav.list() }
-            onMainDispatcher {
-                if (generation != loadGeneration) return@onMainDispatcher
-                listLoading = false
-                backupsLoaded = true
-                result.onSuccess { backups = it }.onFailure {
-                    backups = emptyList()
-                    listError = it.readableMessage
-                }
-            }
+        val result = try {
+            Result.success(withContext(Dispatchers.IO) { dav.list() })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+        if (generation != loadGeneration) return@LaunchedEffect
+        listLoading = false
+        backupsLoaded = true
+        result.onSuccess { backups = it }.onFailure {
+            backups = emptyList()
+            listError = it.readableMessage
         }
     }
 
@@ -121,81 +152,98 @@ fun WebDavPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         if (now - lastTestAt < 1000L) return
         lastTestAt = now
         testing = true
-        runOnDefaultDispatcher {
+        scope.launch {
             val result = try {
-                val dav = WebDavBackup.configured()
-                    ?: throw IOException(context.getString(R.string.webdav_server_empty))
-                dav.check()
+                withContext(Dispatchers.IO) {
+                    val dav = WebDavBackup.configured()
+                        ?: throw IOException(context.getString(R.string.webdav_server_empty))
+                    dav.check()
+                }
                 context.getString(R.string.webdav_test_success)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 context.getString(R.string.webdav_test_failed, e.readableMessage)
             }
-            onMainDispatcher {
-                testing = false
-                message = result
-            }
+            if (disposed[0]) return@launch
+            testing = false
+            message = result
         }
     }
 
     fun download(entry: WebDavBackup.Entry) {
         if (restoring) return
         restoring = true
-        runOnDefaultDispatcher {
-            val result = runCatching {
-                val dav = WebDavBackup.configured()
-                    ?: throw IOException(context.getString(R.string.webdav_server_empty))
-                dav.download(entry)
-            }
-            onMainDispatcher {
-                restoring = false
-                result.onSuccess { loaded ->
-                    if (!BackupRestore.available(loaded.contents).any()) {
-                        loaded.discard()
-                        message = context.getString(R.string.backup_error_nothing)
-                    } else {
-                        pendingRestore = loaded
-                    }
-                }.onFailure {
-                    message = context.getString(R.string.webdav_restore_failed, it.readableMessage)
+        scope.launch {
+            var downloaded: BackupRestore.Loaded? = null
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    val dav = WebDavBackup.configured()
+                        ?: throw IOException(context.getString(R.string.webdav_server_empty))
+                    dav.download(entry).also { downloaded = it }
                 }
+                Result.success(downloaded!!)
+            } catch (e: CancellationException) {
+                downloaded?.discard()
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            if (disposed[0]) {
+                result.onSuccess { it.discard() }
+                return@launch
+            }
+            restoring = false
+            result.onSuccess { loaded ->
+                if (!BackupRestore.available(loaded.contents).any()) {
+                    loaded.discard()
+                    message = context.getString(R.string.backup_error_nothing)
+                } else {
+                    setPending(loaded)
+                }
+            }.onFailure {
+                message = context.getString(R.string.webdav_restore_failed, it.readableMessage)
             }
         }
     }
 
     fun restore(loaded: BackupRestore.Loaded, choice: BackupRestore.Choice) {
-        pendingRestore = null
-        if (restoring) {
+        clearPending(keep = loaded)
+        if (disposed[0] || restoring) {
             loaded.discard()
             return
         }
         restoring = true
-        runOnDefaultDispatcher {
-            val wasRunning = DataStore.serviceState.started
-            val result = runCatching {
-                if (wasRunning) {
-                    SagerNet.stopService()
-                    withTimeoutOrNull(5000L) {
-                        while (DataStore.serviceState.canStop ||
-                            DataStore.serviceState == BaseService.State.Stopping
-                        ) {
-                            delay(100L)
-                        }
+        scope.launch {
+            var wasRunning = false
+            try {
+                // A stop timeout aborts the restore: never replace tables under a live core.
+                withContext(Dispatchers.IO) {
+                    if (BackupCoordinator.isServiceRunning()) {
+                        wasRunning = true
+                        BackupCoordinator.stopServiceForRestore()
                     }
                 }
-                BackupRestore.restore(loaded, choice)
-            }
-            if (wasRunning) runCatching { SagerNet.startService() }
-            onMainDispatcher {
+                val warnings = withContext(Dispatchers.IO) { BackupRestore.restore(loaded, choice) }
+                BackupCoordinator.applyRestoredState()
+                BackupCoordinator.restartAfterRestore(wasRunning)
+                if (disposed[0]) return@launch
                 restoring = false
-                result.onSuccess { warnings ->
-                    val text = context.getString(R.string.webdav_restore_complete) +
-                        if (warnings.isEmpty()) "" else "\n\n" + warnings.joinToString("\n") { "• $it" }
-                    message = text
-                    refreshTick++
-                }.onFailure {
-                    loaded.discard()
-                    message = context.getString(R.string.backup_restore_failed, it.readableMessage)
-                }
+                val complete = context.getString(R.string.webdav_restore_complete)
+                message = BackupCoordinator.restoredWithWarnings(context, complete, warnings)
+                recreateAfterMessage = true
+                refreshTick++
+            } catch (e: CancellationException) {
+                runCatching { loaded.discard() }
+                BackupCoordinator.applyRestoredState()
+                BackupCoordinator.restartAfterRestore(wasRunning)
+                throw e
+            } catch (e: Exception) {
+                runCatching { loaded.discard() }
+                BackupCoordinator.restartAfterRestore(wasRunning)
+                if (disposed[0]) return@launch
+                restoring = false
+                message = BackupCoordinator.webDavRestoreFailure(context, e)
             }
         }
     }
@@ -213,6 +261,7 @@ fun WebDavPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     initial = remember(field) { field.read() },
                     password = field == WebDavField.Password,
                     hint = if (field == WebDavField.DeviceName) defaultDeviceName else null,
+                    validate = if (field == WebDavField.Server) ({ value -> webDavServerProblem(context, value) }) else null,
                     onDismiss = { editField = null },
                     onSave = { value ->
                         field.write(value)
@@ -245,24 +294,31 @@ fun WebDavPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     items = options.map { it.first },
                     onPick = { index ->
                         options.getOrNull(index)?.let { restore(loaded, it.second) }
-                            ?: loaded.discard()
+                            ?: run {
+                                clearPending(keep = loaded)
+                                loaded.discard()
+                            }
                     },
-                    onDismiss = {
-                        pendingRestore = null
-                        loaded.discard()
-                    },
+                    onDismiss = { clearPending() },
                 )
             }
             val text = message
             if (text != null) {
+                val closeMessage: () -> Unit = {
+                    message = null
+                    if (recreateAfterMessage) {
+                        recreateAfterMessage = false
+                        (context as? Activity)?.recreate()
+                    }
+                }
                 CouiConfirmDialog(
                     show = true,
                     title = stringResource(R.string.webdav_settings),
                     summary = text,
                     confirmText = stringResource(android.R.string.ok),
                     cancelText = null,
-                    onConfirm = { message = null },
-                    onDismiss = { message = null },
+                    onConfirm = closeMessage,
+                    onDismiss = closeMessage,
                 )
             }
         },
@@ -422,6 +478,19 @@ private enum class WebDavField(val titleRes: Int) {
     }
 }
 
+/** Refuses plain HTTP/unknown schemes before WebDAV credentials are ever saved or sent. */
+private fun webDavServerProblem(context: Context, value: String): String? {
+    val text = value.trim()
+    if (text.isEmpty()) return null
+    if (text.startsWith("http://", ignoreCase = true)) {
+        return context.getString(R.string.webdav_https_required)
+    }
+    if (!text.startsWith("https://", ignoreCase = true)) {
+        return context.getString(R.string.webdav_https_prefix)
+    }
+    return if (text.toHttpUrlOrNull() == null) context.getString(R.string.webdav_invalid_url, text) else null
+}
+
 /** A one-field editor: the password field is masked, the others are plain single-line text. */
 @Composable
 private fun WebDavTextDialog(
@@ -429,20 +498,23 @@ private fun WebDavTextDialog(
     initial: String,
     password: Boolean,
     hint: String? = null,
+    validate: ((String) -> String?)? = null,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
 ) {
     var value by remember { mutableStateOf(initial) }
+    var error by remember { mutableStateOf<String?>(null) }
     val cancel = stringResource(android.R.string.cancel)
     val ok = stringResource(android.R.string.ok)
     CouiOverlayDialog(
         title = title,
+        summary = error,
         onDismissRequest = onDismiss,
         customContent = {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 InputPreference(
                     value = value,
-                    onValueChange = { value = it },
+                    onValueChange = { value = it; error = null },
                     title = title,
                     hint = hint ?: "",
                     showPasswordToggle = password,
@@ -459,7 +531,10 @@ private fun WebDavTextDialog(
             negative = DialogButtonBarAction(text = cancel, onClick = onDismiss),
             positive = DialogButtonBarAction(
                 text = ok, recommended = true,
-                onClick = { onSave(value) },
+                onClick = {
+                    val problem = validate?.invoke(value)
+                    if (problem != null) error = problem else onSave(value)
+                },
             ),
         )
     }

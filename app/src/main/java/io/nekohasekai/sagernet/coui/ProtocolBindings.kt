@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.coui
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.common.Ech
 import io.nekohasekai.sagernet.outbound.common.MUX_CUSTOM
@@ -181,7 +182,10 @@ object ProtocolBindings {
 
     private fun tuicIdentifier(value: String, choices: List<String>): String {
         val text = value.trim().replace(' ', '_')
-        return choices.firstOrNull { it.equals(text, ignoreCase = true) } ?: ""
+        if (text.isEmpty()) return ""
+        // Known values are canonicalized; an unknown value is kept as entered so validation flags it instead of
+        // silently rewriting it to the empty/default value.
+        return choices.firstOrNull { it.equals(text, ignoreCase = true) } ?: value.trim()
     }
 
     /**
@@ -200,10 +204,17 @@ object ProtocolBindings {
             "hysteria" -> {
                 val hysteria = ob as Hysteria
                 val obfsType = hysteria.obfs_type.trim()
+                val known = hysteriaObfsTypes.firstOrNull { it.equals(obfsType, ignoreCase = true) }
                 store.putString(
                     "obfs_type",
-                    if (hysteria.obfs.isEmpty() || obfsType.isEmpty()) ""
-                    else hysteriaObfsTypes.firstOrNull { it.equals(obfsType, ignoreCase = true) } ?: hysteriaObfsTypes[0],
+                    when {
+                        obfsType.isEmpty() -> ""
+                        // Without a password the obfs block is off, as the View editor opens it.
+                        hysteria.obfs.isEmpty() && known != null -> ""
+                        known != null -> known
+                        // Unknown values stay as entered: the validator reports them instead of a silent rewrite.
+                        else -> obfsType
+                    },
                 )
             }
             "tuic" -> {
@@ -338,6 +349,13 @@ object ProtocolBindings {
             }
             "hysteria" -> {
                 val hysteria = ob as Hysteria
+                if (hysteria.protocol_version.trim() == "2") {
+                    val obfsType = raw("obfs_type").trim()
+                    if (obfsType.isNotEmpty()) {
+                        Validation.oneOf(obfsType, hysteriaObfsTypes, Empty.Allowed, ignoreCase = true)
+                            .let { if (it.isNotEmpty()) return it }
+                    }
+                }
                 for (key in listOf("up_mbps", "down_mbps")) {
                     Validation.int(raw(key), 0, intMax).let { if (it.isNotEmpty()) return it }
                 }
@@ -363,6 +381,47 @@ object ProtocolBindings {
                 }
             }
             "masque" -> Validation.int(raw("mtu"), 0, intMax).let { if (it.isNotEmpty()) return it }
+            "tuic" -> {
+                // Unknown values are preserved in the store (see tuicIdentifier); report them here. The model's own
+                // Validate checks congestion_control too, but not udp_relay_mode.
+                val relay = raw("udp_relay_mode").trim()
+                if (relay.isNotEmpty()) {
+                    Validation.oneOf(relay, listOf("native", "quic"), Empty.Allowed, ignoreCase = true)
+                        .let { if (it.isNotEmpty()) return it }
+                }
+                val congestion = raw("congestion_control").trim()
+                if (congestion.isNotEmpty()) {
+                    Validation.oneOf(congestion, ccAlgorithms, Empty.Allowed, ignoreCase = true)
+                        .let { if (it.isNotEmpty()) return it }
+                }
+            }
+            "chain" -> {
+                val tokens = raw("chainProxyIds").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                if (tokens.isEmpty()) return vtr(R.string.validation_chain_empty)
+                val ids = ArrayList<Long>(tokens.size)
+                for (token in tokens) {
+                    val id = token.toLongOrNull() ?: return vtr(R.string.chain_step_hop_missing)
+                    ids.add(id)
+                }
+                if (ids.size != ids.distinct().size) {
+                    val duplicate = ids.first { id -> ids.count { it == id } > 1 }
+                    return vtr(
+                        R.string.validation_route_issue_value,
+                        vtr(R.string.validation_chain_hops), duplicate.toString(), vtr(R.string.iplist_duplicate),
+                    )
+                }
+                for ((i, id) in ids.withIndex()) {
+                    val hop = ProfileManager.getProfile(id) ?: return vtr(R.string.chain_step_hop_missing)
+                    if (hop.type == "chain" || hop.outbound is Chain) {
+                        return vtr(R.string.validation_chain_hop_chain, i + 1)
+                    }
+                    val hopOutbound = hop.outbound
+                    if (hopOutbound.invalid) return vtr(R.string.chain_step_hop_missing)
+                    if ((hopOutbound as? Custom)?.isFullConfig() == true) {
+                        return vtr(R.string.validation_chain_custom_full_config)
+                    }
+                }
+            }
             "naive" -> {
                 val naive = ob as Naive
                 val text = raw("extra_headers")

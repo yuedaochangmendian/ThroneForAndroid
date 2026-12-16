@@ -14,6 +14,7 @@ import androidx.preference.PreferenceDataStore
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.QuickToggleShortcut
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.utils.QuickShortcutToken
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
@@ -205,9 +206,12 @@ object Widgets {
     // An activity start is allowed from a widget tap and binds, starts (asking for VPN consent) or stops.
     private fun togglePendingIntent(context: Context) = PendingIntent.getActivity(
         context, 0,
-        Intent(context, QuickToggleShortcut::class.java)
-            .setAction(Intent.ACTION_MAIN)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        QuickShortcutToken.addToIntent(
+            context,
+            Intent(context, QuickToggleShortcut::class.java)
+                .setAction(Intent.ACTION_MAIN)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        ),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

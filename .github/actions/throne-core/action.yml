@@ -2,11 +2,25 @@ name: Build ThroneCore AAR
 description: >-
   Builds app/libs/ThroneCore.aar and generates app/src/main/assets/schema/sing-box.json (with the Android build tags)
   from MiChongs/sing-box at the THRONE_CORE_REF pinned in nb4a.properties, with core-shim overlaid.
-  Both are cached on the resolved commit, the shim content hash and the core build script.
+  Both are cached on the resolved commit, the shim content hash, the build script and THRONE_VERIFY_ABI.
+  The resolved commit SHA is exported as the core-sha output and THRONE_CORE_SHA for release provenance.
+inputs:
+  verify-abi:
+    description: extra ABI to build and verify in the same AAR (x86_64 or empty)
+    required: false
+    default: ''
+outputs:
+  core-ref:
+    description: THRONE_CORE_REF from nb4a.properties
+    value: ${{ steps.checkout.outputs.ref }}
+  core-sha:
+    description: Resolved commit SHA of the fetched ThroneCore tree
+    value: ${{ steps.checkout.outputs.sha }}
 runs:
   using: composite
   steps:
     - name: Checkout fork
+      id: checkout
       shell: bash
       run: |
         set -euo pipefail
@@ -18,11 +32,16 @@ runs:
         git -C "$THRONE_DIR" remote add origin https://github.com/MiChongs/sing-box
         git -C "$THRONE_DIR" fetch -q --depth 1 origin "$REF"
         git -C "$THRONE_DIR" checkout -q --detach FETCH_HEAD
+        SHA=$(git -C "$THRONE_DIR" rev-parse HEAD)
         {
           echo "THRONE_CORE_REF=$REF"
           echo "THRONE_DIR=$THRONE_DIR"
-          echo "THRONE_CORE_SHA=$(git -C "$THRONE_DIR" rev-parse HEAD)"
+          echo "THRONE_CORE_SHA=$SHA"
         } >> "$GITHUB_ENV"
+        {
+          echo "ref=$REF"
+          echo "sha=$SHA"
+        } >> "$GITHUB_OUTPUT"
     - name: Apply core-shim
       shell: bash
       run: |
@@ -39,7 +58,7 @@ runs:
         path: |
           app/libs/ThroneCore.aar
           app/src/main/assets/schema/sing-box.json
-        key: throne-core-${{ env.THRONE_CORE_REF }}-${{ env.THRONE_CORE_SHA }}-${{ env.THRONE_SHIM_SHA }}-${{ env.THRONE_CORE_SCRIPT_SHA }}-${{ hashFiles('.github/actions/throne-core/action.yml', 'core-shim/**') }}
+        key: throne-core-${{ env.THRONE_CORE_REF }}-${{ env.THRONE_CORE_SHA }}-${{ env.THRONE_SHIM_SHA }}-${{ env.THRONE_CORE_SCRIPT_SHA }}-${{ inputs.verify-abi }}-${{ hashFiles('.github/actions/throne-core/action.yml', 'core-shim/**') }}
     - name: Install Golang
       if: steps.cache.outputs.cache-hit != 'true'
       uses: actions/setup-go@v7
@@ -59,7 +78,7 @@ runs:
       uses: actions/setup-java@v6
       with:
         distribution: temurin
-        java-version: '17'
+        java-version: '21'
     - name: Install Android NDK
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
@@ -79,6 +98,8 @@ runs:
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       working-directory: ${{ env.THRONE_DIR }}
+      env:
+        THRONE_VERIFY_ABI: ${{ inputs.verify-abi }}
       run: DEST="$GITHUB_WORKSPACE/app/libs" bash script/build_android.sh
     - name: Generate sing-box schema
       if: steps.cache.outputs.cache-hit != 'true'
@@ -95,6 +116,8 @@ runs:
         CGO_ENABLED=0 go run -trimpath -ldflags=-checklinkname=0 -tags "$TAGS" ./cmd/schemagen -o "$OUT"
     - name: Verify AAR
       shell: bash
+      env:
+        THRONE_VERIFY_ABI: ${{ inputs.verify-abi }}
       run: |
         set -euo pipefail
         AAR="app/libs/ThroneCore.aar"

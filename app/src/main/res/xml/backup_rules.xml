@@ -1,22 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="FullBackupContent">
-    <!-- sager_net.db holds the profiles, routes and settings (configuration.db is gone since v12); its latest
-         commits may still be in the write-ahead log -->
+    <!-- sager_net.db holds the profiles, routes and settings (WebDAV password, inbound password,
+         subscription tokens, ...); it must never leave the device through cloud backup or
+         device-to-device transfer. The app's own .thrbackup export is the explicit user path. -->
     <cloud-backup>
-        <include
+        <exclude
             domain="database"
-            path="sager_net.db" />
-        <include
-            domain="database"
-            path="sager_net.db-wal" />
+            path="." />
     </cloud-backup>
     <device-transfer>
-        <include
+        <exclude
             domain="database"
-            path="sager_net.db" />
-        <include
-            domain="database"
-            path="sager_net.db-wal" />
+            path="." />
     </device-transfer>
 </data-extraction-rules>

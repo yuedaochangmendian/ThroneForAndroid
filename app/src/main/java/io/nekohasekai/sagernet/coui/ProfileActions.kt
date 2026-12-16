@@ -10,6 +10,7 @@ import io.nekohasekai.sagernet.QuickToggleShortcut
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.json.JsonObject
+import io.nekohasekai.sagernet.utils.QuickShortcutToken
 
 /**
  * The profile cache key holding the whole ExportToJson while the raw JSON editor is open (the upstream
@@ -28,10 +29,13 @@ internal fun pinProfileShortcut(context: Context, profileId: Long, label: String
         .setLongLabel(label)
         .setIcon(IconCompat.createWithResource(context, R.drawable.ic_qu_shadowsocks_launcher))
         .setIntent(
-            Intent(context, QuickToggleShortcut::class.java).apply {
-                action = Intent.ACTION_MAIN
-                putExtra("profile", profileId)
-            }
+            QuickShortcutToken.addToIntent(
+                context,
+                Intent(context, QuickToggleShortcut::class.java).apply {
+                    action = Intent.ACTION_MAIN
+                    putExtra("profile", profileId)
+                },
+            )
         )
         .build()
     ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)

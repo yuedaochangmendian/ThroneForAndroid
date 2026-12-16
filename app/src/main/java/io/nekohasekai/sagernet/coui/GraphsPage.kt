@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -18,9 +20,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
@@ -31,7 +36,9 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.aidl.LiveStatsBatch
 import io.nekohasekai.sagernet.aidl.SpeedDisplayData
 import io.nekohasekai.sagernet.bg.LiveStatsRecorder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * Live traffic graphs: the running core's up/down rate sparklines from LiveStatsRecorder, plus the
@@ -80,28 +87,64 @@ fun GraphsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun GraphsContent(modifier: Modifier = Modifier, compact: Boolean = false, active: Boolean = true) {
     // A precomposed offscreen tab keeps its composition but must not poll or follow the live
-    // speed flow until it is the visible tab again.
-    val speed = if (active) rememberSpeed() else remember { SpeedDisplayData() }
+    // speed flow until it is the visible tab again. Keep the last displayed speed and series so an
+    // offscreen/inactive tab never drops its readout to zero.
+    var speed by remember { mutableStateOf(SpeedDisplayData()) }
     var series by remember { mutableStateOf<List<Pair<Float, Float>>>(emptyList()) }
+    var session by remember { mutableLongStateOf(0L) }
+    var serial by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(active) {
-        if (!active) return@LaunchedEffect
-        var session = 0L
-        var serial = 0L
-        while (true) {
-            val batch = ServiceBridge.liveStats(session, serial) ?: LiveStatsRecorder.batch(session, serial)
-            // A new service process (session changed) restarts the line; the same session's batch
-            // holds only the points after the last serial, so they append to the running window.
-            if (batch.session != session) series = emptyList()
-            session = batch.session
-            serial = batch.serial
-            val points = ArrayList<Pair<Float, Float>>()
-            for (i in batch.times.indices) {
-                val down = batch.values[i * LiveStatsBatch.FIELDS + LiveStatsBatch.PROXY_DOWN]
-                val up = batch.values[i * LiveStatsBatch.FIELDS + LiveStatsBatch.PROXY_UP]
-                if (!down.isNaN() && !up.isNaN()) points += down to up
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumed by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> resumed = true
+                Lifecycle.Event.ON_PAUSE -> resumed = false
+                else -> Unit
             }
-            if (points.isNotEmpty()) series = (series + points).takeLast(120)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val polling = active && resumed
+
+    LaunchedEffect(polling) {
+        if (!polling) return@LaunchedEffect
+        ServiceBridge.speed.collect { speed = it }
+    }
+
+    LaunchedEffect(polling) {
+        if (!polling) return@LaunchedEffect
+        while (true) {
+            val requestSession = session
+            val requestSerial = serial
+            val batch = withContext(Dispatchers.IO) {
+                runCatching { ServiceBridge.liveStats(requestSession, requestSerial) }.getOrNull()
+                    ?: runCatching { LiveStatsRecorder.batch(requestSession, requestSerial) }.getOrNull()
+            }
+            if (batch != null) {
+                // A new service process (session changed) restarts the line; the same session's batch
+                // holds only the points after the last serial, so they append to the running window.
+                if (batch.session != session) {
+                    series = emptyList()
+                    session = batch.session
+                }
+                // Both arrays come over AIDL: tolerate a truncated/short values array.
+                val count = minOf(batch.times.size, batch.values.size / LiveStatsBatch.FIELDS)
+                if (count > 0) {
+                    val points = ArrayList<Pair<Float, Float>>(count)
+                    for (i in 0 until count) {
+                        val down = batch.values[i * LiveStatsBatch.FIELDS + LiveStatsBatch.PROXY_DOWN]
+                        val up = batch.values[i * LiveStatsBatch.FIELDS + LiveStatsBatch.PROXY_UP]
+                        if (!down.isNaN() && !up.isNaN()) points += down to up
+                    }
+                    if (points.isNotEmpty()) series = (series + points).takeLast(120)
+                }
+                serial = batch.serial
+            }
             delay(1000)
         }
     }

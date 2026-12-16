@@ -13,41 +13,50 @@ on:
 concurrency:
   group: preview-${{ github.ref }}
   cancel-in-progress: true
+# Preview builds only upload a workflow artifact and never write to the repository.
+permissions:
+  contents: read
 jobs:
   preview:
     name: Build a preview
     runs-on: ubuntu-latest
-    env:
-      SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
-      SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-      SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-      SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
-      # BUILD = commits since the last stable tag (vX.Y.Z), at most 998: previews of X.Y.Z sort below its release (999).
+      # BUILD = commits since the last stable tag (vX.Y.Z-coui.N), at most 998: previews of X.Y.Z-coui.N sort below
+      # its release (999). The preview versionName is <base>-pre.<BUILD>, where <base> is VERSION_NAME without an
+      # existing -pre.* suffix (same rule as buildSrc Helpers.kt); release_assets.py rejects a preview APK without a
+      # -pre.<N> suffix.
       - name: Build number
         id: version
         run: |
           set -euo pipefail
           VERSION_NAME=$(sed -n 's/^VERSION_NAME=//p' nb4a.properties | tr -d '\r[:space:]')
           test -n "$VERSION_NAME"
-          LAST=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' 2>/dev/null || true)
+          BASE_VERSION="${VERSION_NAME%%-pre.*}"
+          LAST=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-pre.*' 2>/dev/null || true)
           if [ -n "$LAST" ]; then COUNT=$(git rev-list --count "$LAST..HEAD"); else COUNT=$(git rev-list --count HEAD); fi
           if [ "$COUNT" -eq 0 ]; then
             echo "::notice::HEAD is the stable tag $LAST: no preview"
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          BUILD=$(( COUNT > 998 ? 998 : COUNT ))
-          echo "Last stable tag: ${LAST:-none}, $COUNT commits since, preview ${VERSION_NAME}-pre.${BUILD}"
+          if [ "$COUNT" -gt 998 ]; then
+            echo "::error::$COUNT commits since $LAST exceeds the 998 preview budget: raise VERSION_CODE in nb4a.properties for a new release line"
+            exit 1
+          fi
+          BUILD=$COUNT
+          PREVIEW_VERSION="${BASE_VERSION}-pre.${BUILD}"
+          echo "Last stable tag: ${LAST:-none}, $COUNT commits since, preview $PREVIEW_VERSION"
           {
             echo "skip=false"
             echo "build=$BUILD"
-            echo "tag=v${VERSION_NAME}-pre.${BUILD}"
+            echo "version=$PREVIEW_VERSION"
+            echo "tag=v${PREVIEW_VERSION}"
           } >> "$GITHUB_OUTPUT"
       - name: Use .debug package name
         if: steps.version.outputs.skip != 'true'
@@ -61,9 +70,13 @@ jobs:
           build-number: ${{ steps.version.outputs.build }}
           sign: 'true'
           verify-abi: ${{ inputs.verify_abi }}
+          signing-keystore-b64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          signing-store-password: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          signing-key-alias: ${{ secrets.SIGNING_KEY_ALIAS }}
+          signing-key-password: ${{ secrets.SIGNING_KEY_PASSWORD }}
       - name: Release assets
         if: steps.version.outputs.skip != 'true'
-        run: python3 buildScript/release_assets.py app/build/outputs/apk/oss/release dist preview
+        run: python3 buildScript/release_assets.py app/build/outputs/apk/oss/release dist preview "${{ inputs.verify_abi }}"
       - name: Upload artifact
         if: steps.version.outputs.skip != 'true'
         uses: actions/upload-artifact@v7

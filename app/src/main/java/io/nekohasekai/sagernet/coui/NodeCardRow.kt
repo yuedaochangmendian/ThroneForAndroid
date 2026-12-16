@@ -21,10 +21,13 @@ import io.github.suqi8.coui.kmp.icon.extended.Edit
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyEntity
+import moe.matsuri.nb4a.Protocols
 
 /**
  * A node row: the profile name on the first line and the protocol with its latency on the second.
  * The latency value is tinted by range (green / orange / red); special results stay neutral.
+ * With [showTestError] a failed latency shows the profile's friendly test error instead of the generic
+ * unavailable label.
  */
 @Composable
 fun NodeCardRow(
@@ -34,13 +37,21 @@ fun NodeCardRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onEdit: (() -> Unit)? = null,
+    showTestError: Boolean = false,
 ) {
     val colors = COUITheme.colorScheme
     val latency = profile.latency
+    val errorDetail = if (showTestError && latency < 0 &&
+        latency != ProxyEntity.LATENCY_CONNECT_ONLY && latency != ProxyEntity.LATENCY_INCONCLUSIVE
+    ) {
+        profile.testError?.takeIf { it.isNotEmpty() }?.let(Protocols::genFriendlyMsg)
+    } else {
+        null
+    }
     val latencyText = when {
         latency == ProxyEntity.LATENCY_CONNECT_ONLY -> stringResource(R.string.test_connect_ok)
         latency == ProxyEntity.LATENCY_INCONCLUSIVE -> stringResource(R.string.test_unknown)
-        latency < 0 -> stringResource(R.string.unavailable)
+        latency < 0 -> errorDetail ?: stringResource(R.string.unavailable)
         latency > 0 -> "$latency ms"
         else -> "—"
     }
@@ -89,6 +100,8 @@ fun NodeCardRow(
                 style = COUITheme.textStyles.bodyS,
                 color = colors.labelSecondary,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
             Spacer(Modifier.width(10.dp))
             Text(
@@ -96,6 +109,8 @@ fun NodeCardRow(
                 style = COUITheme.textStyles.bodyS,
                 color = latencyColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (errorDetail != null) Modifier.weight(1f, fill = false) else Modifier,
             )
             if (running) {
                 Spacer(Modifier.width(6.dp))
@@ -103,6 +118,7 @@ fun NodeCardRow(
                     text = "▶",
                     style = COUITheme.textStyles.bodyS,
                     color = colors.primary,
+                    maxLines = 1,
                 )
             }
         }

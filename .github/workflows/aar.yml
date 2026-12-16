@@ -12,6 +12,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Build ThroneCore AAR
         uses: ./.github/actions/throne-core
       - name: Upload AAR artifact

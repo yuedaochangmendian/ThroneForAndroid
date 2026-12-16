@@ -160,14 +160,19 @@ object OutboundFactory {
 
     /**
      * The type resolution of Parser::jsonLink (SubscriptionParser.cpp:550-559): `type` with the hysteria2 alias.
-     * Null for an invalid type. The
-     * data is parsed into the result; like the desktop, the parse result itself does not reject the profile.
+     * Null for an invalid type or an object the type refuses (`parseFromJson` false), never an empty default
+     * outbound; the caller keeps the original JSON for the raw JSON editor.
      */
     @JvmStatic
     fun fromJson(data: JsonObject): Outbound? {
         val outbound = newByType(data.string("type"))
         if (outbound.invalid) return null
-        outbound.parseFromJson(data)
+        val parsed = try {
+            outbound.parseFromJson(data)
+        } catch (e: Exception) {
+            return null
+        }
+        if (!parsed) return null
         return outbound
     }
 

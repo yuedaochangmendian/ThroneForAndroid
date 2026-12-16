@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,9 +21,11 @@ import io.nekohasekai.sagernet.utils.BatteryOptimizations
 /**
  * The first start: the notification permission (13+), then the battery-optimization exemption, each asked once.
  * The prompts are COUI dialogs the shell composes from [prompt]; the system permission / exemption sheets stay
- * system UI. Create it while the activity initialises.
+ * system UI. Create it while the activity initialises. The prompt itself is saved/restored with the activity
+ * state, so rotating while a dialog is up shows the same dialog again; "not now" only dismisses it and never
+ * forces navigation to a settings page.
  */
-class CouiFirstStart(private val activity: ComponentActivity, private val onOpenSettings: () -> Unit) {
+class CouiFirstStart(private val activity: ComponentActivity) {
 
     /** The prompt to compose, or null while a system sheet is up or the flow is done. */
     var prompt by mutableStateOf<Prompt?>(null)
@@ -55,7 +58,19 @@ class CouiFirstStart(private val activity: ComponentActivity, private val onOpen
         }
         set(value) = prefs.edit().putBoolean(KEY_SHOWN, value).apply()
 
+    /** Restores a prompt that was on screen before a configuration change / activity recreation. */
+    fun restorePrompt(state: Bundle?) {
+        val name = state?.getString(KEY_PROMPT) ?: return
+        prompt = runCatching { Prompt.valueOf(name) }.getOrNull()
+    }
+
+    /** Saves the current prompt with the activity state. */
+    fun savePrompt(outState: Bundle) {
+        prompt?.let { outState.putString(KEY_PROMPT, it.name) }
+    }
+
     fun start() {
+        if (prompt != null) return
         if (shown) return
         if (Build.VERSION.SDK_INT >= 33 && !SagerNet.isTv &&
             ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -80,6 +95,7 @@ class CouiFirstStart(private val activity: ComponentActivity, private val onOpen
             }
             Prompt.BATTERY -> {
                 prompt = null
+                shown = true
                 val intent = BatteryOptimizations.requestIntent(activity)
                 if (intent == null) {
                     showLaterHint()
@@ -97,7 +113,7 @@ class CouiFirstStart(private val activity: ComponentActivity, private val onOpen
         }
     }
 
-    /** The composed dialog's cancel / outside tap. */
+    /** The composed dialog's cancel / outside tap; "not now" never navigates away on its own. */
     fun dismiss() {
         when (prompt) {
             Prompt.NOTIFICATION_RATIONALE -> {
@@ -106,6 +122,7 @@ class CouiFirstStart(private val activity: ComponentActivity, private val onOpen
             }
             Prompt.BATTERY -> {
                 prompt = null
+                shown = true
                 showLaterHint()
             }
             null -> Unit
@@ -122,9 +139,14 @@ class CouiFirstStart(private val activity: ComponentActivity, private val onOpen
 
     private fun askBattery() {
         if (shown) return
-        shown = true
-        if (BatteryOptimizations.isIgnoring(activity)) return
-        if (BatteryOptimizations.requestIntent(activity) == null) return
+        if (BatteryOptimizations.isIgnoring(activity)) {
+            shown = true
+            return
+        }
+        if (BatteryOptimizations.requestIntent(activity) == null) {
+            shown = true
+            return
+        }
         if (activity.isFinishing || activity.isDestroyed) return
         prompt = Prompt.BATTERY
     }
@@ -132,11 +154,11 @@ class CouiFirstStart(private val activity: ComponentActivity, private val onOpen
     private fun showLaterHint() {
         if (activity.isFinishing || activity.isDestroyed) return
         Toast.makeText(activity, R.string.battery_prompt_later, Toast.LENGTH_LONG).show()
-        onOpenSettings()
     }
 
     private companion object {
         const val PREFS = "first_start"
         const val KEY_SHOWN = "prompts_shown"
+        const val KEY_PROMPT = "coui_first_start_prompt"
     }
 }

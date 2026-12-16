@@ -1,15 +1,18 @@
 package io.nekohasekai.sagernet.coui
 
 import android.content.Context
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -49,9 +52,14 @@ import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.group.SubscriptionNameFilter
 import io.nekohasekai.sagernet.group.SubscriptionScheduler
 import io.nekohasekai.sagernet.ktx.Logs
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import io.nekohasekai.sagernet.ui.settings.SettingChecks
+import io.nekohasekai.sagernet.validation.Empty
+import io.nekohasekai.sagernet.validation.Validation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 private const val TYPE_BASIC = 0
 private const val TYPE_SUBSCRIPTION = 1
@@ -154,10 +162,13 @@ fun GroupEditPage(
     val context = LocalContext.current
     val store = DataStore.profileCacheStore
     val editingId = groupId
+    val scope = rememberCoroutineScope()
+    val disposed = remember { AtomicBoolean(false) }
 
     var revision by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var advanced by remember { mutableStateOf(false) }
     var defaults by remember { mutableStateOf(GroupDefaults()) }
@@ -205,127 +216,184 @@ fun GroupEditPage(
     }
 
     /** dialog_edit_group.cpp accept + DialogEditGroupAdvanced::accept, behind one save. */
-    suspend fun save() {
-        if (saving) return
+    fun save() {
+        if (!loaded || saving || deleting || disposed.get()) return
         saving = true
-        try {
-            val group = if (editingId > 0) {
-                GroupRepo.get(editingId) ?: run {
-                    saving = false
-                    return
+        scope.launch {
+            try {
+                val initialRouteSnapshot = initialRoute
+                val defaultsSnapshot = defaults
+                val unknownTypesSnapshot = unknownTypes
+                val loadedFrontSnapshot = loadedFront
+                val loadedLandingSnapshot = loadedLanding
+                val outcome = withContext(Dispatchers.IO) {
+                    val isSubscription = DataStore.groupType == TYPE_SUBSCRIPTION
+                    validateGroupSettings(context, store, isSubscription, defaultsSnapshot.sendHwid)?.let {
+                        return@withContext GroupSaveOutcome.Error(it)
+                    }
+                    val group = if (editingId > 0) {
+                        GroupRepo.get(editingId) ?: return@withContext GroupSaveOutcome.Missing
+                    } else {
+                        ProxyGroup()
+                    }
+                    val url = DataStore.subscriptionLink.trim()
+                    // A basic group keeps no URL, even one typed before switching the type back.
+                    val newUrl = if (isSubscription) url else ""
+                    // What the old URL's server said no longer applies.
+                    if (group.url != newUrl) {
+                        group.subMetadata = SubUserInfo()
+                        group.subLastUpdate = 0L
+                        group.info = ""
+                    }
+                    group.name = DataStore.groupName.trim()
+                    group.autoClearUnavailable = store.getBoolean(KEY_AUTO_CLEAR, false)
+                    group.url = newUrl
+                    group.skipAutoUpdate = store.getBoolean(KEY_SKIP_AUTO_UPDATE, false)
+                    val options = optionsFromCache(store, unknownTypesSnapshot)
+                    // New filters apply to an existing subscription right away.
+                    val refreshNeeded = editingId > 0 && newUrl.isNotEmpty() && !group.archive &&
+                        !group.subOptions.sameFilters(options)
+                    group.subOptions = options
+                    proxyId(store, KEY_FRONT).let { if (it != loadedFrontSnapshot) group.frontProxyId = it }
+                    proxyId(store, KEY_LANDING).let { if (it != loadedLandingSnapshot) group.landingProxyId = it }
+                    val pickedRoute = store.getString(KEY_ROUTE, initialRouteSnapshot) ?: initialRouteSnapshot
+                    if (pickedRoute != initialRouteSnapshot) {
+                        group.routeId = pickedRoute.toLongOrNull()?.takeIf { it > 0 } ?: -1L
+                    }
+                    group.importSubRoute = newUrl.isNotEmpty() && store.getBoolean(KEY_IMPORT_ROUTE, false)
+                    if (editingId > 0) GroupRepo.save(group) else GroupRepo.add(group)
+                    SubscriptionScheduler.schedule()
+                    // GroupSettingsActivity: the running profile's group now resolves to another routing profile.
+                    val running = RouteManager.runningRouteId()
+                    val restartNeeded = editingId > 0 && running > 0L &&
+                        ProfileManager.getProfile(ProfileManager.runningProfileId())?.groupId == editingId &&
+                        RouteManager.resolveRouteId(group.routeId) != running
+                    GroupSaveOutcome.Saved(refreshNeeded, restartNeeded)
                 }
-            } else {
-                ProxyGroup()
-            }
-            val url = DataStore.subscriptionLink.trim()
-            // A basic group keeps no URL, even one typed before switching the type back.
-            val newUrl = if (DataStore.groupType == TYPE_SUBSCRIPTION) url else ""
-            // What the old URL's server said no longer applies.
-            if (group.url != newUrl) {
-                group.subMetadata = SubUserInfo()
-                group.subLastUpdate = 0L
-                group.info = ""
-            }
-            group.name = DataStore.groupName.trim()
-            group.autoClearUnavailable = store.getBoolean(KEY_AUTO_CLEAR, false)
-            group.url = newUrl
-            group.skipAutoUpdate = store.getBoolean(KEY_SKIP_AUTO_UPDATE, false)
-            val options = optionsFromCache(store, unknownTypes)
-            // New filters apply to an existing subscription right away.
-            val refreshNeeded = editingId > 0 && newUrl.isNotEmpty() && !group.archive &&
-                !group.subOptions.sameFilters(options)
-            group.subOptions = options
-            proxyId(store, KEY_FRONT).let { if (it != loadedFront) group.frontProxyId = it }
-            proxyId(store, KEY_LANDING).let { if (it != loadedLanding) group.landingProxyId = it }
-            val pickedRoute = store.getString(KEY_ROUTE, initialRoute) ?: initialRoute
-            if (pickedRoute != initialRoute) group.routeId = pickedRoute.toLongOrNull()?.takeIf { it > 0 } ?: -1L
-            group.importSubRoute = newUrl.isNotEmpty() && store.getBoolean(KEY_IMPORT_ROUTE, false)
-            if (editingId > 0) GroupRepo.save(group) else GroupRepo.add(group)
-            SubscriptionScheduler.schedule()
-            if (refreshNeeded) SubscriptionClient.refreshGroup(editingId, true)
-            withContext(Dispatchers.Main) {
-                DataStore.dirty = false
-                saving = false
-                onSaved()
-            }
-        } catch (e: Exception) {
-            Logs.w(e)
-            withContext(Dispatchers.Main) {
-                saving = false
-                error = e.message ?: e.toString()
+                if (disposed.get()) {
+                    saving = false
+                    return@launch
+                }
+                when (outcome) {
+                    is GroupSaveOutcome.Error -> {
+                        error = outcome.message
+                        saving = false
+                    }
+                    GroupSaveOutcome.Missing -> {
+                        error = context.getString(R.string.import_target_gone)
+                        saving = false
+                    }
+                    is GroupSaveOutcome.Saved -> {
+                        if (outcome.refreshNeeded) SubscriptionClient.refreshGroup(editingId, true)
+                        if (outcome.restartNeeded && DataStore.serviceState.started) {
+                            Toast.makeText(context, R.string.need_reload, Toast.LENGTH_LONG).show()
+                            ServiceBridge.reload()
+                        }
+                        DataStore.dirty = false
+                        saving = false
+                        onSaved()
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logs.w(e)
+                if (!disposed.get()) {
+                    saving = false
+                    error = e.message ?: e.toString()
+                }
             }
         }
     }
 
     val requestBack: () -> Unit = {
-        if (loaded && DataStore.dirty) discardAsk = true else onBack()
+        if (!saving && !deleting) {
+            if (loaded && DataStore.dirty) discardAsk = true else onBack()
+        }
     }
     BackHandler(enabled = loaded) { requestBack() }
 
+    DisposableEffect(Unit) { onDispose { disposed.set(true) } }
+
     LaunchedEffect(groupId) {
-        runOnDefaultDispatcher {
-            val group = if (editingId > 0) {
-                GroupRepo.get(editingId) ?: run {
-                    withContext(Dispatchers.Main) { onBack() }
-                    return@runOnDefaultDispatcher
-                }
-            } else {
-                ProxyGroup()
-            }
-            // dialog_edit_group.cpp: "Global (current)", every usable routing profile, this subscription's own marked.
-            val choices = ArrayList<Pair<String, String>>()
-            choices += "-1" to context.getString(R.string.grp_route_profile_default, RouteManager.current().name)
-            for (route in RouteManager.usable()) {
-                val name = route.name.ifBlank { "#" + route.id }
-                val owned = editingId > 0 && route.source_gid == editingId
-                choices += route.id.toString() to if (owned) {
-                    context.getString(R.string.grp_route_profile_from_subscription, name)
+        try {
+            val data = withContext(Dispatchers.IO) {
+                val group = if (editingId > 0) {
+                    GroupRepo.get(editingId) ?: return@withContext null
                 } else {
-                    name
+                    ProxyGroup()
                 }
-            }
-            routeChoices = choices
-            initialRoute = group.routeId.toString().takeIf { id -> choices.any { it.first == id } } ?: "-1"
-            // Stored type ids this build does not know are kept until unticked.
-            unknownTypes = group.subOptions.typeExclude.filter { id ->
-                SubscriptionNameFilter.PROTOCOLS.none { it.id == id }
-            }
-            writeToCache(store, group, initialRoute)
-            loadedFront = proxyId(store, KEY_FRONT)
-            loadedLanding = proxyId(store, KEY_LANDING)
-            val labels = HashMap<Long, String>()
-            for (key in listOf(KEY_FRONT, KEY_LANDING)) {
-                val id = proxyId(store, key)
-                if (id > 0) proxyLabel(id)?.let { labels[id] = it }
-            }
-            proxyLabels = labels
-            // The full-page front/landing picker lists every node; load them with the editor.
-            val groupsById = GroupRepo.all().associateBy { it.id }
-            proxyChoices = SagerDatabase.proxyDao.getAll().mapNotNull { profile ->
-                val g = groupsById[profile.groupId] ?: return@mapNotNull null
-                ProfileChoice(
-                    profile.id,
-                    "[" + g.displayName() + "] " + profile.displayName(),
-                    profile.type == AUTO_SELECTOR,
+                // dialog_edit_group.cpp: "Global (current)", every usable routing profile, this subscription's own marked.
+                val choices = ArrayList<Pair<String, String>>()
+                choices += "-1" to context.getString(R.string.grp_route_profile_default, RouteManager.current().name)
+                for (route in RouteManager.usable()) {
+                    val name = route.name.ifBlank { "#" + route.id }
+                    val owned = editingId > 0 && route.source_gid == editingId
+                    choices += route.id.toString() to if (owned) {
+                        context.getString(R.string.grp_route_profile_from_subscription, name)
+                    } else {
+                        name
+                    }
+                }
+                val initRoute = group.routeId.toString().takeIf { id -> choices.any { it.first == id } } ?: "-1"
+                // Stored type ids this build does not know are kept until unticked.
+                val unknown = group.subOptions.typeExclude.filter { id ->
+                    SubscriptionNameFilter.PROTOCOLS.none { it.id == id }
+                }
+                writeToCache(store, group, initRoute)
+                val front = proxyId(store, KEY_FRONT)
+                val landing = proxyId(store, KEY_LANDING)
+                val labels = HashMap<Long, String>()
+                for (key in listOf(KEY_FRONT, KEY_LANDING)) {
+                    val id = proxyId(store, key)
+                    if (id > 0) proxyLabel(id)?.let { labels[id] = it }
+                }
+                // The full-page front/landing picker lists every node; load them with the editor.
+                val groupsById = GroupRepo.all().associateBy { it.id }
+                val options = SagerDatabase.proxyDao.getAll().mapNotNull { profile ->
+                    val g = groupsById[profile.groupId] ?: return@mapNotNull null
+                    ProfileChoice(
+                        profile.id,
+                        "[" + g.displayName() + "] " + profile.displayName(),
+                        profile.type == AUTO_SELECTOR,
+                    )
+                }.sortedBy { it.label }
+                val count = GroupRepo.ids().size
+                val identity = RequestIdentity.resolve(null)
+                val defs = GroupDefaults(
+                    userAgent = identity.userAgent,
+                    device = identity.device,
+                    sendHwid = identity.sendHwid,
+                    tlsVersion = identity.tlsVersion,
+                    httpVersion = identity.httpVersion,
+                    autoUpdate = DataStore.subAutoUpdate,
+                    respectServerInterval = DataStore.subRespectServerInterval,
+                    serverIntervalHours = group.subInfo.serverInterval,
                 )
-            }.sortedBy { it.label }
-            groupCount = GroupRepo.ids().size
-            val identity = RequestIdentity.resolve(null)
-            defaults = GroupDefaults(
-                userAgent = identity.userAgent,
-                device = identity.device,
-                sendHwid = identity.sendHwid,
-                tlsVersion = identity.tlsVersion,
-                httpVersion = identity.httpVersion,
-                autoUpdate = DataStore.subAutoUpdate,
-                respectServerInterval = DataStore.subRespectServerInterval,
-                serverIntervalHours = group.subInfo.serverInterval,
-            )
-            DataStore.dirty = false
-            withContext(Dispatchers.Main) {
-                loaded = true
-                revision++
+                LoadedGroup(choices.toList(), initRoute, unknown, front, landing, labels, options, count, defs)
             }
+            if (disposed.get()) return@LaunchedEffect
+            if (data == null) {
+                onBack()
+                return@LaunchedEffect
+            }
+            routeChoices = data.routeChoices
+            initialRoute = data.initialRoute
+            unknownTypes = data.unknownTypes
+            loadedFront = data.loadedFront
+            loadedLanding = data.loadedLanding
+            proxyLabels = data.proxyLabels
+            proxyChoices = data.proxyChoices
+            groupCount = data.groupCount
+            defaults = data.defaults
+            DataStore.dirty = false
+            loaded = true
+            revision++
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logs.w(e)
+            if (!disposed.get()) error = e.message ?: e.toString()
         }
     }
 
@@ -476,13 +544,35 @@ fun GroupEditPage(
             val colors = COUITheme.colorScheme
             val canDelete = editingId > 0 && groupCount > 1
             if (canDelete) {
-                IconButton(onClick = {
-                    runOnDefaultDispatcher {
-                        val name = ProxyGroup(name = DataStore.groupName.trim()).displayName()
-                        val warning = GroupRepo.hopWarning(ProfileManager.memberIds(editingId), editingId)
-                        withContext(Dispatchers.Main) { deleteSummary = name + warning }
-                    }
-                }) {
+                IconButton(
+                    enabled = !deleting && !saving,
+                    onClick = {
+                        if (editingId > 0 && !deleting && !saving && !disposed.get()) {
+                            deleting = true
+                            scope.launch {
+                                try {
+                                    val summary = withContext(Dispatchers.IO) {
+                                        val name = ProxyGroup(name = DataStore.groupName.trim()).displayName()
+                                        val warning = GroupRepo.hopWarning(ProfileManager.memberIds(editingId), editingId)
+                                        name + warning
+                                    }
+                                    if (!disposed.get()) {
+                                        deleteSummary = summary
+                                        deleting = false
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Logs.w(e)
+                                    if (!disposed.get()) {
+                                        error = e.message ?: e.toString()
+                                        deleting = false
+                                    }
+                                }
+                            }
+                        }
+                    },
+                ) {
                     Icon(
                         imageVector = COUIIcons.Delete,
                         contentDescription = stringResource(R.string.delete),
@@ -493,10 +583,9 @@ fun GroupEditPage(
             CouiCircleAction(
                 icon = COUIIcons.Ok,
                 contentDescription = stringResource(R.string.save),
+                enabled = loaded && !saving && !deleting,
                 container = true,
-                onClick = {
-                    if (loaded) runOnDefaultDispatcher { save() }
-                },
+                onClick = { save() },
             )
         },
         overlays = {
@@ -524,8 +613,8 @@ fun GroupEditPage(
                     onPick = { i ->
                         discardAsk = false
                         when (i) {
-                            0 -> if (loaded) runOnDefaultDispatcher { save() }
-                            1 -> {
+                            0 -> if (loaded && !saving && !deleting) save()
+                            1 -> if (!saving && !deleting) {
                                 DataStore.dirty = false
                                 onBack()
                             }
@@ -587,16 +676,32 @@ fun GroupEditPage(
                     destructive = true,
                     onConfirm = {
                         deleteSummary = null
-                        runOnDefaultDispatcher {
-                            GroupRepo.delete(editingId)
-                            SubscriptionScheduler.schedule()
-                            withContext(Dispatchers.Main) {
-                                DataStore.dirty = false
-                                onBack()
+                        if (editingId > 0 && !deleting && !saving && !disposed.get()) {
+                            deleting = true
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        GroupRepo.delete(editingId)
+                                        SubscriptionScheduler.schedule()
+                                    }
+                                    if (!disposed.get()) {
+                                        DataStore.dirty = false
+                                        deleting = false
+                                        onBack()
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Logs.w(e)
+                                    if (!disposed.get()) {
+                                        error = e.message ?: e.toString()
+                                        deleting = false
+                                    }
+                                }
                             }
                         }
                     },
-                    onDismiss = { deleteSummary = null },
+                    onDismiss = { if (!deleting) deleteSummary = null },
                 )
             }
         },
@@ -806,6 +911,9 @@ private fun optionsFromCache(store: PreferenceDataStore, unknownTypes: List<Stri
     fun overrideAt(key: String): Int? = store.getString(key, null)?.toIntOrNull()?.takeIf { it > 0 }?.minus(1)
     val minutes = text(KEY_UPDATE_INTERVAL).toIntOrNull() ?: 0
     val ticked = store.getStringSet(KEY_TYPE_EXCLUDE, null) ?: emptySet()
+    val countryText = text(KEY_COUNTRY_FILTER)
+    // Only normalize when every code is valid; invalid text is kept as entered (the save gate flags it).
+    val countryFilter = if (CountryRules.problems(countryText).isEmpty()) CountryRules.normalize(countryText) else countryText
     return SubscriptionOptions(
         userAgent = text(KEY_USER_AGENT),
         tlsVersion = overrideAt(KEY_TLS_VERSION)?.let(SubTlsVersion::of),
@@ -829,7 +937,7 @@ private fun optionsFromCache(store: PreferenceDataStore, unknownTypes: List<Stri
         nameFilter = text(KEY_NAME_FILTER),
         nameExclude = text(KEY_NAME_EXCLUDE),
         typeExclude = (SubscriptionNameFilter.PROTOCOLS.map { it.id } + unknownTypes).filter { it in ticked },
-        countryFilter = CountryRules.normalize(text(KEY_COUNTRY_FILTER)),
+        countryFilter = countryFilter,
         hideCard = flag(KEY_HIDE_CARD),
     )
 }
@@ -842,4 +950,69 @@ private fun proxyLabel(id: Long): String? {
     val profile = ProfileManager.getProfile(id) ?: return null
     val group = GroupRepo.get(profile.groupId) ?: return null
     return "[" + group.displayName() + "] " + profile.displayName()
+}
+
+/** The off-main-thread snapshot [GroupEditPage] applies once its load finishes. */
+private class LoadedGroup(
+    val routeChoices: List<Pair<String, String>>,
+    val initialRoute: String,
+    val unknownTypes: List<String>,
+    val loadedFront: Long,
+    val loadedLanding: Long,
+    val proxyLabels: Map<Long, String>,
+    val proxyChoices: List<ProfileChoice>,
+    val groupCount: Int,
+    val defaults: GroupDefaults,
+)
+
+private sealed interface GroupSaveOutcome {
+    data class Error(val message: String) : GroupSaveOutcome
+    data object Missing : GroupSaveOutcome
+    data class Saved(val refreshNeeded: Boolean, val restartNeeded: Boolean) : GroupSaveOutcome
+}
+
+/**
+ * GroupSettingsActivity's save gate checks: subscription URL (content:// or a valid http(s) URL), name filters,
+ * country rules, update interval, and the header rules for the User-Agent and the HWID fields that are actually sent.
+ */
+private fun validateGroupSettings(
+    context: Context,
+    store: PreferenceDataStore,
+    subscription: Boolean,
+    globalSendHwid: Boolean,
+): String? {
+    if (!subscription) return null
+    val errors = ArrayList<String>()
+    fun add(label: Int, message: String) {
+        if (message.isNotEmpty()) {
+            errors.add(context.getString(R.string.validation_route_issue, context.getString(label), message))
+        }
+    }
+    val url = DataStore.subscriptionLink.trim()
+    if (!url.startsWith("content://", ignoreCase = true)) {
+        add(R.string.grp_url, Validation.url(url, SettingChecks.HTTP, Empty.Required))
+    }
+    for ((key, label) in listOf(KEY_NAME_FILTER to R.string.grp_filter_include, KEY_NAME_EXCLUDE to R.string.grp_filter_exclude)) {
+        val pattern = store.getString(key, null).orEmpty()
+        SubscriptionNameFilter.error(pattern)?.let { add(label, context.getString(R.string.validation_regex, it)) }
+    }
+    val country = store.getString(KEY_COUNTRY_FILTER, null).orEmpty()
+    val badCodes = CountryRules.problems(country)
+    if (badCodes.isNotEmpty()) {
+        add(
+            R.string.grp_filter_countries,
+            context.getString(R.string.validation_country_rules, badCodes.joinToString(", ")),
+        )
+    }
+    add(R.string.grp_update_interval, SettingChecks.groupUpdateInterval(store.getString(KEY_UPDATE_INTERVAL, null).orEmpty()))
+    add(R.string.grp_user_agent, SettingChecks.headerValue(store.getString(KEY_USER_AGENT, null).orEmpty().trim()))
+    val mode = SendHwid.of(store.getString(KEY_SEND_HWID, null)?.toIntOrNull() ?: SendHwid.KEEP_DEFAULT.value)
+    val hwidSent = mode == SendHwid.ON || (mode == SendHwid.KEEP_DEFAULT && globalSendHwid)
+    if (hwidSent) {
+        add(R.string.grp_hwid, SettingChecks.headerValue(store.getString(KEY_HWID, null).orEmpty().trim()))
+        add(R.string.grp_os, SettingChecks.headerValue(store.getString(KEY_HWID_OS, null).orEmpty().trim()))
+        add(R.string.grp_os_version, SettingChecks.headerValue(store.getString(KEY_HWID_OS_VERSION, null).orEmpty().trim()))
+        add(R.string.grp_device_model, SettingChecks.headerValue(store.getString(KEY_HWID_MODEL, null).orEmpty().trim()))
+    }
+    return errors.takeIf { it.isNotEmpty() }?.joinToString("\n")
 }

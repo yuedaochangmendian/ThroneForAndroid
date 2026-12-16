@@ -36,6 +36,7 @@ import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.route.RouteProfile
 import java.io.File
 import java.io.InputStream
+import java.io.RandomAccessFile
 
 /**
  * Restores any `.thrbackup`, desktop- or Android-made (R10 §8.8, the desktop's restoreSelective, Database.cpp:339-398):
@@ -62,10 +63,25 @@ object BackupRestore {
         BackupTemp.cleanStale()
         val file = BackupTemp.newFile(BackupTemp.RESTORE)
         try {
-            return Loaded(ThrBackup.read(input, file), file)
+            val contents = ThrBackup.read(input, file)
+            if (ThrBackup.DATABASE in contents.keys && !hasSqliteHeader(file)) {
+                throw ThrBackup.FormatException(ThrBackup.Kind.CORRUPT, "Damaged backup file: database entry is not SQLite")
+            }
+            return Loaded(contents, file)
         } catch (e: Throwable) {
             BackupTemp.delete(file)
             throw e
+        }
+    }
+
+    private val SQLITE_HEADER = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
+
+    private fun hasSqliteHeader(file: File): Boolean {
+        if (file.length() < SQLITE_HEADER.size) return false
+        return RandomAccessFile(file, "r").use { raf ->
+            val bytes = ByteArray(SQLITE_HEADER.size)
+            raf.readFully(bytes)
+            bytes.contentEquals(SQLITE_HEADER)
         }
     }
 

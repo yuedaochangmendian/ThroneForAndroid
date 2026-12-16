@@ -2,81 +2,86 @@
 
 <img src=".github/images/logo.png" width="128" alt="Throne logo">
 
-# Throne for Android
+# Throne for Android (COUI)
 
-**Android proxy client, powered by [sing-box](https://github.com/SagerNet/sing-box)**
+**Android proxy client for the [MiChongs/sing-box](https://github.com/MiChongs/sing-box) fork, with a COUI (ColorOS 17) Compose UI**
 
-[![Release](https://img.shields.io/github/v/release/throneproj/ThroneForAndroid?style=flat-square&label=release&color=2F80ED)](https://github.com/throneproj/ThroneForAndroid/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/throneproj/ThroneForAndroid/total?style=flat-square&logo=github&label=downloads)](https://github.com/throneproj/ThroneForAndroid/releases)
-[![Stars](https://img.shields.io/github/stars/throneproj/ThroneForAndroid?style=flat-square&logo=github&label=stars)](https://github.com/throneproj/ThroneForAndroid/stargazers)
-[![License](https://img.shields.io/github/license/throneproj/ThroneForAndroid?style=flat-square&color=6E7781)](LICENSE)
-[![Telegram](https://img.shields.io/badge/Telegram-@ThroneProj-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/ThroneProj)
-[![Sponsor](https://img.shields.io/badge/Sponsor-Throne-EA4AAA?style=flat-square&logo=githubsponsors&logoColor=white)](#supporting-throne)
+[![Release](https://img.shields.io/github/v/release/yuedaochangmendian/ThroneForAndroid?style=flat-square&label=release&color=2F80ED)](https://github.com/yuedaochangmendian/ThroneForAndroid/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/yuedaochangmendian/ThroneForAndroid/total?style=flat-square&logo=github&label=downloads)](https://github.com/yuedaochangmendian/ThroneForAndroid/releases)
+[![Stars](https://img.shields.io/github/stars/yuedaochangmendian/ThroneForAndroid?style=flat-square&logo=github&label=stars)](https://github.com/yuedaochangmendian/ThroneForAndroid/stargazers)
+[![License](https://img.shields.io/github/license/yuedaochangmendian/ThroneForAndroid?style=flat-square&color=6E7781)](LICENSE)
 
 </div>
 
-Throne for Android manages proxy profiles and subscriptions, routes traffic with rule-based routing profiles, and works either as a VPN or as a proxy-only service. It shares [Throne](https://github.com/throneproj/Throne) desktop's core and data model, so profiles, share links, route profiles and `.thrbackup` backups move freely between the two. See the [documentation](https://throneproj.github.io) for guides.
-
-<p align="center">
-  <img width="300" alt="Throne for Android main screen" src=".github/images/screenshot.png" />
-</p>
+This repository is the COUI fork maintained at
+[yuedaochangmendian/ThroneForAndroid](https://github.com/yuedaochangmendian/ThroneForAndroid). The upstream project is
+[throneproj/ThroneForAndroid](https://github.com/throneproj/ThroneForAndroid). This fork replaces the core with
+MiChongs/sing-box and the UI with Compose + the
+[suqi8 COUI 2.2.0 toolkit](https://suqi8.github.io/coui/).
 
 ## Installation
 
-Release APKs are built for arm64-v8a only and are on [GitHub Releases](https://github.com/throneproj/ThroneForAndroid/releases), with a `SHA256SUMS` file to verify them. x86_64 builds are verification-only and are not published. Throne runs on Android 7.0 (API 24) or newer, including Android TV.
+- The release package is **`com.nb4a.throne.coui`**, so it installs alongside upstream Throne and keeps its own data.
+  Preview builds use the separate package **`com.nb4a.throne.debug`**.
+- Release APKs are built for **arm64-v8a only** and are on
+  [GitHub Releases](https://github.com/yuedaochangmendian/ThroneForAndroid/releases), together with `SHA256SUMS`.
+  x86_64 builds are verification-only and are not published.
+- The app requires **Android 13 (API 33) or newer** (`minSdk 33`), including Android TV. Android 7.0 (API 24) is no
+  longer supported.
+- This fork uses the **`2.1.1-coui.N`** version line (for example `v2.1.1-coui.19`). Stable releases are tagged
+  `v<VERSION_NAME>` and carry `throne-update.json` for the in-app updater. Preview builds are named
+  `<base>-pre.<build>` and are uploaded as workflow artifacts only; they are not published as Releases.
+- Release APKs are signed with the fork's CI release key. A build signed with a different key (upstream, an older
+  fork build, or a debug build) cannot be installed over the same package name; export a `.thrbackup` backup,
+  uninstall the old app, then install and restore. Debug previews (`com.nb4a.throne.debug`) can coexist with a stable
+  release.
 
-### Upgrading from 1.x
-Releases from v2.0.0 on are signed with a new key, so Android refuses to install them over a 1.x release (signature conflict). Uninstall the old release first, then import your subscriptions and profiles again: old local configurations are not migrated.
+## UI
+
+The whole app UI is Compose + COUI 2.2.0 (ColorOS 17 style): a floating COUI navigation capsule with Home / Profiles /
+Subscriptions / Settings tabs, a navigation rail on wide windows, COUI cards, dialogs, preference rows and swipe
+actions, with light/dark themes that follow the system. The legacy View screens are no longer the main UI.
 
 ## Supported protocols
 
-- SOCKS
+- SOCKS (SOCKS4/4a/5)
 - HTTP(S)
 - Shadowsocks
 - Trojan
 - VMess
 - VLESS
 - TUIC
-- Hysteria
-- Hysteria2
+- Hysteria / Hysteria2
 - AnyTLS
-- Mieru
 - Snell
-- NaïveProxy
-- TrustTunnel
+- NaiveProxy
 - ShadowTLS
-- Wireguard
-- AmneziaWG
+- WireGuard / AmneziaWG
 - MASQUE
 - SSH
-- DNSTT / VayDNS
-- MasterDNS
-- Xray VLESS (XHTTP/XDrive)
-- OpenVPN/OpenConnect
-- Custom Outbound (Both Sing-box and Xray)
-- Custom Config (Both Sing-box and Xray)
+- Direct
+- Custom Outbound (sing-box outbound JSON)
+- Custom Config (sing-box full config JSON)
 - Chaining outbounds
 
-## Subscription Formats
+Removed with the MiChongs/sing-box core switch (2.1.1-coui.12): the Xray family (Xray VLESS profiles and Custom Xray
+outbounds / full configs), OpenVPN, OpenConnect, Mieru, TrustTunnel, DNSTT / VayDNS, MasterDNS, AutoSelector, WARP
+registration and endpoint finder, scan tools, subscription domain resolution and the speed test. Existing unsupported
+profiles are backed up and removed on the first launch after upgrading; see the `2.1.1-coui.12` entry in
+[CHANGELOG.md](CHANGELOG.md) for the upgrade and backup details.
 
-Various formats are supported, including share links, various JSON representation of Sing-box configs, and v2rayN link format as well as limited support for Shadowsocks and Clash formats.
+## Subscription formats
 
-Deeplinks are also supported, read the [documentation](https://throneproj.github.io/advanced/deeplinks/) for more information.
-
-## Supporting Throne
-
-If Throne is useful to you, you can support its development through [GitHub Sponsors](https://github.com/sponsors/Mahdi-zarei) or with a crypto donation to one of these addresses:
-
-| Coin | Network | Address |
-|:--|:--|:--|
-| **USDT** · **TRX** | TRON (TRC20) | `THR2gbWMaTZh8ACk3VYAAyNRVffvdTRikj` |
-| **USDT** · **USDC** | BNB Smart Chain (BEP20) · Ethereum (ERC20) | `0x7c2dF1867f5AaEE807a835fB3c55E4de4507888A` |
-| **XMR** | Monero | `4AYwwN8qMQCSUb3XfwzfrLNPMHfDme6U7CmNtQY4idCF8GtHHLG68VA3iZK867ypuKFr8J7CjXiJ96eFUA2T6aLVRUbgY3A` |
+Share links, sing-box JSON configs, v2rayN links, and limited Shadowsocks and Clash formats are supported.
+Deeplinks follow the upstream format; see the [upstream documentation](https://throneproj.github.io/advanced/deeplinks/).
 
 ## Credits
 
+- [MiChongs/sing-box](https://github.com/MiChongs/sing-box) (core fork)
+- [suqi8 COUI](https://suqi8.github.io/coui/)
+- [throneproj/ThroneForAndroid](https://github.com/throneproj/ThroneForAndroid) and
+  [throneproj/Throne](https://github.com/throneproj/Throne)
 - [SagerNet/sing-box](https://github.com/SagerNet/sing-box)
-- [XTLS/Xray-core](https://github.com/xtls/xray-core)
 - [SagerNet/sing-box-dashboard](https://github.com/SagerNet/sing-box-dashboard)
 - [MatsuriDayo/NekoBoxForAndroid](https://github.com/MatsuriDayo/NekoBoxForAndroid)
 - [SagerNet/SagerNet](https://github.com/SagerNet/SagerNet)

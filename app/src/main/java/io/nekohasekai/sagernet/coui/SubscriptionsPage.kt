@@ -7,14 +7,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -31,8 +35,13 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.DateFormat
 import java.util.Date
 
@@ -51,21 +60,60 @@ fun SubscriptionsPage(
     onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
 ) {
     val dataVersion = rememberDataVersion()
-    val groups = remember(dataVersion) { GroupRepo.all() }
-    val currentId = remember(dataVersion) { GroupRepo.currentId() }
+    val selectionVersion = rememberSelectionVersion()
+    var groups by remember { mutableStateOf<List<ProxyGroup>>(emptyList()) }
+    var currentId by remember { mutableLongStateOf(-1L) }
+    var counts by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
+    var loaded by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var retryKey by remember { mutableIntStateOf(0) }
     val queue = rememberSubscriptionQueue()
+
+    // Groups/current selection and per-group profile counts are read off the main thread. The current group can
+    // change outside the database listeners (GroupRepo.setCurrent), so selectionVersion also triggers a reload.
+    LaunchedEffect(dataVersion, selectionVersion, retryKey) {
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val all = GroupRepo.all()
+                val current = GroupRepo.currentId()
+                val countMap = all.associate { group ->
+                    group.id to runCatching { SagerDatabase.proxyDao.countByGroup(group.id).toInt() }.getOrDefault(0)
+                }
+                Triple(all, current, countMap)
+            }
+        }
+        result.onSuccess { value ->
+            loadError = null
+            groups = value.first
+            currentId = value.second
+            counts = value.third
+            loaded = true
+        }.onFailure { e ->
+            loadError = e.readableMessage
+        }
+    }
 
     val subscriptions = groups.filter { it.url.isNotEmpty() }
     val plainGroups = groups.filter { it.url.isEmpty() }
     var addMenu by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<ProxyGroup?>(null) }
-    // The pull gesture's own spinner: the queue is fire-and-forget, so hold it until every gid left the queue.
+    // The pull gesture's own spinner: follow the actual queue states. Give the binder call a short grace to
+    // register its queued/running states, then wait until they actually drain (with a tiny idle debounce).
     var refreshing by remember { mutableStateOf(false) }
-    LaunchedEffect(refreshing, queue.states) {
-        if (refreshing && queue.states.isEmpty()) {
-            delay(400)
-            refreshing = false
+    LaunchedEffect(refreshing) {
+        if (!refreshing) return@LaunchedEffect
+        var sawActive = false
+        withTimeoutOrNull(1200L) {
+            snapshotFlow { queue.states.isNotEmpty() }.first { it }
+            sawActive = true
         }
+        if (!sawActive && queue.states.isNotEmpty()) sawActive = true
+        if (sawActive) {
+            snapshotFlow { queue.states.isEmpty() }.first { it }
+            delay(250L)
+            if (queue.states.isNotEmpty()) snapshotFlow { queue.states.isEmpty() }.first { it }
+        }
+        refreshing = false
     }
 
     CouiPage(
@@ -122,15 +170,47 @@ fun SubscriptionsPage(
             }
         },
     ) {
+        val error = loadError
+        if (error != null) {
+            item(key = "load-error") {
+                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                    CardListGroup {
+                        item(key = "load-error-row") {
+                            BasicComponent(
+                                title = stringResource(R.string.coui_update_retry),
+                                summary = error,
+                                onClick = {
+                                    loadError = null
+                                    retryKey++
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (!loaded) {
+            if (error == null) {
+                item(key = "loading") {
+                    Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                        CardListGroup {
+                            item(key = "loading-row") {
+                                BasicComponent(title = stringResource(R.string.coui_loading))
+                            }
+                        }
+                    }
+                }
+            }
+            item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
+            return@CouiPage
+        }
         item(key = "cat-sub") { PreferenceCategory(title = stringResource(R.string.subscriptions)) }
         item(key = "subs") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
                     subscriptions.forEach { group ->
                         item(key = "sub-${group.id}") {
-                            val count = remember(dataVersion, group.id) {
-                                SagerDatabase.proxyDao.countByGroup(group.id).toInt()
-                            }
+                            val count = counts[group.id] ?: 0
                             val lastUpdate = if (group.subLastUpdate > 0) {
                                 stringResource(
                                     R.string.grp_last_update,
@@ -164,9 +244,7 @@ fun SubscriptionsPage(
                 CardListGroup {
                     plainGroups.forEach { group ->
                         item(key = "g-${group.id}") {
-                            val count = remember(dataVersion, group.id) {
-                                SagerDatabase.proxyDao.countByGroup(group.id).toInt()
-                            }
+                            val count = counts[group.id] ?: 0
                             val rowColor = COUITheme.colorScheme.cardBackground
                             val swipeState = rememberSwipeActionItemState()
                             SwipeActionItem(

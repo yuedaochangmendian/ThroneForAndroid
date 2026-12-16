@@ -89,13 +89,14 @@ object CoreForeground {
         return Service.START_NOT_STICKY
     }
 
+    @SuppressLint("InlinedApi")
     private fun promote(service: Service) {
         if (!started) {
             started = runCatching { service.startService(Intent(service, service.javaClass)) }
                 .onFailure { Logs.w(it) }.isSuccess
         }
         try {
-            if (Build.VERSION.SDK_INT >= 29) {
+            if (Build.VERSION.SDK_INT >= 34) {
                 service.startForeground(NOTIFICATION_ID, content(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             } else {
                 service.startForeground(NOTIFICATION_ID, content())

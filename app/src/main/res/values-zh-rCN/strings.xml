@@ -2464,4 +2464,21 @@
     <string name="coui_no_results">没有匹配结果</string>
     <string name="coui_webdav">WebDAV</string>
     <string name="coui_about_license_value">GPL-3.0</string>
+    <string name="external_import_untrusted">仅可导入带读取授权的 content:// 文件；已拒绝 file:// 路径</string>
+    <string name="external_import_text_too_large">分享的文本过大，无法导入</string>
+    <string name="external_import_too_many_files">分享的文件过多（最多 32 个）</string>
+    <string name="external_import_file_too_large">分享的文件超过 10 MB：%s</string>
+    <string name="external_import_backup_content_only">仅可恢复 content:// 备份文件</string>
+    <string name="external_import_backup_one_at_a_time">备份文件必须逐个打开</string>
+    <string name="external_import_backup_open_failed">无法打开该备份文件</string>
+    <string name="external_import_source_shared_text">来源：分享的文本</string>
+    <string name="external_import_source_external_link">来源：外部链接</string>
+    <string name="external_import_source_shared_files">来源：分享的文件</string>
+    <string name="external_import_preview_length">长度：%d 个字符</string>
+    <string name="external_import_preview_label">预览：</string>
+    <string name="external_import_preview_files">文件数：%d</string>
+    <string name="external_import_preview_more">……以及另外 %d 个</string>
+    <string name="webdav_https_required">服务器地址无效：WebDAV 需要 https://（拒绝明文 http）</string>
+    <string name="webdav_https_prefix">服务器地址无效：必须以 https:// 开头</string>
+    <string name="webdav_invalid_url">服务器地址无效：%s</string>
 </resources>

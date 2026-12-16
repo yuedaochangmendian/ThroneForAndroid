@@ -1,24 +1,33 @@
 package io.nekohasekai.sagernet.coui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.InstallLoadState
 import io.github.suqi8.coui.kmp.basic.SwipeActionItem
 import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
+import io.github.suqi8.coui.kmp.layout.DialogButtonBar
+import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.preference.LoadInstallProgressPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.group.SubscriptionQueue
+import io.nekohasekai.sagernet.outbound.`import`.ReportAction
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 
 /**
  * The subscription queue as the list pages show it: the :bg queue's queued/running states plus the
@@ -50,20 +59,100 @@ class SubscriptionQueueUi {
     }
 }
 
-/** Collects the queue states and error reports for as long as the page is composed. */
-@Composable
-fun rememberSubscriptionQueue(): SubscriptionQueueUi {
-    val ui = remember { SubscriptionQueueUi() }
-    val states by SubscriptionClient.states.collectAsStateWithLifecycle()
-    LaunchedEffect(states) { ui.states = states }
-    LaunchedEffect(Unit) {
-        SubscriptionClient.reports.collect { report ->
-            if (report.gid > 0) {
-                ui.failed = if (report.error) ui.failed + report.gid else ui.failed - report.gid
+/** Process-wide owner of the queue state and failed-gid set, so leaving the subscription page loses nothing. */
+internal object SubscriptionQueueStore {
+    val ui = SubscriptionQueueUi()
+    private val reportLock = Any()
+    private val pendingReports = ArrayDeque<SubscriptionClient.Report>()
+    private val _uiReports = MutableStateFlow<List<SubscriptionClient.Report>>(emptyList())
+    val uiReports: StateFlow<List<SubscriptionClient.Report>> = _uiReports
+    @Volatile
+    private var installed = false
+
+    private fun enqueueReport(report: SubscriptionClient.Report) {
+        synchronized(reportLock) {
+            if (pendingReports.size >= MAX_PENDING_REPORTS) pendingReports.removeFirst()
+            pendingReports.addLast(report)
+            _uiReports.value = pendingReports.toList()
+        }
+    }
+
+    /** Called by the UI after it handled the first queued report; reports arriving while stopped stay queued. */
+    fun consumeReport(report: SubscriptionClient.Report) {
+        synchronized(reportLock) {
+            if (pendingReports.firstOrNull() == report) pendingReports.removeFirst() else pendingReports.remove(report)
+            _uiReports.value = pendingReports.toList()
+        }
+    }
+
+    fun install() {
+        if (installed) return
+        installed = true
+        ui.states = SubscriptionClient.states.value
+        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
+            launch {
+                SubscriptionClient.states.collect { ui.states = it }
+            }
+            launch {
+                SubscriptionClient.reports.collect { report ->
+                    if (report.gid > 0) {
+                        val current = ui.failed
+                        ui.failed = if (report.error) current + report.gid else current - report.gid
+                    }
+                    enqueueReport(report)
+                }
             }
         }
     }
-    return ui
+
+    private const val MAX_PENDING_REPORTS = 32
+}
+
+/** Returns the shared queue state; the collector lives for the app process rather than the composed page. */
+@Composable
+fun rememberSubscriptionQueue(): SubscriptionQueueUi {
+    SubscriptionQueueStore.install()
+    return SubscriptionQueueStore.ui
+}
+
+/** One popup report (a change summary / import actions) rendered with the COUI dialog frame. */
+@Composable
+fun SubscriptionReportOverlay(
+    title: String,
+    text: String,
+    actions: List<ReportAction>,
+    onAction: (ReportAction) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    CouiOverlayDialog(
+        title = title,
+        summary = text.ifBlank { null },
+        onDismissRequest = onDismiss,
+    ) {
+        if (actions.isEmpty()) {
+            DialogButtonBar(
+                negative = null,
+                positive = DialogButtonBarAction(
+                    text = stringResource(android.R.string.ok),
+                    recommended = true,
+                    onClick = onDismiss,
+                ),
+            )
+        } else {
+            Column {
+                actions.forEach { action ->
+                    BasicComponent(title = action.label, onClick = { onAction(action) })
+                }
+                DialogButtonBar(
+                    negative = DialogButtonBarAction(
+                        text = stringResource(android.R.string.cancel),
+                        onClick = onDismiss,
+                    ),
+                    positive = null,
+                )
+            }
+        }
+    }
 }
 
 /**
