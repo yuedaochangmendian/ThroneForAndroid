@@ -77,6 +77,7 @@ fun ProtocolEditorPage(
     var entity by remember { mutableStateOf<ProxyEntity?>(null) }
     var outbound by remember { mutableStateOf<Outbound?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var warnings by remember { mutableStateOf<List<String>>(emptyList()) }
     var invalidProfile by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<EditorMenu?>(null) }
     var menuRow by remember { mutableStateOf<SettingRow?>(null) }
@@ -181,8 +182,8 @@ fun ProtocolEditorPage(
         }
     }
 
-    /** The save gate: field errors keep the editor open; a new profile is created, an existing one updated. */
-    fun save() {
+    /** The save gate: field errors keep the editor open; warnings ask before saving. */
+    fun save(confirmed: Boolean = false) {
         val ob = outbound ?: return
         // An InvalidOutbound has no fields to read back: nothing this editor could save.
         if (ob.invalid) return
@@ -190,6 +191,11 @@ fun ProtocolEditorPage(
             try {
                 pbm.fromCacheAll(ob)
                 ProtocolBindings.readUnbound(type, ob)
+                val formError = ProtocolBindings.validationError(type, ob)
+                if (formError != null) {
+                    withContext(Dispatchers.Main) { error = formError }
+                    return@runOnDefaultDispatcher
+                }
                 val issues = ArrayList<Issue>()
                 try {
                     ob.validate(issues, SettingsMapper.buildContext())
@@ -198,8 +204,18 @@ fun ProtocolEditorPage(
                 }
                 val firstError = issues.firstOrNull { it.severity == Severity.Error }
                 if (firstError != null) {
-                    error = firstError.message
+                    withContext(Dispatchers.Main) { error = firstError.message }
                     return@runOnDefaultDispatcher
+                }
+                if (!confirmed) {
+                    val messages = (ProtocolBindings.validationWarnings(type, ob) +
+                        issues.filter { it.severity == Severity.Warning }.map { it.message })
+                        .filter { it.isNotEmpty() }
+                        .distinct()
+                    if (messages.isNotEmpty()) {
+                        withContext(Dispatchers.Main) { warnings = messages }
+                        return@runOnDefaultDispatcher
+                    }
                 }
                 if (profileId == 0L) {
                     val created = ProfileManager.createProfile(DataStore.editingGroup, ob)
@@ -217,7 +233,8 @@ fun ProtocolEditorPage(
                 withContext(Dispatchers.Main) { onSaved() }
             } catch (e: Exception) {
                 Logs.w(e)
-                error = e.message ?: e.toString()
+                val message = e.message ?: e.toString()
+                withContext(Dispatchers.Main) { error = message }
             }
         }
     }
@@ -330,6 +347,20 @@ fun ProtocolEditorPage(
                     cancelText = stringResource(android.R.string.cancel),
                     onConfirm = { error = null },
                     onDismiss = { error = null },
+                )
+            }
+            if (warnings.isNotEmpty()) {
+                CouiConfirmDialog(
+                    show = true,
+                    title = stringResource(R.string.channel_warnings),
+                    summary = warnings.joinToString("\n"),
+                    confirmText = stringResource(R.string.save),
+                    cancelText = stringResource(android.R.string.cancel),
+                    onConfirm = {
+                        warnings = emptyList()
+                        save(confirmed = true)
+                    },
+                    onDismiss = { warnings = emptyList() },
                 )
             }
             if (invalidProfile) {
@@ -480,6 +511,7 @@ fun ProtocolEditorPage(
                             textRow = null
                             revision++
                         },
+                        multiline = ProtocolBindings.isMultiline(type, key),
                     )
                 }
             }

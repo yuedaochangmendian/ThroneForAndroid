@@ -387,18 +387,12 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var warpIfcAddrs by SettingsRegistry.WARP_IFC_ADDRS
     var warpReserved by SettingsRegistry.WARP_RESERVED
     var warpAmneziaPackets by SettingsRegistry.WARP_AMNEZIA_PACKETS
-    var warpTosAccepted by SettingsRegistry.WARP_TOS_ACCEPTED
     var warpMasqueEp by SettingsRegistry.WARP_MASQUE_EP
     var warpMasquePrivateKey by SettingsRegistry.WARP_MASQUE_PRIVATE_KEY
     var warpMasquePeerPublicKey by SettingsRegistry.WARP_MASQUE_PEER_PUBLIC_KEY
     var warpMasqueIfcAddrs by SettingsRegistry.WARP_MASQUE_IFC_ADDRS
     var warpMasqueSni by SettingsRegistry.WARP_MASQUE_SNI
     var warpMasqueHttpMode by SettingsRegistry.WARP_MASQUE_HTTP_MODE
-    var warpApiHosts by SettingsRegistry.WARP_API_HOSTS
-    var warpApiTlsFragment by SettingsRegistry.WARP_API_TLS_FRAGMENT
-    var warpApiTlsRecordFragment by SettingsRegistry.WARP_API_TLS_RECORD_FRAGMENT
-    var warpApiTlsFragmentFallbackDelay by SettingsRegistry.WARP_API_TLS_FRAGMENT_FALLBACK_DELAY
-    var warpFinderNodeFilter by SettingsRegistry.WARP_FINDER_NODE_FILTER
 
     // core
     var logLevel by SettingsRegistry.LOG_LEVEL

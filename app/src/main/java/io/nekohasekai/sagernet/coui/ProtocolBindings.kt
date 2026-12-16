@@ -4,12 +4,23 @@ import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.outbound.Outbound
+import io.nekohasekai.sagernet.outbound.common.Ech
+import io.nekohasekai.sagernet.outbound.common.MUX_CUSTOM
+import io.nekohasekai.sagernet.outbound.common.QuicChecks
+import io.nekohasekai.sagernet.outbound.common.certificatePinsFromHex
+import io.nekohasekai.sagernet.outbound.common.splitCipherSuites
+import io.nekohasekai.sagernet.outbound.config.DnsServers
 import io.nekohasekai.sagernet.outbound.types.*
 import io.nekohasekai.sagernet.ui.profile.DialBlock
 import io.nekohasekai.sagernet.ui.profile.MuxBlock
 import io.nekohasekai.sagernet.ui.profile.QuicBlock
 import io.nekohasekai.sagernet.ui.profile.TlsBlock
 import io.nekohasekai.sagernet.ui.profile.TransportBlock
+import io.nekohasekai.sagernet.ui.profile.headerLines
+import io.nekohasekai.sagernet.validation.CommonChecks
+import io.nekohasekai.sagernet.validation.Empty
+import io.nekohasekai.sagernet.validation.Validation
+import io.nekohasekai.sagernet.validation.vtr
 import moe.matsuri.nb4a.proxy.PreferenceBindingManager
 
 /**
@@ -152,24 +163,294 @@ object ProtocolBindings {
         }
     }
 
-    /** Extra cache writes/reads the View editor did outside its bindings (unbound hooks). */
+    private val TLS_BIND_TYPES = setOf(
+        "http", "vmess", "vless", "trojan", "tuic", "hysteria", "masque", "shadowtls", "anytls",
+    )
+    private val ECH_TYPES = setOf(
+        "http", "vmess", "vless", "trojan", "tuic", "hysteria", "shadowtls", "naive", "anytls",
+    )
+    private val UTLS_TYPES = setOf(
+        "http", "vmess", "vless", "trojan", "masque", "shadowtls", "anytls",
+    )
+    private val VMESS_FAMILY = setOf("vmess", "vless", "trojan")
+    // Hysteria and TUIC have no tls.handshake_timeout row, so the View form skips it there too.
+    private val TLS_TIMEOUT_TYPES = setOf("anytls", "http", "masque", "shadowtls", "vmess", "vless", "trojan")
+
+    private fun headersText(headers: List<String>): String =
+        headers.chunked(2).joinToString("\n") { if (it.size == 2) "${it[0]}=\"${it[1]}\"" else "\"${it[0]}\"" }
+
+    private fun tuicIdentifier(value: String, choices: List<String>): String {
+        val text = value.trim().replace(' ', '_')
+        return choices.firstOrNull { it.equals(text, ignoreCase = true) } ?: ""
+    }
+
+    /**
+     * The View editor's init-side cache normalizations: rows whose displayed value differs from the model field,
+     * plus the derived TLS cache flags the upstream setup hooks maintain.
+     */
     fun writeUnbound(type: String, ob: Outbound) {
         val store = DataStore.profileCacheStore
         when (type) {
+            "socks" -> {
+                val socks = ob as Socks
+                store.putString("version", if (socks.version != 4) "5" else if (socks.socks4a) "4a" else "4")
+            }
+            "naive" -> store.putString("extra_headers", headersText((ob as Naive).extra_headers))
             "chain" -> store.putString("chainProxyIds", (ob as Chain).list.joinToString(","))
+            "hysteria" -> {
+                val hysteria = ob as Hysteria
+                val obfsType = hysteria.obfs_type.trim()
+                store.putString(
+                    "obfs_type",
+                    if (hysteria.obfs.isEmpty() || obfsType.isEmpty()) ""
+                    else hysteriaObfsTypes.firstOrNull { it.equals(obfsType, ignoreCase = true) } ?: hysteriaObfsTypes[0],
+                )
+            }
+            "tuic" -> {
+                val tuic = ob as Tuic
+                store.putString("congestion_control", tuicIdentifier(tuic.congestion_control, ccAlgorithms))
+                store.putString("udp_relay_mode", tuicIdentifier(tuic.udp_relay_mode, listOf("native", "quic")))
+            }
             else -> {}
+        }
+        if (type in VMESS_FAMILY && store.getString("transport.type").isNullOrEmpty()) {
+            store.putString("transport.type", "tcp")
+        }
+        if (type in TLS_BIND_TYPES) {
+            if (ob.mustTls()) store.putBoolean("tls.enabled", true)
+            val tls = ob.getTls()
+            if (type in UTLS_TYPES) store.putBoolean("tls.utls.enabled", tls.utls.fingerPrint.isNotEmpty())
+        }
+        if (type in ECH_TYPES) {
+            val ech = ob.getTls().ech
+            store.putString("tls.ech.queryTarget", ech.queryTarget())
+            val configLines = ech.config.map { it.trim() }.filter { it.isNotEmpty() }
+            store.putString("tls.ech.config", Ech.normalizeConfig(configLines).joinToString("\n"))
         }
     }
 
+    /**
+     * The View editor's serialize-side normalizations: values the bindings lose, and the text-format hooks
+     * (cipher suites, certificate pins, ECH target/config, address prefixes) run after reading the cache back.
+     */
     fun readUnbound(type: String, ob: Outbound) {
         val store = DataStore.profileCacheStore
         when (type) {
+            "socks" -> {
+                val socks = ob as Socks
+                val selected = store.getString("version").orEmpty().trim()
+                socks.version = if (selected.startsWith("4")) 4 else 5
+                socks.socks4a = selected == "4a"
+            }
+            "naive" -> {
+                val naive = ob as Naive
+                val text = store.getString("extra_headers").orEmpty()
+                if (text.trim() != headersText(naive.extra_headers).trim()) {
+                    naive.extra_headers = ArrayList(CommonChecks.parseHeaderPairs(text.replace('\n', ' ')))
+                }
+            }
             "anytls" -> (ob as AnyTls).client_metadata = ob.client_metadata.trim()
             "chain" -> (ob as Chain).list = ArrayList(
                 store.getString("chainProxyIds").orEmpty().split(",").mapNotNull { it.trim().toLongOrNull() }
             )
+            "wireguard" -> {
+                val wireGuard = ob as WireGuard
+                WireGuardChecks.wireguardReserved(
+                    store.getString("peer.reserved").orEmpty().replace('\n', ','),
+                    wireGuard.peer.reserved,
+                )
+                wireGuard.address = wireGuard.address.flatMapTo(ArrayList()) { it.split(',') }
+                wireGuard.fixAddress()
+            }
+            "masque" -> {
+                val masque = ob as Masque
+                masque.address = Masque.hostPrefixed(masque.address.flatMap { it.replace(" ", "").split(',') })
+            }
             else -> {}
         }
+        if (ob.mustTls()) ob.getTls().enabled = true
+        if (type in TLS_BIND_TYPES) {
+            val tls = ob.getTls()
+            if (type in UTLS_TYPES) tls.utls.enabled = tls.utls.fingerPrint.isNotEmpty()
+            tls.handshake_timeout = tls.handshake_timeout.trim()
+            store.getString("tls.cipher_suites")?.let {
+                tls.cipher_suites = splitCipherSuites(it.replace('\n', ':'))
+            }
+            store.getString("tls.certificate_sha256")?.let {
+                tls.certificate_sha256 = certificatePinsFromHex(it.split('\n'))
+            }
+            store.getString("tls.certificate_public_key_sha256")?.let {
+                tls.certificate_public_key_sha256 = certificatePinsFromHex(it.split('\n'))
+            }
+        }
+        if (type in ECH_TYPES) {
+            val ech = ob.getTls().ech
+            store.getString("tls.ech.queryTarget")?.let { ech.setQueryTarget(it) }
+            store.getString("tls.ech.config")?.let { raw ->
+                val lines = raw.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+                ech.config = Ech.normalizeConfig(lines)
+            }
+        }
+    }
+
+    /** Rows the upstream View screens edit with multilineInput (one item per line / PEM blocks). */
+    fun isMultiline(type: String, key: String): Boolean = when (key) {
+        "headers", "transport.headers", "extra_headers", "host_key", "host_key_algorithms",
+        "address", "peer.reserved", "server_ports", "realm_stun_servers",
+        "tls.alpn", "tls.certificate", "tls.certificate_sha256", "tls.certificate_public_key_sha256",
+        "tls.ech.config", "tls.cipher_suites",
+        -> true
+        "private_key" -> type == "ssh"
+        else -> false
+    }
+
+    /**
+     * Blocking errors from the View screens' bindValidation rules over the raw cache text: values the bindings
+     * would turn into 0/empty before the model's own Validate sees them. Runs after [readUnbound]; warnings
+     * (Socks auth, Snell mode, mux custom ranges, ECH resolver lookup) are not repeated here because the COUI
+     * editor only gates on errors.
+     */
+    fun validationError(type: String, ob: Outbound): String? {
+        val store = DataStore.profileCacheStore
+        fun raw(key: String) = store.getString(key).orEmpty()
+        val intMax = Int.MAX_VALUE.toLong()
+
+        val transportType = if (ob.hasTransport()) ob.getTransport().type else ""
+        if (type in TLS_TIMEOUT_TYPES && (ob.mustTls() || ob.getTls().enabled) && transportType != "quic") {
+            Validation.duration(raw("tls.handshake_timeout")).let { if (it.isNotEmpty()) return it }
+        }
+        if (ob.hasTransport()) {
+            if (transportType == "ws" || transportType == "http" || transportType == "httpupgrade") {
+                headerLines(raw("transport.headers")).let { if (it.isNotEmpty()) return it }
+            }
+            if (transportType == "ws") {
+                Validation.int(raw("transport.max_early_data"), 0, intMax).let { if (it.isNotEmpty()) return it }
+            }
+        }
+        if (ob.hasQuic()) {
+            Validation.int(raw("quic.max_concurrent_streams"), 0, intMax).let { if (it.isNotEmpty()) return it }
+            QuicChecks.quicInitialPacketSize(raw("quic.initial_packet_size")).let { if (it.isNotEmpty()) return it }
+        }
+        when (type) {
+            "anytls" -> {
+                Validation.int(raw("min_idle_session"), 0, intMax).let { if (it.isNotEmpty()) return it }
+                AnyTlsChecks.anyTlsClientMetadata(raw("client_metadata")).let { if (it.isNotEmpty()) return it }
+            }
+            "hysteria" -> {
+                val hysteria = ob as Hysteria
+                for (key in listOf("up_mbps", "down_mbps")) {
+                    Validation.int(raw(key), 0, intMax).let { if (it.isNotEmpty()) return it }
+                }
+                val v2 = hysteria.protocol_version.trim() == "2"
+                val gecko = v2 && raw("obfs_type").trim().equals("gecko", ignoreCase = true)
+                if (gecko) {
+                    for (key in listOf("min_packet_size", "max_packet_size")) {
+                        val text = raw(key).trim()
+                        val message = if (raw("obfs").isNotEmpty() && text.toIntOrNull() != null) ""
+                        else Validation.int(text, 0, 2048)
+                        if (message.isNotEmpty()) return message
+                    }
+                }
+                if (v2 && hysteria.realm_enabled) {
+                    Validation.url(raw("realm_server_url"), listOf("http", "https")).let { if (it.isNotEmpty()) return it }
+                    for (line in raw("realm_stun_servers").split('\n')) {
+                        val text = line.trim()
+                        if (text.isEmpty()) continue
+                        Validation.hostPort(text, false).let { if (it.isNotEmpty()) return it }
+                    }
+                    Validation.duration(raw("realm_port_mapping_timeout")).let { if (it.isNotEmpty()) return it }
+                    Validation.duration(raw("realm_port_mapping_lifetime")).let { if (it.isNotEmpty()) return it }
+                }
+            }
+            "masque" -> Validation.int(raw("mtu"), 0, intMax).let { if (it.isNotEmpty()) return it }
+            "naive" -> {
+                val naive = ob as Naive
+                val text = raw("extra_headers")
+                val unchangedPairs = text.trim() == headersText(naive.extra_headers).trim() && naive.extra_headers.size % 2 == 0
+                if (!unchangedPairs) {
+                    NaiveChecks.naiveExtraHeaders(text.replace('\n', ' ')).let { if (it.isNotEmpty()) return it }
+                }
+                Validation.int(raw("insecure_concurrency"), 0, intMax).let { if (it.isNotEmpty()) return it }
+            }
+            "vmess" -> Validation.int(raw("alter_id"), Int.MIN_VALUE.toLong(), intMax).let { if (it.isNotEmpty()) return it }
+            "wireguard" -> {
+                WireGuardChecks.wireguardReserved(raw("peer.reserved").replace('\n', ',')).let { if (it.isNotEmpty()) return it }
+                Validation.int(raw("mtu"), 0, intMax).let { if (it.isNotEmpty()) return it }
+                Validation.int(raw("worker_count"), 0, intMax).let { if (it.isNotEmpty()) return it }
+                if (store.getBoolean("enable_amnezia", false)) {
+                    for (key in listOf("jc", "jmin", "jmax")) {
+                        Validation.int(raw(key), 0, intMax).let { if (it.isNotEmpty()) return it }
+                    }
+                    for ((i, key) in listOf("s1", "s2", "s3", "s4").withIndex()) {
+                        Validation.int(raw(key), 0, WireGuardChecks.AMNEZIA_PADDING_MAX[i]).let { if (it.isNotEmpty()) return it }
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    /** Non-blocking form warnings from the View screens, shown before saving like the model's Validation warnings. */
+    fun validationWarnings(type: String, ob: Outbound): List<String> {
+        val store = DataStore.profileCacheStore
+        fun raw(key: String) = store.getString(key).orEmpty()
+        val warnings = ArrayList<String>()
+
+        if (type in ECH_TYPES) {
+            val target = Ech()
+            target.setQueryTarget(raw("tls.ech.queryTarget"))
+            if (target.resolver.isNotEmpty()) {
+                val parsed = DnsServers.parseDnsAddress(target.resolver)
+                val address = parsed.address
+                val message = when {
+                    address == null -> parsed.why
+                    address.type == "dhcp" -> vtr(R.string.validation_ech_resolver_dhcp)
+                    else -> ""
+                }
+                if (message.isNotEmpty()) warnings.add(message)
+            }
+        }
+        if (ob.hasMux() && raw("multiplex.enabled") == MUX_CUSTOM.toString()) {
+            val brutal = store.getBoolean("multiplex.brutal.enabled", false)
+            val connections = raw("multiplex.mode") == "max_connections"
+            fun count(key: String) {
+                Validation.int(raw(key).trim(), 1, Int.MAX_VALUE.toLong(), Empty.Required)
+                    .let { if (it.isNotEmpty()) warnings.add(it) }
+            }
+            if (brutal) {
+                count("multiplex.brutal.up_mbps")
+                count("multiplex.brutal.down_mbps")
+            } else if (connections) {
+                count("multiplex.max_connections")
+                Validation.int(raw("multiplex.min_streams").trim(), 0, Int.MAX_VALUE.toLong())
+                    .let { if (it.isNotEmpty()) warnings.add(it) }
+            } else {
+                count("multiplex.max_streams")
+            }
+        }
+        when (type) {
+            "socks" -> {
+                val socks = ob as Socks
+                SocksChecks.socksAuth(socks.version, raw("username").trim(), raw("password"))
+                    .let { if (it.isNotEmpty()) warnings.add(it) }
+            }
+            "snell" -> {
+                if ((ob as Snell).version == 6) {
+                    SnellChecks.snellModeWarning(raw("mode")).let { if (it.isNotEmpty()) warnings.add(it) }
+                }
+            }
+            "naive" -> {
+                val naive = ob as Naive
+                NaiveChecks.naiveExtraHeaderNames(naive.extra_headers).let { if (it.isNotEmpty()) warnings.add(it) }
+            }
+            "hysteria" -> {
+                val hysteria = ob as Hysteria
+                if (hysteria.protocol_version.trim() == "2" && raw("obfs_type").trim().isNotEmpty() && raw("obfs").isEmpty()) {
+                    warnings.add(vtr(R.string.validation_hysteria_obfs_password))
+                }
+            }
+        }
+        return warnings
     }
 
     /** The preference XML resource for the type's row layout. */

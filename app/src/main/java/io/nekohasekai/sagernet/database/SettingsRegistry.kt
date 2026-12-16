@@ -361,7 +361,6 @@ object SettingsRegistry {
     @JvmField val WARP_RESERVED = stringList("warp_reserved", emptyList())
     /** AmneziaWG I1-I5 of warp_mode "amnezia", generated with the identity so config builds need no core call. */
     @JvmField val WARP_AMNEZIA_PACKETS = stringList("warp_amnezia_packets", emptyList())
-    @JvmField val WARP_TOS_ACCEPTED = bool("warp_tos_accepted", false)
     @JvmField val WARP_MASQUE_EP = string("warp_masque_ep", "")
     @JvmField val WARP_MASQUE_PRIVATE_KEY = string("warp_masque_private_key", "")
     @JvmField val WARP_MASQUE_PEER_PUBLIC_KEY = string("warp_masque_peer_public_key", "")
@@ -369,16 +368,6 @@ object SettingsRegistry {
     @JvmField val WARP_MASQUE_SNI = string("warp_masque_sni", "consumer-masque.cloudflareclient.com")
     /** 0 HTTP/3 with fallback, 1 HTTP/3 only, 2 HTTP/2 (SettingsRepo.h:266). */
     @JvmField val WARP_MASQUE_HTTP_MODE = int("warp_masque_http_mode", 0) { it in 0..2 }
-    /** Registration API hosts tried in order; empty = api.cloudflareclient.com. */
-    @JvmField val WARP_API_HOSTS = stringList("warp_api_hosts", emptyList())
-    /** Registration ClientHello shaping; the core skips it when registration goes through the mixed inbound. */
-    @JvmField val WARP_API_TLS_FRAGMENT = bool("warp_api_tls_fragment", false)
-    @JvmField val WARP_API_TLS_RECORD_FRAGMENT = bool("warp_api_tls_record_fragment", false)
-    /** Empty = 500ms. */
-    @JvmField val WARP_API_TLS_FRAGMENT_FALLBACK_DELAY =
-        string("warp_api_tls_fragment_fallback_delay", "", SettingValidators::isDurationOrEmpty)
-    /** Find WARP endpoint: the node filter's text, e.g. "!DME" (NodeFilter.parse). */
-    @JvmField val WARP_FINDER_NODE_FILTER = string("warp_finder_node_filter", "")
 
     // ------------------------------------------------------------------------------------------------ core
 

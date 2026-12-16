@@ -1,3 +1,9 @@
+#### 2.1.1-coui.17
+
+* Protocol editor: values set in the COUI editor now reach the generated configuration — Socks 4/4a version selection, Naive extra headers, ECH query target and config normalization, uTLS enabled derived from the selected fingerprint, TLS cipher suites / certificate pins / handshake timeout normalization, WireGuard reserved bytes and address normalization, MASQUE address prefixes, and TLS kept enabled for must-TLS protocols; VMess/VLESS/Trojan default transport shows TCP and Hysteria/TUIC legacy values display normalized
+* Protocol editor: saving now runs the upstream View editor's blocking field checks and shows combined non-blocking warnings in a confirmation dialog; header, certificate/PEM, ECH, address and realm list fields use multiline editors
+* Removed the unused legacy WARP registration keys from the settings registry and data store
+
 #### 2.1.1-coui.16
 
 * UI code simplified and normalized to the suqi8 COUI 2.1.0 conventions: the app picker and per-app settings use linked top-bar search with separate content and results lists; settings search keeps its list state and shows an empty state; row dialogs moved out of lazy items into page overlays; wide windows use the COUI `NavigationRail`; card spacing, typography tokens and user-facing strings follow one shared pattern
