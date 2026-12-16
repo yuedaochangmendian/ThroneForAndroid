@@ -22,6 +22,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import io.github.suqi8.coui.kmp.basic.Scaffold
+import io.github.suqi8.coui.kmp.effect.LocalCOUIMaterialEffectEnabled
 import io.github.suqi8.coui.kmp.nav.core.NavController
 import io.github.suqi8.coui.kmp.nav.core.NavDisplay
 import io.github.suqi8.coui.kmp.nav.core.rememberNavController
@@ -143,7 +144,12 @@ class MainActivity : FragmentActivity() {
             val blur = rememberCouiBlurEnabled()
             val controller = remember(mode) { ThemeController(mode) }
             COUITheme(controller = controller) {
-                CompositionLocalProvider(LocalCouiBlurEnabled provides blur) {
+                CompositionLocalProvider(
+                    LocalCouiBlurEnabled provides blur,
+                    // COUI 2.2.0's RuntimeShader material effects (edge light, caustics, shadows) follow
+                    // the same appearance switch as the blur, so turning 材质模糊 off also drops them.
+                    LocalCOUIMaterialEffectEnabled provides blur,
+                ) {
                     AppShell()
                 }
             }

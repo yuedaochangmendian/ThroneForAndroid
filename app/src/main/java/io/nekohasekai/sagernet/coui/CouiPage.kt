@@ -19,8 +19,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -126,17 +128,25 @@ fun CouiPageScaffold(
     floatingToolbar: @Composable () -> Unit = {},
     floatingToolbarPosition: ToolbarPosition = ToolbarPosition.BottomCenter,
     overlays: @Composable () -> Unit = {},
+    onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
     content: @Composable (CouiPageContentScope) -> Unit,
 ) {
     val backdrop = rememberPageBackdrop()
+    // Let a host shell (the tab pager) reuse this page's backdrop for its floating bar instead of
+    // recording the page a second time in an outer layer.
+    val backdropCallback = rememberUpdatedState(onBackdrop)
+    DisposableEffect(backdrop) {
+        backdropCallback.value?.invoke(backdrop)
+        onDispose { backdropCallback.value?.invoke(null) }
+    }
     val scrollBehavior = COUIScrollBehavior()
     val materialBackdrop = rememberMaterialBackdropProvider(backdrop)
     val popupBlur = rememberPopupMaterialBlur(backdrop)
     Scaffold(
         modifier = modifier,
         topBar = {
-            // The bar sits above the page recording, so it may sample the page backdrop — but never an
-            // ambient one: inside the shell's pager the ambient backdrop records this very page.
+            // The bar sits above the page recording, so it may sample the page backdrop — but never
+            // its own layer: the recording wraps the page content only, not the scrollable chrome.
             CouiBackdropProvider(backdrop, materialBackdrop) {
                 topBarContainer {
                     CouiPageTopBar(
@@ -189,7 +199,15 @@ fun CouiPageScaffold(
                 content(scope)
             }
         }
-        overlays()
+        // Dialogs and sheets are siblings of the page recording (never inside it), so they may
+        // sample the page backdrop for their panel blur without recursing into themselves.
+        CompositionLocalProvider(
+            LocalPageBackdrop provides backdrop,
+            LocalMaterialBackdrop provides materialBackdrop,
+            LocalPopupMaterialBlur provides popupBlur,
+        ) {
+            overlays()
+        }
     }
 }
 
@@ -246,6 +264,7 @@ fun CouiPage(
     isRefreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
     overlays: @Composable () -> Unit = {},
+    onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     CouiPageScaffold(
@@ -261,6 +280,7 @@ fun CouiPage(
         floatingActionButton = floatingActionButton,
         floatingActionButtonPosition = floatingActionButtonPosition,
         overlays = overlays,
+        onBackdrop = onBackdrop,
     ) { scope ->
         Box(Modifier.fillMaxSize()) {
             val list = @Composable {

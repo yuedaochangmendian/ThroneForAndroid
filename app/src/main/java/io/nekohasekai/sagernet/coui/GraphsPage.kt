@@ -29,6 +29,7 @@ import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.aidl.LiveStatsBatch
+import io.nekohasekai.sagernet.aidl.SpeedDisplayData
 import io.nekohasekai.sagernet.bg.LiveStatsRecorder
 import kotlinx.coroutines.delay
 
@@ -77,11 +78,14 @@ fun GraphsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
  * leaves over.
  */
 @Composable
-fun GraphsContent(modifier: Modifier = Modifier, compact: Boolean = false) {
-    val speed = rememberSpeed()
+fun GraphsContent(modifier: Modifier = Modifier, compact: Boolean = false, active: Boolean = true) {
+    // A precomposed offscreen tab keeps its composition but must not poll or follow the live
+    // speed flow until it is the visible tab again.
+    val speed = if (active) rememberSpeed() else remember { SpeedDisplayData() }
     var series by remember { mutableStateOf<List<Pair<Float, Float>>>(emptyList()) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
         var session = 0L
         var serial = 0L
         while (true) {

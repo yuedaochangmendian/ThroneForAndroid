@@ -56,7 +56,7 @@ import moe.matsuri.nb4a.Protocols
  * opens the full graphs page (the card is a preview, not a second chart implementation).
  */
 @Composable
-fun HomeGraphCard(onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun HomeGraphCard(onOpen: () -> Unit, modifier: Modifier = Modifier, active: Boolean = true) {
     Card(
         onClick = onOpen,
         modifier = modifier
@@ -66,7 +66,7 @@ fun HomeGraphCard(onOpen: () -> Unit, modifier: Modifier = Modifier) {
             .height(200.dp),
     ) {
         // Inner padding like the reference card: without it the header row sits on the card edge and clips.
-        GraphsContent(compact = true, modifier = Modifier.fillMaxSize().padding(16.dp))
+        GraphsContent(compact = true, modifier = Modifier.fillMaxSize().padding(16.dp), active = active)
     }
 }
 

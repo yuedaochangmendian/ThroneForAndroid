@@ -33,6 +33,7 @@ import io.github.suqi8.coui.kmp.basic.rememberScrollBarAdapter
 import io.github.suqi8.coui.kmp.basic.rememberTopAppBarSearchState
 import io.github.suqi8.coui.kmp.basic.topAppBarSearchContent
 import io.github.suqi8.coui.kmp.basic.topAppBarSearchResults
+import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.interfaces.ExperimentalScrollBarApi
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
@@ -51,6 +52,7 @@ fun SettingsTabPage(
     onOpenProfiles: () -> Unit,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
+    onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
 ) {
     val dataVersion = rememberDataVersion()
     val context = LocalContext.current
@@ -110,6 +112,7 @@ fun SettingsTabPage(
         modifier = modifier,
         topBarStyle = CouiTopBarStyle.SettingsHome,
         wide = isWideWindow(),
+        onBackdrop = onBackdrop,
         topBarSearchState = searchState,
         topBarBottomContent = {
             TopAppBarSearchBar(

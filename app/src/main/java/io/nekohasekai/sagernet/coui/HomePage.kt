@@ -27,6 +27,7 @@ import io.github.suqi8.coui.kmp.basic.CompleteStateType
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.ListDetailLayout
 import io.github.suqi8.coui.kmp.basic.TopTips
+import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Info
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
@@ -50,6 +51,8 @@ fun HomeTabPage(
     vpnDenied: Boolean = false,
     onDismissVpnDenied: () -> Unit = {},
     bottomInset: Dp = 0.dp,
+    active: Boolean = true,
+    onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
 ) {
     val wide = isWideWindow()
     val state = rememberServiceState()
@@ -93,6 +96,7 @@ fun HomeTabPage(
         modifier = modifier,
         topBarStyle = CouiTopBarStyle.SettingsHome,
         wide = wide,
+        onBackdrop = onBackdrop,
     ) { scope ->
         val notice = @Composable {
             TopTips(
@@ -136,7 +140,7 @@ fun HomeTabPage(
                     ) {
                         notice()
                         PreferenceCategory(title = stringResource(R.string.live_graphs))
-                        HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) })
+                        HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) }, active = active)
                         HomeStartCard(onStartRequest = onStartRequest)
                         feedback()
                         Spacer(Modifier.height(bottomInset + 24.dp))
@@ -162,7 +166,7 @@ fun HomeTabPage(
             ) {
                 item(key = "vpn_denied") { notice() }
                 item(key = "cat_graphs") { PreferenceCategory(title = stringResource(R.string.live_graphs)) }
-                item(key = "graphs") { HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) }) }
+                item(key = "graphs") { HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) }, active = active) }
                 item(key = "tools") { HomeToolsGrid(onTools = onTools) }
                 item(key = "start") { HomeStartCard(onStartRequest = onStartRequest) }
                 item(key = "complete") { feedback() }

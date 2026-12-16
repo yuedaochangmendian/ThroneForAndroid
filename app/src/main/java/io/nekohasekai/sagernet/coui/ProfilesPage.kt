@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.coui
 
-import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +15,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -37,14 +37,11 @@ import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.SwipeAction
 import io.github.suqi8.coui.kmp.basic.SwipeActionItem
-import io.github.suqi8.coui.kmp.basic.TagView
 import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
-import io.github.suqi8.coui.kmp.icon.extended.Edit
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
-import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -66,6 +63,7 @@ fun ProfilesPage(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     bottomInset: Dp = 0.dp,
+    onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val dataVersion = rememberDataVersion()
@@ -104,6 +102,7 @@ fun ProfilesPage(
         modifier = modifier,
         onBack = onBack,
         wide = isWideWindow(),
+        onBackdrop = onBackdrop,
         isRefreshing = refreshing,
         onRefresh = {
             val g = group
@@ -226,27 +225,15 @@ fun ProfilesPage(
                                     onDelete = { deleteTarget = profile },
                                     deleteContentDescription = stringResource(R.string.delete),
                                 ) {
-                                    RadioButtonPreference(
+                                    NodeCardRow(
                                         modifier = Modifier.background(rowColor),
-                                        title = profile.displayName(),
+                                        profile = profile,
                                         selected = profile.id == selectedId,
+                                        running = profile.id == runningId,
                                         onClick = {
                                             if (profile.id != selectedId) ServiceBridge.switchProfile(profile.id)
                                         },
-                                        summary = profileSummary(context, profile, profile.id == runningId),
-                                        // The protocol as the official tag beside the radio; long node names
-                                        // keep the row's ellipsis (the marquee runs on the home card).
-                                        startAction = {
-                                            TagView(text = profile.displayType())
-                                        },
-                                        endActions = {
-                                            IconButton(onClick = { onEdit(profile) }) {
-                                                Icon(
-                                                    imageVector = COUIIcons.Edit,
-                                                    contentDescription = stringResource(R.string.edit),
-                                                )
-                                            }
-                                        },
+                                        onEdit = { onEdit(profile) },
                                     )
                                 }
                             }
@@ -258,20 +245,4 @@ fun ProfilesPage(
 
         item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
     }
-}
-
-/** The row's second line: address · latency (the desktop's result line, condensed; the type is the tag). */
-private fun profileSummary(context: Context, profile: ProxyEntity, running: Boolean): String {
-    val parts = ArrayList<String>()
-    val address = profile.displayAddress()
-    if (address.isNotEmpty()) parts += address
-    val latency = profile.latency
-    when {
-        latency == ProxyEntity.LATENCY_CONNECT_ONLY -> parts += context.getString(R.string.test_connect_ok)
-        latency == ProxyEntity.LATENCY_INCONCLUSIVE -> parts += context.getString(R.string.test_unknown)
-        latency < 0 -> parts += context.getString(R.string.unavailable)
-        latency > 0 -> parts += "$latency ms"
-    }
-    if (running) parts += "▶"
-    return parts.joinToString(" · ")
 }

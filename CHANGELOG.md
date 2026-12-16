@@ -1,3 +1,9 @@
+#### 2.1.1-coui.19
+
+* Tab and page switching performance: removed the shell's nested full-page backdrop recording so the floating navigation bar samples the current tab page's own backdrop, cross-tab taps jump directly to far tabs instead of animating through intermediate pages (adjacent tabs still slide), the precomposed Home tab pauses its live graph polling and speed-flow observation while offscreen, and COUI 2.2.0 material shader effects follow the existing blur setting
+* Bottom navigation and the wide-window rail use the COUI Folder/FolderFill icon pair for the 订阅 tab instead of Refresh/Update
+* Node cards on the configuration and profile-picker pages now show the node name on the first line and the protocol with its latency on the second line; the latency is tinted by range (green under 100 ms, orange 100–299 ms, red from 300 ms or unavailable), with connect-only results in green and unknown/untested results muted, keeping the running marker, radio selection, edit button and swipe actions
+
 #### 2.1.1-coui.18
 
 * Upgraded the COUI UI kit from 2.1.0 to 2.2.0: Android text uses the system font, dark schemes follow the ColorOS 17 dark styles, view shadows and floating-bar materials are drawn like libhwui, top-bar/search/chip-tab geometry and shadows follow COUI 17, and the Monet seed-color fix (material-color-utilities 6.1.0) is included

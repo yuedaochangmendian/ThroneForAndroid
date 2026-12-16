@@ -9,6 +9,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,21 +21,23 @@ import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
 import io.github.suqi8.coui.kmp.basic.NavigationRail
 import io.github.suqi8.coui.kmp.basic.NavigationRailItem
-import io.github.suqi8.coui.kmp.blur.layerBackdrop
+import io.github.suqi8.coui.kmp.blur.LayerBackdrop
+import io.github.suqi8.coui.kmp.blur.isRuntimeShaderSupported
 import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Folder
+import io.github.suqi8.coui.kmp.icon.extended.FolderFill
 import io.github.suqi8.coui.kmp.icon.extended.GridView
 import io.github.suqi8.coui.kmp.icon.extended.GridViewFill
 import io.github.suqi8.coui.kmp.icon.extended.Home
-import io.github.suqi8.coui.kmp.icon.extended.Refresh
 import io.github.suqi8.coui.kmp.icon.extended.Settings
 import io.github.suqi8.coui.kmp.icon.extended.SettingsFill
-import io.github.suqi8.coui.kmp.icon.extended.Update
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.group.SubscriptionClient
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /** The four shell tabs; each is a page of the [HorizontalPager] behind the floating bar. */
 enum class ShellTab(val labelRes: Int) {
@@ -46,7 +50,7 @@ enum class ShellTab(val labelRes: Int) {
 private fun tabIcon(tab: ShellTab): ImageVector = when (tab) {
     ShellTab.Home -> NavHomeOutline
     ShellTab.Profiles -> COUIIcons.GridView
-    ShellTab.Subscriptions -> COUIIcons.Refresh
+    ShellTab.Subscriptions -> COUIIcons.Folder
     ShellTab.Settings -> COUIIcons.Settings
 }
 
@@ -54,7 +58,7 @@ private fun tabIcon(tab: ShellTab): ImageVector = when (tab) {
 private fun tabSelectedIcon(tab: ShellTab): ImageVector = when (tab) {
     ShellTab.Home -> COUIIcons.Home
     ShellTab.Profiles -> COUIIcons.GridViewFill
-    ShellTab.Subscriptions -> COUIIcons.Update
+    ShellTab.Subscriptions -> COUIIcons.FolderFill
     ShellTab.Settings -> COUIIcons.SettingsFill
 }
 
@@ -85,81 +89,110 @@ fun MainShell(
     val pagerState = rememberPagerState { ShellTab.entries.size }
     val current = pagerState.currentPage
     val scope = rememberCoroutineScope()
+    // Adjacent tabs slide; a far jump swaps straight to the target so the pager does not compose
+    // and discard every intermediate tab mid-animation. The floating bar still animates its own
+    // selected capsule.
+    fun selectTab(index: Int) {
+        scope.launch {
+            if (abs(index - pagerState.currentPage) <= 1) {
+                pagerState.animateScrollToPage(index)
+            } else {
+                pagerState.scrollToPage(index)
+            }
+        }
+    }
     // The subscription queue feeds the 订阅 tab's badge: a red dot while anything is queued or running.
     val queueStates by SubscriptionClient.states.collectAsStateWithLifecycle()
 
-    val backdrop = rememberPageBackdrop()
-    val materialBackdrop = rememberMaterialBackdropProvider(backdrop)
+    // Each tab page records its own full-screen backdrop. Hand those backdrops to the floating bar
+    // instead of recording the whole pager in an outer layer on top: nesting the two layers made
+    // every frame draw the active page twice per layer, which showed as stutter on tab switches.
+    val tabBackdrops = remember { mutableStateMapOf<Int, LayerBackdrop>() }
+    val backdropSinks: List<(LayerBackdrop?) -> Unit> = remember(tabBackdrops) {
+        ShellTab.entries.indices.map { index ->
+            { value: LayerBackdrop? ->
+                if (value == null) {
+                    tabBackdrops.remove(index)
+                } else {
+                    tabBackdrops[index] = value
+                }
+                Unit
+            }
+        }
+    }
+    val materialBackdrop = rememberMaterialBackdropProvider(tabBackdrops[current])
+    // Keep the floating bar's material stable across the frame where the newly selected page has
+    // yet to register its backdrop, rather than flipping the glass off and on.
+    val materialEffect = LocalCouiBlurEnabled.current && isRuntimeShaderSupported()
     // The pages' tail spacer: the phone bar is 56dp tall between 16dp outside paddings, so 96dp
     // clears it with an 8dp gap. Wide windows have no floating bar, so no tail inset.
     val bottomInset = if (wide) 0.dp else 96.dp
 
-    CompositionLocalProvider(
-        LocalPageBackdrop provides backdrop,
-        LocalMaterialBackdrop provides materialBackdrop,
-    ) {
-        Box(modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxSize()) {
-                if (wide) {
+    Box(modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize()) {
+            if (wide) {
+                CompositionLocalProvider(LocalMaterialBackdrop provides materialBackdrop) {
                     ShellRail(
                         selected = current,
                         hasBadge = queueStates.isNotEmpty(),
-                        onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+                        onSelect = { index -> selectTab(index) },
                     )
                 }
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier),
-                ) {
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxSize(),
-                    ) { page ->
-                        when (ShellTab.entries[page]) {
-                            ShellTab.Home -> HomeTabPage(
-                                onTools = onTools,
-                                onStartRequest = onStartRequest,
-                                vpnDenied = vpnDenied,
-                                onDismissVpnDenied = onDismissVpnDenied,
-                                bottomInset = bottomInset,
-                            )
-                            ShellTab.Profiles -> ProfilesPage(
-                                onBack = null,
-                                onEdit = onEditProfile,
-                                onAdd = onAddProfile,
-                                onImportClipboard = onImportClipboard,
-                                onImportUrl = onImportUrl,
-                                onImportFile = onImportFile,
-                                onScan = onScan,
-                                bottomInset = bottomInset,
-                            )
-                            ShellTab.Subscriptions -> SubscriptionsPage(
-                                onEditGroup = onEditGroup,
-                                onAddSubscription = onAddSubscription,
-                                bottomInset = bottomInset,
-                            )
-                            ShellTab.Settings -> SettingsTabPage(
-                                onSettings = onSettings,
-                                onOpenProfiles = {
-                                    scope.launch { pagerState.animateScrollToPage(ShellTab.Profiles.ordinal) }
-                                },
-                                bottomInset = bottomInset,
-                            )
-                        }
+            }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    beyondViewportPageCount = 1,
+                ) { page ->
+                    val onBackdrop = backdropSinks.getOrNull(page)
+                    when (ShellTab.entries[page]) {
+                        ShellTab.Home -> HomeTabPage(
+                            onTools = onTools,
+                            onStartRequest = onStartRequest,
+                            vpnDenied = vpnDenied,
+                            onDismissVpnDenied = onDismissVpnDenied,
+                            bottomInset = bottomInset,
+                            active = current == page,
+                            onBackdrop = onBackdrop,
+                        )
+                        ShellTab.Profiles -> ProfilesPage(
+                            onBack = null,
+                            onEdit = onEditProfile,
+                            onAdd = onAddProfile,
+                            onImportClipboard = onImportClipboard,
+                            onImportUrl = onImportUrl,
+                            onImportFile = onImportFile,
+                            onScan = onScan,
+                            bottomInset = bottomInset,
+                            onBackdrop = onBackdrop,
+                        )
+                        ShellTab.Subscriptions -> SubscriptionsPage(
+                            onEditGroup = onEditGroup,
+                            onAddSubscription = onAddSubscription,
+                            bottomInset = bottomInset,
+                            onBackdrop = onBackdrop,
+                        )
+                        ShellTab.Settings -> SettingsTabPage(
+                            onSettings = onSettings,
+                            onOpenProfiles = { selectTab(ShellTab.Profiles.ordinal) },
+                            bottomInset = bottomInset,
+                            onBackdrop = onBackdrop,
+                        )
                     }
                 }
             }
-            if (!wide) {
+        }
+        if (!wide) {
+            CompositionLocalProvider(LocalMaterialBackdrop provides materialBackdrop) {
                 FloatingNavigationBar(
                     modifier = Modifier.align(Alignment.BottomCenter),
-                    materialEffect = materialBackdrop != null,
+                    materialEffect = materialEffect,
                 ) {
                     ShellTab.entries.forEachIndexed { index, tab ->
                         FloatingNavigationBarItem(
                             selected = current == index,
-                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                            onClick = { selectTab(index) },
                             icon = tabIcon(tab),
                             selectedIcon = tabSelectedIcon(tab),
                             label = stringResource(tab.labelRes),

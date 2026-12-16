@@ -21,6 +21,7 @@ import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.SwipeActionItem
 import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
+import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
@@ -47,6 +48,7 @@ fun SubscriptionsPage(
     onAddSubscription: () -> Unit,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
+    onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
 ) {
     val dataVersion = rememberDataVersion()
     val groups = remember(dataVersion) { GroupRepo.all() }
@@ -70,6 +72,7 @@ fun SubscriptionsPage(
         title = stringResource(R.string.subscriptions),
         modifier = modifier,
         wide = isWideWindow(),
+        onBackdrop = onBackdrop,
         isRefreshing = refreshing,
         onRefresh = {
             refreshing = true
