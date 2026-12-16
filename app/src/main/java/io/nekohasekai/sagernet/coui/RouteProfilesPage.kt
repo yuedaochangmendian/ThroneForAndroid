@@ -8,7 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -22,6 +22,7 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.FloatingActionButton
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
 import io.github.suqi8.coui.kmp.icon.extended.Edit
@@ -41,7 +42,6 @@ fun RouteProfilesPage(
     onPerApp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val dataVersion = rememberDataVersion()
     val draftsRevision by RouteDrafts.revision.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -92,11 +92,11 @@ fun RouteProfilesPage(
                                         scope.launch { RouteQuickSwitch.switchTo(profile.id) }
                                     }
                                 },
-                                summary = androidx.compose.ui.res.pluralStringResource(R.plurals.route_item_rules, profile.rules.size, profile.rules.size),
+                                summary = pluralStringResource(R.plurals.route_item_rules, profile.rules.size, profile.rules.size),
                                 // The radio switches the active profile; this opens the editor. Without it the
                                 // current profile's row did nothing and its rules could not be edited.
                                 endActions = {
-                                    io.github.suqi8.coui.kmp.basic.IconButton(onClick = { onEdit(profile.id) }) {
+                                    IconButton(onClick = { onEdit(profile.id) }) {
                                         Icon(
                                             imageVector = COUIIcons.Edit,
                                             contentDescription = stringResource(R.string.edit),

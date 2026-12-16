@@ -169,7 +169,7 @@ fun RawJsonEditorPage(
         },
     ) {
         if (!loaded) {
-            item(key = "loading") { BasicComponent(title = "…") }
+            item(key = "loading") { BasicComponent(title = stringResource(R.string.coui_loading)) }
         } else {
             item(key = "cat-raw") { PreferenceCategory(title = stringResource(R.string.edit_as_json)) }
             item(key = "raw") {

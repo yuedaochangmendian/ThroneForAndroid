@@ -602,7 +602,7 @@ fun GroupEditPage(
         },
     ) {
         if (!loaded) {
-            item(key = "loading") { BasicComponent(title = "…") }
+            item(key = "loading") { BasicComponent(title = stringResource(R.string.coui_loading)) }
             return@CouiPage
         }
 

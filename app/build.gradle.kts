@@ -18,9 +18,6 @@ val generateRootLicenseAsset = tasks.register<Copy>("generateRootLicenseAsset") 
 }
 
 android {
-    compileOptions {
-        isCoreLibraryDesugaringEnabled = true
-    }
     ksp {
         arg("room.incremental", "true")
         arg("room.schemaLocation", "$projectDir/schemas")
@@ -42,9 +39,13 @@ android {
         jniLibs {
             useLegacyPackaging = true
         }
+        dex {
+            useLegacyPackaging = true
+        }
     }
     androidResources {
         generateLocaleConfig = true
+        localeFilters += listOf("en", "zh-rCN")
     }
 }
 
@@ -81,7 +82,6 @@ dependencies {
 
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.yaml:snakeyaml:2.7")
-    implementation("com.github.daniel-stoneuk:material-about-library:3.2.0-rc01")
     implementation("com.jakewharton:process-phoenix:3.0.0")
 
     testImplementation("junit:junit:4.13.2")
@@ -96,15 +96,11 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("androidx.room:room-ktx:2.8.5")
 
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
-
     // COUI 17 (ColorOS) UI kit — the whole app UI is Compose + COUI.
     implementation(platform("androidx.compose:compose-bom:2026.02.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")

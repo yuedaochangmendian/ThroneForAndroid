@@ -1,17 +1,23 @@
+@file:OptIn(ExperimentalScrollBarApi::class)
+
 package io.nekohasekai.sagernet.coui
 
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -19,13 +25,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.EmptyState
 import io.github.suqi8.coui.kmp.basic.SearchHistory
 import io.github.suqi8.coui.kmp.basic.TopAppBarSearchBar
+import io.github.suqi8.coui.kmp.basic.VerticalScrollBar
+import io.github.suqi8.coui.kmp.basic.rememberScrollBarAdapter
 import io.github.suqi8.coui.kmp.basic.rememberTopAppBarSearchState
 import io.github.suqi8.coui.kmp.basic.topAppBarSearchContent
 import io.github.suqi8.coui.kmp.basic.topAppBarSearchResults
+import io.github.suqi8.coui.kmp.interfaces.ExperimentalScrollBarApi
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.SagerDatabase
 
@@ -38,8 +49,8 @@ import io.nekohasekai.sagernet.database.SagerDatabase
 fun SettingsTabPage(
     onSettings: (SettingsTarget) -> Unit,
     onOpenProfiles: () -> Unit,
-    bottomInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
+    bottomInset: Dp = 0.dp,
 ) {
     val dataVersion = rememberDataVersion()
     val context = LocalContext.current
@@ -47,8 +58,10 @@ fun SettingsTabPage(
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val searchState = rememberTopAppBarSearchState(active = searching)
+    val contentListState = rememberLazyListState()
+    val resultsListState = rememberLazyListState()
     // The official search-history panel: the last committed queries, persisted across restarts.
-    val historyPrefs = remember { context.getSharedPreferences("coui_search", android.content.Context.MODE_PRIVATE) }
+    val historyPrefs = remember { context.getSharedPreferences("coui_search", Context.MODE_PRIVATE) }
     var history by remember {
         mutableStateOf(historyPrefs.getString("history", "").orEmpty().split('\n').filter { it.isNotBlank() })
     }
@@ -112,8 +125,10 @@ fun SettingsTabPage(
         Box(Modifier.fillMaxSize()) {
             if (searchState.isContentVisible) {
                 LazyColumn(
+                    state = contentListState,
                     modifier = Modifier.couiPageScroll(scope).topAppBarSearchContent(searchState),
                     contentPadding = scope.contentPadding,
+                    flingBehavior = rememberCOUIFlingBehavior(),
                 ) {
                     item(key = "cat-network") {
                         PreferenceCategory(title = stringResource(R.string.shell_group_network))
@@ -129,11 +144,18 @@ fun SettingsTabPage(
                     }
                     item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
                 }
+                VerticalScrollBar(
+                    adapter = rememberScrollBarAdapter(contentListState),
+                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                    trackPadding = scope.contentPadding,
+                )
             }
             if (searchState.isResultsVisible) {
                 LazyColumn(
+                    state = resultsListState,
                     modifier = Modifier.couiPageScroll(scope).topAppBarSearchResults(searchState),
                     contentPadding = scope.contentPadding,
+                    flingBehavior = rememberCOUIFlingBehavior(),
                 ) {
                     if (query.isBlank()) {
                         item(key = "history") {
@@ -149,10 +171,12 @@ fun SettingsTabPage(
                                 modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
+                    } else if (results.isEmpty()) {
+                        item(key = "no-results") { EmptyState(title = stringResource(R.string.coui_no_results)) }
                     }
                     items(results.size) { i ->
                         val (label, target) = results[i]
-                        Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+                        Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                             CardListGroup {
                                 item(key = "res-$i") {
                                     ArrowPreference(
@@ -170,6 +194,11 @@ fun SettingsTabPage(
                     }
                     item(key = "search-tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
                 }
+                VerticalScrollBar(
+                    adapter = rememberScrollBarAdapter(resultsListState),
+                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                    trackPadding = scope.contentPadding,
+                )
             }
         }
     }

@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.coui
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -25,6 +26,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
+import moe.matsuri.nb4a.Protocols
 
 /**
  * The notification's "switch profile" picker: the groups' members as radio rows, tap to switch through the same
@@ -91,7 +93,7 @@ fun ProfileSelectPage(onDone: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 /** The row's second line: address · latency · the running mark (the profiles tab's condensed result line). */
-private fun selectSummary(context: android.content.Context, profile: ProxyEntity, running: Boolean): String {
+private fun selectSummary(context: Context, profile: ProxyEntity, running: Boolean): String {
     val parts = ArrayList<String>()
     val address = profile.displayAddress()
     if (address.isNotEmpty()) parts += address
@@ -100,7 +102,7 @@ private fun selectSummary(context: android.content.Context, profile: ProxyEntity
         latency == ProxyEntity.LATENCY_CONNECT_ONLY -> parts += context.getString(R.string.test_connect_ok)
         latency == ProxyEntity.LATENCY_INCONCLUSIVE -> parts += context.getString(R.string.test_unknown)
         latency < 0 -> parts += profile.testError?.takeIf { it.isNotEmpty() }
-            ?.let(moe.matsuri.nb4a.Protocols::genFriendlyMsg)
+            ?.let(Protocols::genFriendlyMsg)
             ?: context.getString(R.string.unavailable)
         latency > 0 -> parts += "$latency ms"
     }

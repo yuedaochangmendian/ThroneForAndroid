@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.coui
 
+import io.nekohasekai.sagernet.Key
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.types.*
@@ -142,7 +144,7 @@ object ProtocolBindings {
                 TlsBlock.bind(pbm)
             }
             "custom" -> {
-                pbm.text("name"); pbm.text("subtype"); pbm.text("config", io.nekohasekai.sagernet.Key.SERVER_CONFIG)
+                pbm.text("name"); pbm.text("subtype"); pbm.text("config", Key.SERVER_CONFIG)
             }
             "chain" -> {
                 pbm.text("name")
@@ -154,7 +156,6 @@ object ProtocolBindings {
     fun writeUnbound(type: String, ob: Outbound) {
         val store = DataStore.profileCacheStore
         when (type) {
-            "anytls" -> (ob as AnyTls).client_metadata = (ob as AnyTls).client_metadata
             "chain" -> store.putString("chainProxyIds", (ob as Chain).list.joinToString(","))
             else -> {}
         }
@@ -173,22 +174,22 @@ object ProtocolBindings {
 
     /** The preference XML resource for the type's row layout. */
     fun xmlRes(type: String): Int = when (type) {
-        "shadowsocks" -> io.nekohasekai.sagernet.R.xml.shadowsocks_preferences
-        "socks" -> io.nekohasekai.sagernet.R.xml.socks_preferences
-        "http" -> io.nekohasekai.sagernet.R.xml.http_preferences
-        "vmess", "vless", "trojan" -> io.nekohasekai.sagernet.R.xml.standard_v2ray_preferences
-        "tuic" -> io.nekohasekai.sagernet.R.xml.tuic_preferences
-        "hysteria" -> io.nekohasekai.sagernet.R.xml.hysteria_preferences
-        "masque" -> io.nekohasekai.sagernet.R.xml.masque_preferences
-        "shadowtls" -> io.nekohasekai.sagernet.R.xml.shadowtls_preferences
-        "ssh" -> io.nekohasekai.sagernet.R.xml.ssh_preferences
-        "naive" -> io.nekohasekai.sagernet.R.xml.naive_preferences
-        "snell" -> io.nekohasekai.sagernet.R.xml.snell_preferences
-        "direct" -> io.nekohasekai.sagernet.R.xml.direct_preferences
-        "wireguard" -> io.nekohasekai.sagernet.R.xml.wireguard_preferences
-        "anytls" -> io.nekohasekai.sagernet.R.xml.anytls_preferences
-        "custom" -> io.nekohasekai.sagernet.R.xml.custom_preferences
-        "chain" -> io.nekohasekai.sagernet.R.xml.chain_preferences
+        "shadowsocks" -> R.xml.shadowsocks_preferences
+        "socks" -> R.xml.socks_preferences
+        "http" -> R.xml.http_preferences
+        "vmess", "vless", "trojan" -> R.xml.standard_v2ray_preferences
+        "tuic" -> R.xml.tuic_preferences
+        "hysteria" -> R.xml.hysteria_preferences
+        "masque" -> R.xml.masque_preferences
+        "shadowtls" -> R.xml.shadowtls_preferences
+        "ssh" -> R.xml.ssh_preferences
+        "naive" -> R.xml.naive_preferences
+        "snell" -> R.xml.snell_preferences
+        "direct" -> R.xml.direct_preferences
+        "wireguard" -> R.xml.wireguard_preferences
+        "anytls" -> R.xml.anytls_preferences
+        "custom" -> R.xml.custom_preferences
+        "chain" -> R.xml.chain_preferences
         else -> 0
     }
 }

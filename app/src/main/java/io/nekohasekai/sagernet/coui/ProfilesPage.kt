@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.coui
 
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
@@ -56,22 +57,22 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun ProfilesPage(
-    onBack: (() -> Unit)? = null,
     onEdit: (ProxyEntity) -> Unit,
     onAdd: () -> Unit,
     onImportClipboard: () -> Unit,
     onImportUrl: () -> Unit,
     onImportFile: () -> Unit,
     onScan: () -> Unit,
-    bottomInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+    bottomInset: Dp = 0.dp,
 ) {
     val context = LocalContext.current
     val dataVersion = rememberDataVersion()
     val scope = rememberCoroutineScope()
     // :bg writes latency straight to the DAO without bumping the data version, so a finished test would leave the
     // rows stale. Re-read whenever the test session's state changes.
-    val testState by io.nekohasekai.sagernet.ui.test.TestSessionClient.state.collectAsStateWithLifecycle()
+    val testState by TestSessionClient.state.collectAsStateWithLifecycle()
     val revision = dataVersion + testState.hashCode()
 
     val groups = remember(dataVersion) { GroupRepo.all() }
@@ -122,33 +123,25 @@ fun ProfilesPage(
                 val items = ArrayList<String>()
                 val summaries = ArrayList<String?>()
                 val callbacks = ArrayList<() -> Unit>()
+                fun add(label: String, summary: String?, action: () -> Unit) {
+                    items.add(label)
+                    summaries.add(summary)
+                    callbacks.add(action)
+                }
                 // The button used to be the protocol picker; keep that reachable now that it is a menu.
-                items.add(stringResource(R.string.add_profile))
-                summaries.add(null)
-                callbacks.add(onAdd)
-                items.add(stringResource(R.string.import_clipboard))
-                summaries.add(null)
-                callbacks.add(onImportClipboard)
-                items.add(stringResource(R.string.import_url))
-                summaries.add(null)
-                callbacks.add(onImportUrl)
-                items.add(stringResource(R.string.import_file))
-                summaries.add(null)
-                callbacks.add(onImportFile)
-                items.add(stringResource(R.string.add_profile_methods_scan_qr_code))
-                summaries.add(null)
-                callbacks.add(onScan)
+                add(stringResource(R.string.add_profile), null, onAdd)
+                add(stringResource(R.string.import_clipboard), null, onImportClipboard)
+                add(stringResource(R.string.import_url), null, onImportUrl)
+                add(stringResource(R.string.import_file), null, onImportFile)
+                add(stringResource(R.string.add_profile_methods_scan_qr_code), null, onScan)
                 if (group != null && group.isSubscription) {
-                    items.add(stringResource(R.string.grp_update_subscription))
-                    summaries.add(group.url)
-                    callbacks.add { SubscriptionClient.refreshGroup(group.id, true) }
+                    add(stringResource(R.string.grp_update_subscription), group.url) {
+                        SubscriptionClient.refreshGroup(group.id, true)
+                    }
                 }
                 if (group != null) {
-                    items.add(stringResource(R.string.grp_test_all))
-                    summaries.add(null)
-                    callbacks.add {
-                        val started = TestSessionClient.startGroup(TestSpec.KIND_URL, group.id)
-                        if (!started) {
+                    add(stringResource(R.string.grp_test_all), null) {
+                        if (!TestSessionClient.startGroup(TestSpec.KIND_URL, group.id)) {
                             Toast.makeText(context, R.string.profiles_test_busy, Toast.LENGTH_SHORT).show()
                         }
                     }
@@ -268,7 +261,7 @@ fun ProfilesPage(
 }
 
 /** The row's second line: address · latency (the desktop's result line, condensed; the type is the tag). */
-private fun profileSummary(context: android.content.Context, profile: ProxyEntity, running: Boolean): String {
+private fun profileSummary(context: Context, profile: ProxyEntity, running: Boolean): String {
     val parts = ArrayList<String>()
     val address = profile.displayAddress()
     if (address.isNotEmpty()) parts += address

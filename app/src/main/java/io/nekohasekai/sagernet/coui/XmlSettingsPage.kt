@@ -33,8 +33,8 @@ fun XmlSettingsPage(
     title: String,
     xmlRes: Int,
     onBack: () -> Unit,
-    onAction: (SettingRow) -> Unit = {},
     modifier: Modifier = Modifier,
+    onAction: (SettingRow) -> Unit = {},
 ) {
     val context = LocalContext.current
     SettingsRevision.install()
@@ -253,43 +253,22 @@ private fun SettingRowView(
                 onClick = onEdit,
             )
         }
-        SettingRow.Kind.URL_TEST -> {
+        SettingRow.Kind.URL_TEST, SettingRow.Kind.DNS_SERVER, SettingRow.Kind.JSON, SettingRow.Kind.COLOR -> {
             val value = remember(revision, row.key) { SettingValues.textValue(row) }
+            val onClick = when (row.kind) {
+                SettingRow.Kind.URL_TEST -> onUrlTest
+                SettingRow.Kind.DNS_SERVER -> onDns
+                SettingRow.Kind.JSON -> onJson
+                else -> onColor
+            }
             BasicComponent(
                 title = row.title,
                 summary = value.ifEmpty { row.summary ?: "" },
                 enabled = !disabled,
-                onClick = onUrlTest,
-            )
-        }
-        SettingRow.Kind.DNS_SERVER -> {
-            val value = remember(revision, row.key) { SettingValues.textValue(row) }
-            BasicComponent(
-                title = row.title,
-                summary = value.ifEmpty { row.summary ?: "" },
-                enabled = !disabled,
-                onClick = onDns,
+                onClick = onClick,
             )
         }
         SettingRow.Kind.MULTI -> SettingMultiRow(row = row, enabled = !disabled, revision = revision)
-        SettingRow.Kind.JSON -> {
-            val value = remember(revision, row.key) { SettingValues.textValue(row) }
-            BasicComponent(
-                title = row.title,
-                summary = value.ifEmpty { row.summary ?: "" },
-                enabled = !disabled,
-                onClick = onJson,
-            )
-        }
-        SettingRow.Kind.COLOR -> {
-            val hex = remember(revision, row.key) { SettingValues.textValue(row) }
-            BasicComponent(
-                title = row.title,
-                summary = hex.ifEmpty { row.summary ?: "" },
-                enabled = !disabled,
-                onClick = onColor,
-            )
-        }
         SettingRow.Kind.ACTION -> {
             ArrowPreference(title = row.title, summary = row.summary, enabled = !disabled, onClick = onAction)
         }

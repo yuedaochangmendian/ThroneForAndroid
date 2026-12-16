@@ -41,6 +41,8 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.json.JsonInput
+import io.nekohasekai.sagernet.outbound.types.Shadowsocks
+import io.nekohasekai.sagernet.outbound.types.shadowsocksPluginName
 import io.nekohasekai.sagernet.ui.json.ProfileJson
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.Severity
@@ -77,6 +79,8 @@ fun ProtocolEditorPage(
     var error by remember { mutableStateOf<String?>(null) }
     var invalidProfile by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<EditorMenu?>(null) }
+    var menuRow by remember { mutableStateOf<SettingRow?>(null) }
+    var textRow by remember { mutableStateOf<SettingRow?>(null) }
     var rawJsonSynced by remember { mutableStateOf("") }
     val disposed = remember { AtomicBoolean(false) }
     val pbm = remember(type) { PreferenceBindingManager().also { ProtocolBindings.bind(type, it) } }
@@ -93,9 +97,7 @@ fun ProtocolEditorPage(
         if (type == "shadowsocks") {
             DataStore.profileCacheStore.putString(
                 "plugin",
-                io.nekohasekai.sagernet.outbound.types.shadowsocksPluginName(
-                    (ob as io.nekohasekai.sagernet.outbound.types.Shadowsocks).plugin
-                ),
+                shadowsocksPluginName((ob as Shadowsocks).plugin),
             )
         }
     }
@@ -347,12 +349,10 @@ fun ProtocolEditorPage(
             }
             when (menu) {
                 EditorMenu.Actions -> {
-                    val items = ArrayList<String>()
-                    val actions = ArrayList<() -> Unit>()
+                    val entries = ArrayList<Pair<String, () -> Unit>>()
                     // Like the list: the started profile can be edited, not deleted.
                     if (profileId == 0L || ProfileManager.runningProfileId() != profileId) {
-                        items.add(stringResource(R.string.delete))
-                        actions.add {
+                        entries += stringResource(R.string.delete) to {
                             if (profileId == 0L) {
                                 // Nothing stored yet: closing the editor is the whole delete.
                                 DataStore.dirty = false
@@ -363,23 +363,22 @@ fun ProtocolEditorPage(
                         }
                     }
                     if (profileId > 0) {
-                        items.add(stringResource(R.string.move)); actions.add { menu = EditorMenu.Move }
+                        entries += stringResource(R.string.move) to { menu = EditorMenu.Move }
                     }
                     if (profileId > 0 && android.os.Build.VERSION.SDK_INT >= 26) {
-                        items.add(stringResource(R.string.create_shortcut))
-                        actions.add {
+                        entries += stringResource(R.string.create_shortcut) to {
                             val ent = entity
                             if (ent != null) pinProfileShortcut(context, ent.id, ent.displayName())
                         }
                     }
-                    items.add(stringResource(R.string.edit_as_json)); actions.add { openRawJsonEditor() }
+                    entries += stringResource(R.string.edit_as_json) to { openRawJsonEditor() }
                     CouiChoiceDialog(
                         show = true,
                         title = entity?.displayName() ?: stringResource(R.string.profile_config),
-                        items = items,
+                        items = entries.map { it.first },
                         onPick = { i ->
                             menu = null
-                            actions[i].invoke()
+                            entries.getOrNull(i)?.second?.invoke()
                         },
                         onDismiss = { menu = null },
                     )
@@ -448,10 +447,46 @@ fun ProtocolEditorPage(
                 }
                 null -> {}
             }
+            menuRow?.let { row ->
+                val key = row.key
+                if (key != null) {
+                    val values = row.entryValues.ifEmpty { row.entries }
+                    val current = DataStore.profileCacheStore.getString(key) ?: row.defaultValue ?: ""
+                    CouiChoiceDialog(
+                        show = true,
+                        title = row.title,
+                        items = row.entries.ifEmpty { values },
+                        onPick = { i ->
+                            values.getOrNull(i)?.let { DataStore.profileCacheStore.putString(key, it) }
+                            DataStore.dirty = true
+                            menuRow = null
+                            revision++
+                        },
+                        onDismiss = { menuRow = null },
+                    )
+                }
+            }
+            textRow?.let { row ->
+                val key = row.key
+                if (key != null) {
+                    val current = DataStore.profileCacheStore.getString(key) ?: row.defaultValue ?: ""
+                    CouiTextInputDialog(
+                        title = row.title,
+                        initial = current,
+                        onDismiss = { textRow = null },
+                        onSave = { value ->
+                            DataStore.profileCacheStore.putString(key, value)
+                            DataStore.dirty = true
+                            textRow = null
+                            revision++
+                        },
+                    )
+                }
+            }
         },
     ) {
         if (!loaded) {
-            item(key = "loading") { BasicComponent(title = "…") }
+            item(key = "loading") { BasicComponent(title = stringResource(R.string.coui_loading)) }
         } else {
             sections.forEachIndexed { si, section ->
                 if (section.title != null) {
@@ -462,7 +497,13 @@ fun ProtocolEditorPage(
                         CardListGroup {
                             section.rows.forEachIndexed { ri, row ->
                                 item(key = "r-$si-$ri-${row.key}") {
-                                    ProtocolRow(row, revision) { revision++ }
+                                    ProtocolRow(
+                                        row = row,
+                                        revision = revision,
+                                        onChanged = { revision++ },
+                                        onMenu = { menuRow = row },
+                                        onText = { textRow = row },
+                                    )
                                 }
                             }
                         }
@@ -474,7 +515,13 @@ fun ProtocolEditorPage(
 }
 
 @Composable
-private fun ProtocolRow(row: SettingRow, revision: Int, onChanged: () -> Unit) {
+private fun ProtocolRow(
+    row: SettingRow,
+    revision: Int,
+    onChanged: () -> Unit,
+    onMenu: () -> Unit,
+    onText: () -> Unit,
+) {
     val store = DataStore.profileCacheStore
     val key = row.key ?: return
     when (row.kind) {
@@ -491,79 +538,22 @@ private fun ProtocolRow(row: SettingRow, revision: Int, onChanged: () -> Unit) {
             val values = row.entryValues.ifEmpty { row.entries }
             val current = remember(revision, key) { store.getString(key) ?: row.defaultValue ?: "" }
             val index = values.indexOf(current)
-            var pick by remember { mutableStateOf(false) }
             BasicComponent(
                 title = row.title,
                 summary = row.entries.getOrNull(index) ?: current,
-                onClick = { pick = true },
+                onClick = onMenu,
             )
-            if (pick) {
-                CouiChoiceDialog(
-                    show = true,
-                    title = row.title,
-                    items = row.entries.ifEmpty { values },
-                    onPick = { i ->
-                        values.getOrNull(i)?.let { store.putString(key, it) }
-                        DataStore.dirty = true; pick = false; onChanged()
-                    },
-                    onDismiss = { pick = false },
-                )
-            }
         }
         SettingRow.Kind.TEXT, SettingRow.Kind.LIST_TEXT -> {
             val value = remember(revision, key) { store.getString(key) ?: row.defaultValue ?: "" }
-            var edit by remember { mutableStateOf(false) }
             BasicComponent(
                 title = row.title,
                 summary = value.ifEmpty { row.summary ?: "" },
-                onClick = { edit = true },
+                onClick = onText,
             )
-            if (edit) {
-                ProtocolTextDialog(
-                    title = row.title,
-                    initial = value,
-                    onDismiss = { edit = false },
-                    onSave = { v -> store.putString(key, v); DataStore.dirty = true; edit = false; onChanged() },
-                )
-            }
         }
         else -> {
             BasicComponent(title = row.title, summary = row.summary)
         }
-    }
-}
-
-@Composable
-private fun ProtocolTextDialog(
-    title: String,
-    initial: String,
-    onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
-) {
-    var value by remember { mutableStateOf(initial) }
-    val blur = panelBlur(io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults::dialog)
-    io.github.suqi8.coui.kmp.overlay.OverlayDialog(
-        show = true,
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: io.github.suqi8.coui.kmp.layout.DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
-        title = title,
-        onDismissRequest = onDismiss,
-        customContent = {
-            androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 16.dp)) {
-                io.github.suqi8.coui.kmp.preference.InputPreference(
-                    value = value, onValueChange = { value = it }, title = title,
-                )
-            }
-        },
-    ) {
-        io.github.suqi8.coui.kmp.layout.DialogButtonBar(
-            negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
-                text = stringResource(android.R.string.cancel), onClick = onDismiss,
-            ),
-            positive = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
-                text = stringResource(android.R.string.ok), recommended = true, onClick = { onSave(value) },
-            ),
-        )
     }
 }

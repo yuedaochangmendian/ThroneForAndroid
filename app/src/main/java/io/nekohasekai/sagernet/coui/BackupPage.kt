@@ -43,7 +43,7 @@ fun BackupPage(
                 }
             }
         }
-        item(key = "cat-cloud") { PreferenceCategory(title = "WebDAV") }
+        item(key = "cat-cloud") { PreferenceCategory(title = stringResource(R.string.coui_webdav)) }
         item(key = "cloud") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {

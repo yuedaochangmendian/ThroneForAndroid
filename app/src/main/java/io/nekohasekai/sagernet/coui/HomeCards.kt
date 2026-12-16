@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListPosition
@@ -63,7 +62,7 @@ fun HomeGraphCard(onOpen: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .padding(bottom = 12.dp)
+            .padding(bottom = 16.dp)
             .height(200.dp),
     ) {
         // Inner padding like the reference card: without it the header row sits on the card edge and clips.
@@ -136,7 +135,7 @@ fun HomeStartCard(onStartRequest: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .padding(bottom = 12.dp),
+            .padding(bottom = 16.dp),
     ) {
         // The official status row owns the end widget (the rotating indicator while switching), so the
         // start/stop circle sits in a row beside it: state / node / latency on the left, the 56dp
@@ -195,7 +194,7 @@ fun HomeToolsGrid(onTools: (ToolTarget) -> Unit, modifier: Modifier = Modifier) 
         ToolCell(R.string.menu_dashboard, COUIIcons.GridView, ToolTarget.Dashboard),
         ToolCell(R.string.settings_diagnostics, COUIIcons.Info, ToolTarget.Diagnostics),
     )
-    Card(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+    Card(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(8.dp)) {
             cells.forEach { cell ->
                 ToolCellItem(cell = cell, modifier = Modifier.weight(1f), onClick = { onTools(cell.target) })
@@ -224,7 +223,7 @@ private fun ToolCellItem(cell: ToolCell, modifier: Modifier = Modifier, onClick:
             Spacer(Modifier.height(8.dp))
             Text(
                 text = stringResource(cell.labelRes),
-                fontSize = 13.sp,
+                style = COUITheme.textStyles.bodyS,
                 maxLines = 1,
             )
         }

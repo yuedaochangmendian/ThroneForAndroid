@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
@@ -78,7 +77,7 @@ fun GraphsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
  * leaves over.
  */
 @Composable
-fun GraphsContent(compact: Boolean = false, modifier: Modifier = Modifier) {
+fun GraphsContent(modifier: Modifier = Modifier, compact: Boolean = false) {
     val speed = rememberSpeed()
     var series by remember { mutableStateOf<List<Pair<Float, Float>>>(emptyList()) }
 
@@ -104,20 +103,20 @@ fun GraphsContent(compact: Boolean = false, modifier: Modifier = Modifier) {
     }
 
     val colors = COUITheme.colorScheme
+    val rateStyle = (if (compact) COUITheme.textStyles.bodyS else COUITheme.textStyles.bodyM)
+        .copy(fontWeight = FontWeight.SemiBold)
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "↑ ${formatRate(speed.txRateProxy)}",
-                fontSize = if (compact) 14.sp else 15.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = rateStyle,
                 color = colors.labelPrimary,
                 maxLines = 1,
             )
             Spacer(Modifier.width(10.dp))
             Text(
                 text = "↓ ${formatRate(speed.rxRateProxy)}",
-                fontSize = if (compact) 14.sp else 15.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = rateStyle,
                 color = colors.labelPrimary,
                 maxLines = 1,
             )
@@ -126,7 +125,7 @@ fun GraphsContent(compact: Boolean = false, modifier: Modifier = Modifier) {
             // the compact home card as well as on the graphs page.
             Text(
                 text = "Σ ↑ ${formatBytes(speed.txTotal)}  ↓ ${formatBytes(speed.rxTotal)}",
-                fontSize = if (compact) 11.sp else 12.sp,
+                style = COUITheme.textStyles.caption,
                 color = colors.labelSecondary,
                 maxLines = 1,
             )
@@ -142,7 +141,7 @@ private fun Sparkline(points: List<Pair<Float, Float>>, modifier: Modifier = Mod
     val upColor = COUITheme.colorScheme.orange
     Canvas(modifier = modifier) {
         if (points.size < 2) return@Canvas
-        val max = (points.maxOf { maxOf(it.first, it.second) }).coerceAtLeast(1f)
+        val max = points.maxOf { maxOf(it.first, it.second) }.coerceAtLeast(1f)
         val w = size.width
         val h = size.height
         fun path(sel: (Pair<Float, Float>) -> Float): Path {

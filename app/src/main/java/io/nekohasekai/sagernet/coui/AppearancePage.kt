@@ -1,5 +1,10 @@
 package io.nekohasekai.sagernet.coui
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -117,8 +122,6 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
 
-        // The profile-list and notification settings the View appearance screen held: the core reads these keys,
-        // so they stay editable here rather than being stuck at their defaults.
         extraSections.forEachIndexed { si, section ->
             if (section.title != null) {
                 item(key = "extra-cat-$si") { PreferenceCategory(title = section.title) }
@@ -164,18 +167,18 @@ private fun AppearanceRow(row: SettingRow, revision: Long, onPermission: () -> U
 }
 
 /** The app's notification settings, falling back to its details page (the View screen's two candidates). */
-private fun openNotificationSettings(context: android.content.Context) {
-    val details = android.content.Intent(
-        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-        android.net.Uri.fromParts("package", context.packageName, null),
+private fun openNotificationSettings(context: Context) {
+    val details = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.fromParts("package", context.packageName, null),
     )
-    val notifications = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+    val notifications = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
     for (candidate in listOf(notifications, details)) {
         try {
-            context.startActivity(candidate.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(candidate.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
-        } catch (_: android.content.ActivityNotFoundException) {
+        } catch (_: ActivityNotFoundException) {
         } catch (_: SecurityException) {
         }
     }

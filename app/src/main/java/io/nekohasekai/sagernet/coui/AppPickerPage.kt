@@ -1,25 +1,45 @@
+@file:OptIn(ExperimentalScrollBarApi::class)
+
 package io.nekohasekai.sagernet.coui
 
 import android.content.pm.ApplicationInfo
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.EmptyState
 import io.github.suqi8.coui.kmp.basic.TextButton
-import io.github.suqi8.coui.kmp.basic.TextField
+import io.github.suqi8.coui.kmp.basic.TopAppBarSearchBar
+import io.github.suqi8.coui.kmp.basic.VerticalScrollBar
+import io.github.suqi8.coui.kmp.basic.rememberScrollBarAdapter
+import io.github.suqi8.coui.kmp.basic.rememberTopAppBarSearchState
+import io.github.suqi8.coui.kmp.basic.topAppBarSearchContent
+import io.github.suqi8.coui.kmp.basic.topAppBarSearchResults
+import io.github.suqi8.coui.kmp.interfaces.ExperimentalScrollBarApi
 import io.github.suqi8.coui.kmp.preference.CheckboxPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.route.RouteRule
@@ -49,9 +69,13 @@ fun AppPickerPage(
     val context = LocalContext.current
     var loaded by remember { mutableStateOf(false) }
     var apps by remember { mutableStateOf<List<AppPickerEntry>>(emptyList()) }
-    var query by remember { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     var showSystem by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf(selected.distinct().toCollection(LinkedHashSet())) }
+    val searchState = rememberTopAppBarSearchState(active = searching)
+    val contentListState = rememberLazyListState()
+    val resultsListState = rememberLazyListState()
 
     LaunchedEffect(Unit) {
         val entries = withContext(Dispatchers.IO) {
@@ -89,16 +113,25 @@ fun AppPickerPage(
         loaded = true
     }
 
-    val visible = remember(apps, query, showSystem, chosen) {
+    val available = remember(apps, showSystem, chosen) {
         apps.filter { entry -> entry.unknown || showSystem || !entry.system || entry.packageName in chosen }
-            .filter { entry ->
-                entry.unknown || query.isBlank() ||
-                    entry.label.contains(query, ignoreCase = true) ||
-                    entry.packageName.contains(query, ignoreCase = true)
-            }
+    }
+    val visible = remember(available, query) {
+        if (query.isBlank()) available
+        else available.filter { entry ->
+            entry.unknown ||
+                entry.label.contains(query, ignoreCase = true) ||
+                entry.packageName.contains(query, ignoreCase = true)
+        }
     }
 
-    CouiPage(
+    fun togglePackage(packageName: String, checked: Boolean) {
+        val next = LinkedHashSet(chosen)
+        if (checked) next.add(packageName) else next.remove(packageName)
+        chosen = next
+    }
+
+    CouiPageScaffold(
         title = stringResource(R.string.select_apps),
         modifier = modifier,
         subtitle = stringResource(R.string.picker_selected, chosen.size),
@@ -107,59 +140,120 @@ fun AppPickerPage(
         actions = {
             TextButton(text = stringResource(android.R.string.ok), onClick = { onDone(chosen.toList()) })
         },
-    ) {
-        item(key = "search") {
-            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
-                androidx.compose.foundation.layout.Box(Modifier.padding(12.dp)) {
-                    TextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        label = stringResource(R.string.search_apps),
-                        singleLine = true,
-                    )
-                }
-            }
-        }
-        item(key = "system") {
-            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
-                CardListGroup {
-                    item(key = "show-system") {
-                        SwitchPreference(
-                            checked = showSystem,
-                            onCheckedChange = { showSystem = it },
-                            title = stringResource(R.string.show_system_apps),
-                        )
+        topBarSearchState = searchState,
+        topBarBottomContent = {
+            TopAppBarSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                expanded = searching,
+                onExpandedChange = { searching = it; if (!it) query = "" },
+                cancelText = stringResource(android.R.string.cancel),
+                label = stringResource(R.string.search_apps),
+            )
+        },
+    ) { scope ->
+        Box(Modifier.fillMaxSize()) {
+            if (searchState.isContentVisible) {
+                LazyColumn(
+                    state = contentListState,
+                    modifier = Modifier.couiPageScroll(scope).topAppBarSearchContent(searchState),
+                    contentPadding = scope.contentPadding,
+                    flingBehavior = rememberCOUIFlingBehavior(),
+                ) {
+                    item(key = "system") {
+                        Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                            CardListGroup {
+                                item(key = "show-system") {
+                                    SwitchPreference(
+                                        checked = showSystem,
+                                        onCheckedChange = { showSystem = it },
+                                        title = stringResource(R.string.show_system_apps),
+                                    )
+                                }
+                            }
+                        }
                     }
-                }
-            }
-        }
-        item(key = "cat-apps") {
-            PreferenceCategory(title = stringResource(R.string.apps, visible.size))
-        }
-        if (!loaded) {
-            item(key = "loading") { io.github.suqi8.coui.kmp.basic.Text("…", Modifier.padding(16.dp)) }
-        }
-        items(visible, key = { it.packageName }) { entry ->
-            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp)) {
-                CardListGroup {
-                    item(key = "app-${entry.packageName}") {
-                        CheckboxPreference(
-                            title = entry.label,
-                            summary = when {
-                                entry.unknown -> stringResource(R.string.route_rule_unknown_apps_desc)
-                                entry.system -> entry.packageName
-                                entry.label == entry.packageName -> null
-                                else -> entry.packageName
-                            },
+                    item(key = "cat-apps") {
+                        PreferenceCategory(title = stringResource(R.string.apps, available.size))
+                    }
+                    if (!loaded) {
+                        item(key = "loading") { BasicComponent(title = stringResource(R.string.coui_loading)) }
+                    }
+                    items(available, key = { it.packageName }) { entry ->
+                        AppPickerAppCard(
+                            entry = entry,
                             checked = entry.packageName in chosen,
-                            onCheckedChange = { checked ->
-                                val next = LinkedHashSet(chosen)
-                                if (checked) next.add(entry.packageName) else next.remove(entry.packageName)
-                                chosen = next
-                            },
+                            onCheckedChange = { checked -> togglePackage(entry.packageName, checked) },
                         )
                     }
+                    item(key = "tail") { Spacer(Modifier.height(32.dp)) }
                 }
+                VerticalScrollBar(
+                    adapter = rememberScrollBarAdapter(contentListState),
+                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                    trackPadding = scope.contentPadding,
+                )
+            }
+            if (searchState.isResultsVisible) {
+                LazyColumn(
+                    state = resultsListState,
+                    modifier = Modifier.couiPageScroll(scope).topAppBarSearchResults(searchState),
+                    contentPadding = scope.contentPadding,
+                    flingBehavior = rememberCOUIFlingBehavior(),
+                ) {
+                    when {
+                        !loaded -> {
+                            item(key = "loading") { BasicComponent(title = stringResource(R.string.coui_loading)) }
+                        }
+                        visible.isEmpty() && query.isNotBlank() -> {
+                            item(key = "no-results") { EmptyState(title = stringResource(R.string.coui_no_results)) }
+                        }
+                        else -> {
+                            item(key = "cat-apps") {
+                                PreferenceCategory(title = stringResource(R.string.apps, visible.size))
+                            }
+                            items(visible, key = { it.packageName }) { entry ->
+                                AppPickerAppCard(
+                                    entry = entry,
+                                    checked = entry.packageName in chosen,
+                                    onCheckedChange = { checked -> togglePackage(entry.packageName, checked) },
+                                )
+                            }
+                        }
+                    }
+                    item(key = "tail") { Spacer(Modifier.height(32.dp)) }
+                }
+                VerticalScrollBar(
+                    adapter = rememberScrollBarAdapter(resultsListState),
+                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                    trackPadding = scope.contentPadding,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppPickerAppCard(
+    entry: AppPickerEntry,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(modifier = modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        CardListGroup {
+            item(key = "app-${entry.packageName}") {
+                CheckboxPreference(
+                    title = entry.label,
+                    summary = when {
+                        entry.unknown -> stringResource(R.string.route_rule_unknown_apps_desc)
+                        entry.system -> entry.packageName
+                        entry.label == entry.packageName -> null
+                        else -> entry.packageName
+                    },
+                    checked = checked,
+                    onCheckedChange = onCheckedChange,
+                )
             }
         }
     }

@@ -1,3 +1,9 @@
+#### 2.1.1-coui.16
+
+* UI code simplified and normalized to the suqi8 COUI 2.1.0 conventions: the app picker and per-app settings use linked top-bar search with separate content and results lists; settings search keeps its list state and shows an empty state; row dialogs moved out of lazy items into page overlays; wide windows use the COUI `NavigationRail`; card spacing, typography tokens and user-facing strings follow one shared pattern
+* Package size reduced from 45.9 MB to 32.4 MB (about 29%): dex entries are compressed, R8 shrinking and obfuscation is enabled with targeted keep rules for reflection, JNI callbacks, WorkManager workers and route serializers, resources are limited to English and Simplified Chinese, and unused Material 3 / preview / about-library dependencies and core-library desugaring are removed
+* The bundled sing-box dashboard is unchanged, including its emoji/font assets and licenses
+
 #### 2.1.1-coui.15
 
 * UI rolled back to the suqi8 COUI 2.1.0 toolkit (`https://suqi8.github.io/coui/`): reverts the coui.13 COUI-Kit 17.0.1 / Lucide migration and the coui.14 UI review pass, restoring the coui.12 screens, components, colours and navigation behaviour

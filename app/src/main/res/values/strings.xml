@@ -2676,4 +2676,8 @@
     <string name="upgrade_cleanup_backup_skipped">The backup was skipped.</string>
     <string name="upgrade_cleanup_deleted">%d unsupported profile(s) deleted.</string>
     <string name="upgrade_cleanup_delete_failed">Failed to delete the unsupported profiles: %s</string>
+    <string name="coui_loading">Loading…</string>
+    <string name="coui_no_results">No matching results</string>
+    <string name="coui_webdav">WebDAV</string>
+    <string name="coui_about_license_value">GPL-3.0</string>
 </resources>

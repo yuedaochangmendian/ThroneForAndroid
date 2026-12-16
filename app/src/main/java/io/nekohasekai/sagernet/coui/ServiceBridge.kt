@@ -1,19 +1,25 @@
 package io.nekohasekai.sagernet.coui
 
 import android.content.Intent
+import android.os.RemoteException
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.nekohasekai.sagernet.Action
+import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.aidl.ISagerNetService
+import io.nekohasekai.sagernet.aidl.LiveStatsBatch
 import io.nekohasekai.sagernet.aidl.SpeedDisplayData
+import io.nekohasekai.sagernet.aidl.TrafficData
 import io.nekohasekai.sagernet.aidl.TrafficDataBatch
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.SagerConnection
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
+import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.database.ProxyGroup
+import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,9 +52,9 @@ object ServiceBridge : SagerConnection.Callback {
     private var connected = false
 
     private val profileListener = object : ProfileManager.Listener {
-        override suspend fun onAdd(profile: io.nekohasekai.sagernet.database.ProxyEntity) = bump()
-        override suspend fun onUpdated(data: List<io.nekohasekai.sagernet.aidl.TrafficData>) = bump()
-        override suspend fun onUpdated(profile: io.nekohasekai.sagernet.database.ProxyEntity, noTraffic: Boolean) = bump()
+        override suspend fun onAdd(profile: ProxyEntity) = bump()
+        override suspend fun onUpdated(data: List<TrafficData>) = bump()
+        override suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean) = bump()
         override suspend fun onRemoved(groupId: Long, profileId: Long) = bump()
     }
 
@@ -61,33 +67,33 @@ object ServiceBridge : SagerConnection.Callback {
         connected = true
         connection.connect(app, this)
         ProfileManager.addListener(profileListener)
-        io.nekohasekai.sagernet.database.GroupRepo.addListener(object : io.nekohasekai.sagernet.database.GroupRepo.Listener {
-            override suspend fun groupAdd(group: io.nekohasekai.sagernet.database.ProxyGroup) = bump()
-            override suspend fun groupUpdated(group: io.nekohasekai.sagernet.database.ProxyGroup) = bump()
+        GroupRepo.addListener(object : GroupRepo.Listener {
+            override suspend fun groupAdd(group: ProxyGroup) = bump()
+            override suspend fun groupUpdated(group: ProxyGroup) = bump()
             override suspend fun groupRemoved(groupId: Long) = bump()
             override suspend fun groupUpdated(groupId: Long) = bump()
             override suspend fun groupsReordered() = bump()
         })
-        io.nekohasekai.sagernet.database.RouteManager.addListener { runOnDefaultDispatcher { bump() } }
+        RouteManager.addListener { runOnDefaultDispatcher { bump() } }
     }
 
     fun toggle() {
         if (DataStore.serviceState.canStop) {
-            io.nekohasekai.sagernet.SagerNet.stopService()
+            SagerNet.stopService()
         } else {
             // VPN consent is handled by the activity (VpnRequestActivity.StartService); the bridge
             // only starts when consent is already granted or the mode is proxy.
-            io.nekohasekai.sagernet.SagerNet.startService()
+            SagerNet.startService()
         }
     }
 
     /** The running core's live stats batch (AIDL to :bg), or null when not connected. */
-    fun liveStats(session: Long, afterSerial: Long): io.nekohasekai.sagernet.aidl.LiveStatsBatch? = try {
+    fun liveStats(session: Long, afterSerial: Long): LiveStatsBatch? = try {
         connection.service?.liveStats(session, afterSerial)
     } catch (_: Exception) { null }
 
-    fun stop() = io.nekohasekai.sagernet.SagerNet.stopService()
-    fun reload() = io.nekohasekai.sagernet.SagerNet.reloadService()
+    fun stop() = SagerNet.stopService()
+    fun reload() = SagerNet.reloadService()
 
     fun switchProfile(profileId: Long) {
         val old = DataStore.selectedProxy
@@ -109,15 +115,15 @@ object ServiceBridge : SagerConnection.Callback {
         if (msg != null) _error.value = msg
     }
 
-    override fun onServiceConnected(service: io.nekohasekai.sagernet.aidl.ISagerNetService) {
+    override fun onServiceConnected(service: ISagerNetService) {
         val s = try {
             BaseService.State.values()[service.state]
-        } catch (_: android.os.RemoteException) {
+        } catch (_: RemoteException) {
             BaseService.State.Idle
         }
         DataStore.serviceState = s
         _state.value = s
-        _profileName.value = try { service.profileName } catch (_: android.os.RemoteException) { null }
+        _profileName.value = try { service.profileName } catch (_: RemoteException) { null }
     }
 
     override fun onServiceDisconnected() {

@@ -23,7 +23,6 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.expandableGroup
-import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Delete
 import io.github.suqi8.coui.kmp.icon.extended.Edit
@@ -32,11 +31,10 @@ import io.github.suqi8.coui.kmp.icon.extended.ExpandMore
 import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
-import io.github.suqi8.coui.kmp.layout.DialogDefaults
-import io.github.suqi8.coui.kmp.overlay.OverlayDialog
 import io.github.suqi8.coui.kmp.preference.ListPreferenceEntry
 import io.github.suqi8.coui.kmp.preference.MultiSelectListPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.RouteManager
@@ -560,7 +558,7 @@ fun RouteEditPage(
         },
     ) {
         if (!loaded) {
-            item(key = "loading") { BasicComponent(title = "…") }
+            item(key = "loading") { BasicComponent(title = stringResource(R.string.coui_loading)) }
         } else {
             item(key = "cat-profile") { PreferenceCategory(title = stringResource(R.string.route_profile_title)) }
             item(key = "profile-card") {
@@ -612,7 +610,7 @@ fun RouteEditPage(
                         if (conditions.isNotEmpty()) append("\n").append(conditions)
                         if (worst != null) append("\n").append(RouteRuleChecks.describe(context, worst))
                     }
-                    Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+                    Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                         CardListGroup {
                             if (profile?.is_raw == true) {
                                 // A desktop raw route is shown, never edited.
@@ -621,7 +619,7 @@ fun RouteEditPage(
                                 }
                             } else {
                                 item(key = "rule-row-$index") {
-                                    io.github.suqi8.coui.kmp.preference.SwitchPreference(
+                                    SwitchPreference(
                                         checked = !rule.disabled,
                                         onCheckedChange = {
                                             rule.disabled = !it
@@ -1014,7 +1012,7 @@ fun RouteRuleEditPage(
         },
     ) {
         if (!loaded) {
-            item(key = "loading") { BasicComponent(title = "…") }
+            item(key = "loading") { BasicComponent(title = stringResource(R.string.coui_loading)) }
         } else {
             // The advanced conditions fold into the official expandable group (header + animated
             // content); the titled sections stay plain cards above it.
@@ -1131,12 +1129,7 @@ private fun UnsavedChangesDialog(
     onDiscard: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    val blur = panelBlur(MaterialBlurDefaults::dialog)
-    OverlayDialog(
-        show = true,
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
+    CouiOverlayDialog(
         title = stringResource(R.string.unsaved_changes_prompt),
         onDismissRequest = onCancel,
     ) {
@@ -1151,12 +1144,7 @@ private fun UnsavedChangesDialog(
 /** A one-button message dialog (validation errors). */
 @Composable
 private fun CouiMessageDialog(title: String, message: String, onDismiss: () -> Unit) {
-    val blur = panelBlur(MaterialBlurDefaults::dialog)
-    OverlayDialog(
-        show = true,
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
+    CouiOverlayDialog(
         title = title,
         summary = message,
         onDismissRequest = onDismiss,

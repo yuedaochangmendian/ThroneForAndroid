@@ -46,10 +46,10 @@ import kotlinx.coroutines.delay
 fun HomeTabPage(
     onTools: (ToolTarget) -> Unit,
     onStartRequest: () -> Unit,
+    modifier: Modifier = Modifier,
     vpnDenied: Boolean = false,
     onDismissVpnDenied: () -> Unit = {},
     bottomInset: Dp = 0.dp,
-    modifier: Modifier = Modifier,
 ) {
     val wide = isWideWindow()
     val state = rememberServiceState()
@@ -173,24 +173,18 @@ fun HomeTabPage(
 }
 
 /** Bytes per second as a short rate string (the StatsBar's format). */
-fun formatRate(bytesPerSecond: Long): String {
-    val b = bytesPerSecond.coerceAtLeast(0)
-    return when {
-        b >= 1_000_000_000 -> String.format("%.1f GB/s", b / 1_000_000_000.0)
-        b >= 1_000_000 -> String.format("%.1f MB/s", b / 1_000_000.0)
-        b >= 1_000 -> String.format("%.1f KB/s", b / 1_000.0)
-        else -> "$b B/s"
-    }
-}
+fun formatRate(bytesPerSecond: Long): String = formatScaled(bytesPerSecond, "/s")
 
 /** Bytes as a short size string. */
-fun formatBytes(bytes: Long): String {
-    val b = bytes.coerceAtLeast(0)
+fun formatBytes(bytes: Long): String = formatScaled(bytes)
+
+private fun formatScaled(value: Long, suffix: String = ""): String {
+    val b = value.coerceAtLeast(0)
     return when {
-        b >= 1_000_000_000 -> String.format("%.1f GB", b / 1_000_000_000.0)
-        b >= 1_000_000 -> String.format("%.1f MB", b / 1_000_000.0)
-        b >= 1_000 -> String.format("%.1f KB", b / 1_000.0)
-        else -> "$b B"
+        b >= 1_000_000_000 -> String.format("%.1f GB$suffix", b / 1_000_000_000.0)
+        b >= 1_000_000 -> String.format("%.1f MB$suffix", b / 1_000_000.0)
+        b >= 1_000 -> String.format("%.1f KB$suffix", b / 1_000.0)
+        else -> "$b B$suffix"
     }
 }
 

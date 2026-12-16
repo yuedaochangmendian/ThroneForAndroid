@@ -13,26 +13,63 @@ import io.github.suqi8.coui.kmp.overlay.OverlayListDialog
 import io.github.suqi8.coui.kmp.overlay.OverlaySecurityDialog
 import io.nekohasekai.sagernet.R
 
+/**
+ * The shared COUI dialog frame: a blurred panel over the page backdrop with [title], optional [summary]
+ * and the [content] button bar; [customContent] is an optional body above the buttons.
+ */
+@Composable
+internal fun CouiOverlayDialog(
+    title: String,
+    onDismissRequest: () -> Unit,
+    summary: String? = null,
+    show: Boolean = true,
+    customContent: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    val blur = panelBlur(MaterialBlurDefaults::dialog)
+    val backgroundModifier = blur?.backgroundModifier ?: Modifier
+    val backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor()
+    val materialStroke = blur != null
+    if (customContent != null) {
+        OverlayDialog(
+            show = show,
+            backgroundModifier = backgroundModifier,
+            backgroundColor = backgroundColor,
+            materialStroke = materialStroke,
+            title = title,
+            summary = summary,
+            onDismissRequest = onDismissRequest,
+            customContent = customContent,
+        ) { content() }
+    } else {
+        OverlayDialog(
+            show = show,
+            backgroundModifier = backgroundModifier,
+            backgroundColor = backgroundColor,
+            materialStroke = materialStroke,
+            title = title,
+            summary = summary,
+            onDismissRequest = onDismissRequest,
+        ) { content() }
+    }
+}
+
 /** A message dialog with cancel / confirm capsule buttons, blurred with the page backdrop. No cancel button when [cancelText] is null. */
 @Composable
 fun CouiConfirmDialog(
     show: Boolean,
     title: String,
-    summary: String? = null,
     confirmText: String,
-    cancelText: String? = null,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    summary: String? = null,
+    cancelText: String? = null,
     destructive: Boolean = false,
 ) {
-    val blur = panelBlur(MaterialBlurDefaults::dialog)
-    OverlayDialog(
-        show = show,
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
+    CouiOverlayDialog(
         title = title,
         summary = summary,
+        show = show,
         onDismissRequest = onDismiss,
     ) {
         val negative = cancelText?.let { DialogButtonBarAction(text = it, onClick = onDismiss) }
@@ -57,9 +94,9 @@ fun CouiChoiceDialog(
     show: Boolean,
     title: String,
     items: List<String>,
-    summaries: List<String?> = emptyList(),
     onPick: (Int) -> Unit,
     onDismiss: () -> Unit,
+    summaries: List<String?> = emptyList(),
 ) {
     val blur = panelBlur(MaterialBlurDefaults::dialog)
     OverlayListDialog(

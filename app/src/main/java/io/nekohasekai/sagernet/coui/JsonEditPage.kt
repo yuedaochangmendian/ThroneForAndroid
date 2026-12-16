@@ -15,15 +15,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.TextField
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Ok
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
@@ -158,36 +157,29 @@ fun JsonEditPage(
             try {
                 // The page that opened this one is disposed by the navigation: its result is taken here, first.
                 val pending = JsonEditResult.take(profileId)
+                val e = if (profileId > 0) ProfileManager.getProfile(profileId) else null
+                if (!fromRaw && profileId > 0 && e == null) {
+                    // The row disappeared under us (deleted elsewhere): nothing to edit.
+                    withContext(Dispatchers.Main) { onBack() }
+                    return@runOnDefaultDispatcher
+                }
+                DataStore.editingId = profileId
+                DataStore.editingGroup = e?.groupId ?: GroupRepo.currentId()
                 if (fromRaw) {
-                    val e = if (profileId > 0) ProfileManager.getProfile(profileId) else null
-                    DataStore.editingId = profileId
-                    DataStore.editingGroup = e?.groupId ?: GroupRepo.currentId()
                     // The type is outside the schema; every key is a warning at most (ProfileSettingsActivity's custom page).
                     relaxations = JsonRelaxations(unknownKeysAsWarnings = true)
-                    val raw = pending?.text
-                        ?: DataStore.profileCacheStore.getString(PROFILE_RAW_JSON_KEY)
-                        ?: e?.outboundJson.orEmpty()
-                    text = pretty(raw)
                 } else {
-                    val e = if (profileId > 0) ProfileManager.getProfile(profileId) else null
-                    if (profileId > 0 && e == null) {
-                        // The row disappeared under us (deleted elsewhere): nothing to edit.
-                        withContext(Dispatchers.Main) { onBack() }
-                        return@runOnDefaultDispatcher
-                    }
-                    DataStore.editingId = profileId
-                    DataStore.editingGroup = e?.groupId ?: GroupRepo.currentId()
                     // The stored outbound may not parse (an InvalidOutbound): the rows still come from the type.
                     val ob = e?.outbound?.takeIf { !it.invalid } ?: ProtocolBindings.create(type)
                     if (ob != null) {
                         schemaRoots = ProfileJson.schemaRoots(ob)
                         relaxations = ProfileJson.relaxations(ob)
                     }
-                    val raw = pending?.text
-                        ?: DataStore.profileCacheStore.getString(PROFILE_RAW_JSON_KEY)
-                        ?: e?.outboundJson.orEmpty()
-                    text = pretty(raw)
                 }
+                val raw = pending?.text
+                    ?: DataStore.profileCacheStore.getString(PROFILE_RAW_JSON_KEY)
+                    ?: e?.outboundJson.orEmpty()
+                text = pretty(raw)
                 baseline = text
                 loaded = true
             } catch (e: Exception) {
@@ -337,7 +329,7 @@ fun JsonEditPage(
         },
     ) {
         if (!loaded) {
-            item(key = "loading") { BasicComponent(title = "…") }
+            item(key = "loading") { BasicComponent(title = stringResource(R.string.coui_loading)) }
         } else {
             item(key = "editor") {
                 Box(
@@ -357,7 +349,7 @@ fun JsonEditPage(
                             // fit keeps the document at the top like a code editor.
                             minLines = 40,
                             maxLines = Int.MAX_VALUE,
-                            textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
+                            textStyle = COUITheme.textStyles.bodyS.copy(fontFamily = FontFamily.Monospace),
                         )
                     }
                 }

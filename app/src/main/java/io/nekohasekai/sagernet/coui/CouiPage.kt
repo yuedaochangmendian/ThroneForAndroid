@@ -55,6 +55,7 @@ import io.github.suqi8.coui.kmp.blur.TopAppBarGlow
 import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
+import io.github.suqi8.coui.kmp.effect.MaterialBackdropProvider
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Back
 import io.github.suqi8.coui.kmp.interfaces.ExperimentalScrollBarApi
@@ -124,6 +125,7 @@ fun CouiPageScaffold(
     floatingActionButtonPosition: FabPosition = FabPosition.End,
     floatingToolbar: @Composable () -> Unit = {},
     floatingToolbarPosition: ToolbarPosition = ToolbarPosition.BottomCenter,
+    overlays: @Composable () -> Unit = {},
     content: @Composable (CouiPageContentScope) -> Unit,
 ) {
     val backdrop = rememberPageBackdrop()
@@ -135,10 +137,7 @@ fun CouiPageScaffold(
         topBar = {
             // The bar sits above the page recording, so it may sample the page backdrop — but never an
             // ambient one: inside the shell's pager the ambient backdrop records this very page.
-            CompositionLocalProvider(
-                LocalPageBackdrop provides backdrop,
-                LocalMaterialBackdrop provides materialBackdrop,
-            ) {
+            CouiBackdropProvider(backdrop, materialBackdrop) {
                 topBarContainer {
                     CouiPageTopBar(
                         title = title,
@@ -156,31 +155,19 @@ fun CouiPageScaffold(
             }
         },
         bottomBar = {
-            CompositionLocalProvider(
-                LocalPageBackdrop provides backdrop,
-                LocalMaterialBackdrop provides materialBackdrop,
-            ) { bottomBar() }
+            CouiBackdropProvider(backdrop, materialBackdrop) { bottomBar() }
         },
         floatingActionButton = {
-            CompositionLocalProvider(
-                LocalPageBackdrop provides backdrop,
-                LocalMaterialBackdrop provides materialBackdrop,
-            ) { floatingActionButton() }
+            CouiBackdropProvider(backdrop, materialBackdrop) { floatingActionButton() }
         },
         floatingActionButtonPosition = floatingActionButtonPosition,
         floatingToolbar = {
-            CompositionLocalProvider(
-                LocalPageBackdrop provides backdrop,
-                LocalMaterialBackdrop provides materialBackdrop,
-            ) { floatingToolbar() }
+            CouiBackdropProvider(backdrop, materialBackdrop) { floatingToolbar() }
         },
         floatingToolbarPosition = floatingToolbarPosition,
         snackbarHost = {
             if (snackbarHostState != null) {
-                CompositionLocalProvider(
-                    LocalPageBackdrop provides backdrop,
-                    LocalMaterialBackdrop provides materialBackdrop,
-                ) { SnackbarHost(state = snackbarHostState) }
+                CouiBackdropProvider(backdrop, materialBackdrop) { SnackbarHost(state = snackbarHostState) }
             }
         },
     ) { innerPadding ->
@@ -202,7 +189,21 @@ fun CouiPageScaffold(
                 content(scope)
             }
         }
+        overlays()
     }
+}
+
+/** Provides the page's backdrop locals to the chrome slots beside the page recording. */
+@Composable
+private fun CouiBackdropProvider(
+    backdrop: LayerBackdrop?,
+    materialBackdrop: MaterialBackdropProvider?,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalPageBackdrop provides backdrop,
+        LocalMaterialBackdrop provides materialBackdrop,
+    ) { content() }
 }
 
 /** The page content padding: the scaffold padding plus a 12dp top gap, read lazily. */
@@ -259,6 +260,7 @@ fun CouiPage(
         snackbarHostState = snackbarHostState,
         floatingActionButton = floatingActionButton,
         floatingActionButtonPosition = floatingActionButtonPosition,
+        overlays = overlays,
     ) { scope ->
         Box(Modifier.fillMaxSize()) {
             val list = @Composable {
@@ -293,7 +295,6 @@ fun CouiPage(
                 modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
                 trackPadding = scope.contentPadding,
             )
-            overlays()
         }
     }
 }
@@ -363,6 +364,7 @@ fun CouiPageTopBar(
             largeTitleFontSize = if (home) 40.sp else TopAppBarDefaults.largeTitleFontSize(),
             titlePadding = if (home) 24.dp else Dp.Unspecified,
             largeTitleBottomMargin = if (home) 18.dp else Dp.Unspecified,
+            fadeLargeTitleOnCollapse = home || searchState != null,
             glow = glow,
             navigationIcon = navigationIcon,
             actions = actions,

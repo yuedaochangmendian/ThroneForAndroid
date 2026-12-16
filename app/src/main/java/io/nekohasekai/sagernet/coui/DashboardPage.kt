@@ -247,15 +247,6 @@ private sealed interface DashboardFailure {
     data object WebViewUnavailable : DashboardFailure
 }
 
-/**
- * The panel's own storage, as `index-*.js` uses it: every key is prefixed `sing-box-dashboard.`,
- * `servers` holds `{servers: [{id, name, url, secret}], activeId}` and `server` is the legacy
- * single-server key the app migrates from (and deletes) itself. Entries store the url without the
- * scheme (`re(e.url)`), and the panel re-adds `http://` when it connects (`k(e.url)`).
- *
- * Adds the local core when the list has no entry for its url, and picks it as active when the
- * stored one is unknown, leaving every user entry alone. Returns whether it wrote anything.
- */
 /** Pins html/body/#root to the visual viewport in pixels; re-applied on resize/orientation. */
 private const val HEIGHT_FIX_SCRIPT = """
 (function () {
@@ -277,6 +268,15 @@ private const val HEIGHT_FIX_SCRIPT = """
 })();
 """
 
+/**
+ * The panel's own storage, as `index-*.js` uses it: every key is prefixed `sing-box-dashboard.`,
+ * `servers` holds `{servers: [{id, name, url, secret}], activeId}` and `server` is the legacy
+ * single-server key the app migrates from (and deletes) itself. Entries store the url without the
+ * scheme (`re(e.url)`), and the panel re-adds `http://` when it connects (`k(e.url)`).
+ *
+ * Adds the local core when the list has no entry for its url, and picks it as active when the
+ * stored one is unknown, leaving every user entry alone. Returns whether it wrote anything.
+ */
 private fun dashboardSeedScript(port: Int, secret: String): String {
     val key = JSONObject.quote("sing-box-dashboard.servers")
     val url = JSONObject.quote("127.0.0.1:$port")

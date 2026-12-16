@@ -20,13 +20,10 @@ import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.InstallLoadState
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextField
-import io.github.suqi8.coui.kmp.preference.LoadInstallProgressPreference
-import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
-import io.github.suqi8.coui.kmp.layout.DialogDefaults
-import io.github.suqi8.coui.kmp.overlay.OverlayDialog
 import io.github.suqi8.coui.kmp.preference.CheckboxPreference
+import io.github.suqi8.coui.kmp.preference.LoadInstallProgressPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.RouteManager
@@ -87,7 +84,6 @@ internal fun RuleSetPickerDialog(
         return
     }
 
-    val blur = panelBlur(MaterialBlurDefaults::dialog)
     val cancel = stringResource(android.R.string.cancel)
     val ok = stringResource(android.R.string.ok)
     val emptyText = stringResource(R.string.rule_set_catalog_empty)
@@ -95,11 +91,7 @@ internal fun RuleSetPickerDialog(
     // shared with in-flight work); this one reads "Custom" / "自定义" in both locales.
     val customLabel = stringResource(R.string.mux_state_custom) + "…"
     val rows = remember(catalog, query, selected) { pickerRows(catalog, query, selected) }
-    OverlayDialog(
-        show = true,
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
+    CouiOverlayDialog(
         title = stringResource(R.string.rule_set_picker_title),
         summary = stringResource(R.string.picker_selected, selected.size),
         onDismissRequest = onDismiss,
@@ -114,7 +106,7 @@ internal fun RuleSetPickerDialog(
                 )
                 val current = catalog
                 if (current == null) {
-                    Text("…", Modifier.padding(vertical = 12.dp))
+                    Text(stringResource(R.string.coui_loading), Modifier.padding(vertical = 12.dp))
                 } else if (current.size == 0) {
                     // Nothing to pick from: offer the same repository download the View picker pointed at.
                     Text(

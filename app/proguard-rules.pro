@@ -1,10 +1,19 @@
 -repackageclasses ''
 -allowaccessmodification
 
--keep class io.nekohasekai.sagernet.** { *;}
 -keep class moe.matsuri.nb4a.** { *;}
 # OutboundFactory instantiates the profile types reflectively by class name
 -keep class io.nekohasekai.sagernet.outbound.types.** { *; }
+# PreferenceBinding reads and writes the public @JvmField members by name
+-keepclassmembers class io.nekohasekai.sagernet.outbound.** {
+    public <fields>;
+}
+# gomobile interfaces are invoked from native code through JNI/proxies
+-keep class * implements io.throneproj.mobile.** { *; }
+# WorkManager instantiates workers reflectively
+-keepclassmembers class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
 
 # Clean Kotlin
 -assumenosideeffects class kotlin.jvm.internal.Intrinsics {
@@ -24,7 +33,6 @@
 # SnakeYaml
 -keep class org.yaml.snakeyaml.** { *; }
 
--dontobfuscate
 -keepattributes SourceFile
 
 -dontwarn java.beans.BeanInfo
@@ -46,12 +54,7 @@
 -dontwarn java.beans.PropertyVetoException
 
 # COUI (Compose Multiplatform library) + kotlinx serialization for coui-nav routes
--keep class io.github.suqi8.coui.kmp.** { *; }
 -dontwarn io.github.suqi8.coui.kmp.**
--keepclassmembers class io.nekohasekai.sagernet.coui.Route$* {
-    *** Companion;
-}
--keepclasseswithmembers class io.nekohasekai.sagernet.coui.Route$* {
-    kotlinx.serialization.KSerializer serializer(...);
-}
+-keep class io.nekohasekai.sagernet.coui.Route { *; }
+-keep class io.nekohasekai.sagernet.coui.Route$* { *; }
 -keep,includedescriptorclasses class io.nekohasekai.sagernet.coui.**$$serializer { *; }

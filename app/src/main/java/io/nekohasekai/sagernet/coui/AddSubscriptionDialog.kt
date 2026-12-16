@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.coui
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,14 +14,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.nekohasekai.sagernet.R
 import io.github.suqi8.coui.kmp.basic.TextField
-import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
-import io.github.suqi8.coui.kmp.layout.DialogDefaults
-import io.github.suqi8.coui.kmp.overlay.OverlayDialog
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.nekohasekai.sagernet.R
 
 /**
  * "Add subscription": a COUI dialog with the URL and optional name as text fields and the auto-update
@@ -34,12 +32,7 @@ fun AddSubscriptionDialog(
     var url by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var autoUpdate by remember { mutableStateOf(true) }
-    val blur = panelBlur(MaterialBlurDefaults::dialog)
-    OverlayDialog(
-        show = true,
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
+    CouiOverlayDialog(
         title = stringResource(R.string.grp_add_subscription),
         onDismissRequest = onDismiss,
         customContent = {
@@ -74,7 +67,7 @@ fun AddSubscriptionDialog(
                 enabled = url.isNotBlank(),
                 onClick = {
                     val link = url.trim()
-                    val groupName = name.trim().ifEmpty { android.net.Uri.parse(link).host.orEmpty() }
+                    val groupName = name.trim().ifEmpty { Uri.parse(link).host.orEmpty() }
                     onConfirm(link, groupName, autoUpdate)
                 },
             ),

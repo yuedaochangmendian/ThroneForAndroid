@@ -61,7 +61,10 @@ fun AboutPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         )
                     }
                     item(key = "license") {
-                        BasicComponent(title = stringResource(R.string.coui_about_license), summary = "GPL-3.0")
+                        BasicComponent(
+                            title = stringResource(R.string.coui_about_license),
+                            summary = stringResource(R.string.coui_about_license_value),
+                        )
                     }
                 }
             }

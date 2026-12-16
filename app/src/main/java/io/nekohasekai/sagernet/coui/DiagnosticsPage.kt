@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.coui
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.text.format.Formatter
 import android.widget.Toast
@@ -179,7 +180,7 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-private fun share(context: android.content.Context, file: File) {
+private fun share(context: Context, file: File) {
     val uri = FileProvider.getUriForFile(context, BuildConfig.APPLICATION_ID + ".cache", file)
     val send = Intent(Intent.ACTION_SEND)
         .setType(DiagnosticsCapture.MIME)

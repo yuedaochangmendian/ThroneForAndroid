@@ -1,11 +1,12 @@
 package io.nekohasekai.sagernet.coui
 
 import android.content.Context
-import android.util.AttributeSet
 import androidx.preference.PreferenceDataStore
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.xmlpull.v1.XmlPullParser
 
 /**
@@ -105,7 +106,7 @@ object SettingsXml {
         val jsonAllowEmpty = attrRaw(parser, "jsonAllowEmpty") == "true"
 
         val kind = when {
-            tag == "SwitchPreference" || tag.endsWith("SwitchPreference") -> SettingRow.Kind.SWITCH
+            tag.endsWith("SwitchPreference") -> SettingRow.Kind.SWITCH
             tag.endsWith("UrlTestPreference") -> SettingRow.Kind.URL_TEST
             tag.endsWith("SimpleMenuPreference") || tag.endsWith("LongClickListPreference") ||
                 tag.endsWith("MTUPreference") -> SettingRow.Kind.MENU
@@ -214,8 +215,8 @@ object SettingValues {
 
 /** A Compose-visible revision of the configuration store: bump on any change so rows re-read. */
 object SettingsRevision {
-    private val _version = kotlinx.coroutines.flow.MutableStateFlow(0L)
-    val version: kotlinx.coroutines.flow.StateFlow<Long> = _version
+    private val _version = MutableStateFlow(0L)
+    val version: StateFlow<Long> = _version
     private var installed = false
 
     fun install() {

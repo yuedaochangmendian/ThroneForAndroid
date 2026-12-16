@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.coui
 
+import android.content.Context
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Column
@@ -22,11 +23,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
-import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
-import io.github.suqi8.coui.kmp.layout.DialogDefaults
-import io.github.suqi8.coui.kmp.overlay.OverlayDialog
 import io.github.suqi8.coui.kmp.preference.InputPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.nekohasekai.sagernet.R
@@ -60,6 +58,7 @@ fun WebDavPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val path = remember(revision) { DataStore.webdavPath.orEmpty() }
     val deviceName = remember(revision) { DataStore.deviceName }
     val defaultDeviceName = remember { DataStore.defaultDeviceName() }
+    val notSet = stringResource(androidx.preference.R.string.not_set)
     val serverConfigured = server.isNotBlank()
 
     var editField by remember { mutableStateOf<WebDavField?>(null) }
@@ -275,14 +274,14 @@ fun WebDavPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     item(key = "server") {
                         BasicComponent(
                             title = stringResource(R.string.webdav_server),
-                            summary = server.ifEmpty { stringResource(androidx.preference.R.string.not_set) },
+                            summary = server.ifEmpty { notSet },
                             onClick = { editField = WebDavField.Server },
                         )
                     }
                     item(key = "username") {
                         BasicComponent(
                             title = stringResource(R.string.webdav_username),
-                            summary = username.ifEmpty { stringResource(androidx.preference.R.string.not_set) },
+                            summary = username.ifEmpty { notSet },
                             onClick = { editField = WebDavField.Username },
                         )
                     }
@@ -290,7 +289,7 @@ fun WebDavPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         BasicComponent(
                             title = stringResource(R.string.webdav_password),
                             summary = if (password.isEmpty()) {
-                                stringResource(androidx.preference.R.string.not_set)
+                                notSet
                             } else {
                                 "•".repeat(password.length.coerceAtMost(32))
                             },
@@ -380,7 +379,7 @@ fun WebDavPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
         items(backups, key = { it.file }) { entry ->
-            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp)) {
+            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
                     item(key = "backup-${entry.file}") {
                         BasicComponent(
@@ -434,14 +433,9 @@ private fun WebDavTextDialog(
     onSave: (String) -> Unit,
 ) {
     var value by remember { mutableStateOf(initial) }
-    val blur = panelBlur(MaterialBlurDefaults::dialog)
     val cancel = stringResource(android.R.string.cancel)
     val ok = stringResource(android.R.string.ok)
-    OverlayDialog(
-        show = true,
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
+    CouiOverlayDialog(
         title = title,
         onDismissRequest = onDismiss,
         customContent = {
@@ -504,7 +498,7 @@ private class DeviceStrings(
     val parts: String,
 )
 
-private fun webDavDetailText(context: android.content.Context, entry: WebDavBackup.Entry, strings: DeviceStrings): String {
+private fun webDavDetailText(context: Context, entry: WebDavBackup.Entry, strings: DeviceStrings): String {
     val details = listOfNotNull(
         context.getString(R.string.webdav_detail_device, strings.device),
         entry.platform.takeIf { it.isNotEmpty() }?.let { context.getString(R.string.webdav_detail_platform, strings.platform) },
@@ -519,10 +513,10 @@ private fun webDavDetailText(context: android.content.Context, entry: WebDavBack
     return details + note
 }
 
-private fun backupTitle(context: android.content.Context, entry: WebDavBackup.Entry, device: String): String =
+private fun backupTitle(context: Context, entry: WebDavBackup.Entry, device: String): String =
     "${backupDate(context, entry)} · $device"
 
-private fun backupDate(context: android.content.Context, entry: WebDavBackup.Entry): String = if (entry.createdAt > 0) {
+private fun backupDate(context: Context, entry: WebDavBackup.Entry): String = if (entry.createdAt > 0) {
     DateUtils.formatDateTime(
         context, entry.createdAt,
         DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR or
@@ -550,7 +544,7 @@ private fun platformLabel(entry: WebDavBackup.Entry): String = when (entry.platf
 
 /** `<platform> · <version> · <parts> · <size>`; an unindexed file shows its name instead. */
 private fun backupSummary(
-    context: android.content.Context,
+    context: Context,
     entry: WebDavBackup.Entry,
     platform: String,
     parts: String,

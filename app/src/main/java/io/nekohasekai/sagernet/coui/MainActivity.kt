@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.coui
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -8,34 +9,50 @@ import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import io.github.suqi8.coui.kmp.basic.Scaffold
+import io.github.suqi8.coui.kmp.nav.core.NavController
 import io.github.suqi8.coui.kmp.nav.core.NavDisplay
 import io.github.suqi8.coui.kmp.nav.core.rememberNavController
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.theme.ThemeController
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
+import io.nekohasekai.sagernet.database.RouteManager
+import io.nekohasekai.sagernet.database.SettingsMapper
+import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.backup.BackupEntry
+import io.nekohasekai.sagernet.database.backup.BackupExport
+import io.nekohasekai.sagernet.database.backup.BackupRestore
+import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import io.nekohasekai.sagernet.outbound.`import`.ProfileImport
+import io.nekohasekai.sagernet.ui.BackupFragment
 import io.nekohasekai.sagernet.ui.MessageStore
+import io.nekohasekai.sagernet.ui.SaveDocument
 import io.nekohasekai.sagernet.ui.SubscribeFlows
 import io.nekohasekai.sagernet.ui.VpnRequestActivity
 import io.nekohasekai.sagernet.ui.WifiPermissionFlow
+import io.nekohasekai.sagernet.utils.AlwaysOnVpn
 import io.nekohasekai.sagernet.utils.AppShortcuts
+import io.nekohasekai.sagernet.utils.BatteryOptimizations
+import io.nekohasekai.sagernet.utils.OemBackground
 import io.nekohasekai.sagernet.utils.PlatformNotifications
 import io.nekohasekai.sagernet.utils.WifiStateAccess
 import kotlinx.coroutines.Dispatchers
@@ -72,41 +89,41 @@ class MainActivity : FragmentActivity() {
     /** A navigation intent that arrived before the first composition. */
     private var pendingNavigation: Intent? = null
 
-    private val backupCreate = registerForActivityResult(io.nekohasekai.sagernet.ui.SaveDocument("application/octet-stream")) { uri ->
+    private val backupCreate = registerForActivityResult(SaveDocument("application/octet-stream")) { uri ->
         if (uri != null) runOnDefaultDispatcher {
             try {
                 contentResolver.openOutputStream(uri)?.use { out ->
-                    io.nekohasekai.sagernet.database.backup.BackupExport.write(
-                        io.nekohasekai.sagernet.database.backup.BackupExport.Selection(true, true, true, true), out
+                    BackupExport.write(
+                        BackupExport.Selection(true, true, true, true), out
                     )
                 }
-            } catch (e: Exception) { io.nekohasekai.sagernet.ktx.Logs.w(e) }
+            } catch (e: Exception) { Logs.w(e) }
         }
     }
 
     /** The SAF picker of the one-time unsupported-profile cleanup's automatic backup. */
-    private val unsupportedCleanupSave = registerForActivityResult(io.nekohasekai.sagernet.ui.SaveDocument("application/octet-stream")) { uri ->
+    private val unsupportedCleanupSave = registerForActivityResult(SaveDocument("application/octet-stream")) { uri ->
         UnsupportedProfileCleanupFlow.onBackupSaved(uri)
     }
 
-    private val backupRestore = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+    private val backupRestore = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runOnDefaultDispatcher {
             try {
                 contentResolver.openInputStream(uri)?.use { input ->
-                    val loaded = io.nekohasekai.sagernet.database.backup.BackupRestore.load(input)
-                    val choice = io.nekohasekai.sagernet.database.backup.BackupRestore.available(loaded.contents)
-                    io.nekohasekai.sagernet.database.backup.BackupRestore.restore(loaded, choice)
+                    val loaded = BackupRestore.load(input)
+                    val choice = BackupRestore.available(loaded.contents)
+                    BackupRestore.restore(loaded, choice)
                     loaded.discard()
                 }
-            } catch (e: Exception) { io.nekohasekai.sagernet.ktx.Logs.w(e) }
+            } catch (e: Exception) { Logs.w(e) }
         }
     }
 
-    private val importFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+    private val importFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) SubscribeFlows.importUris(this, listOf(uri))
     }
 
-    private var pendingImportUrl by androidx.compose.runtime.mutableStateOf(false)
+    private var pendingImportUrl by mutableStateOf(false)
 
     private lateinit var wifiFlow: WifiPermissionFlow
     private lateinit var firstStart: CouiFirstStart
@@ -135,8 +152,10 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) {
             firstStart.start()
             UnsupportedProfileCleanupFlow.start()
-            intent?.let(::handleImportIntent)
-            intent?.let(::handleNavigationIntent)
+            intent?.let {
+                handleImportIntent(it)
+                handleNavigationIntent(it)
+            }
             if (intent?.getBooleanExtra(PlatformNotifications.EXTRA_WIFI_PERMISSION, false) == true) {
                 wifiFlow.run()
             }
@@ -145,9 +164,9 @@ class MainActivity : FragmentActivity() {
     }
 
     /** The nav controller of the current composition, for the activity-level flows (first start, imports). */
-    private var pendingNav: io.github.suqi8.coui.kmp.nav.core.NavController? = null
+    private var pendingNav: NavController? = null
 
-    private var pendingAddSubscription by androidx.compose.runtime.mutableStateOf(false)
+    private var pendingAddSubscription by mutableStateOf(false)
 
     @Composable
     private fun AppShell() {
@@ -163,9 +182,9 @@ class MainActivity : FragmentActivity() {
         // A connection started elsewhere (notification, tile, widget) clears the denied notice too.
         val serviceState by ServiceBridge.state.collectAsStateWithLifecycle()
         LaunchedEffect(serviceState) {
-            if (serviceState == io.nekohasekai.sagernet.bg.BaseService.State.Connected) vpnDenied = false
+            if (serviceState == BaseService.State.Connected) vpnDenied = false
         }
-        Scaffold(contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)) { _ ->
+        Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0)) { _ ->
         if (pendingImportUrl) {
             ImportUrlDialog(
                 onDismiss = { pendingImportUrl = false },
@@ -174,14 +193,14 @@ class MainActivity : FragmentActivity() {
         }
         val pe = pendingProtocolEdit
         if (pe != null) {
-            androidx.compose.runtime.LaunchedEffect(pe) {
+            LaunchedEffect(pe) {
                 pendingProtocolEdit = null
                 nav.push(Route.ProtocolEditCompose(pe.first, pe.second))
             }
         }
         val re = pendingRawJsonEdit
         if (re != null) {
-            androidx.compose.runtime.LaunchedEffect(re) {
+            LaunchedEffect(re) {
                 pendingRawJsonEdit = null
                 nav.push(Route.RawJsonEdit(re.first, re.second))
             }
@@ -203,10 +222,10 @@ class MainActivity : FragmentActivity() {
                     pendingAddSubscription = false
                     runOnDefaultDispatcher {
                         try {
-                            val gid = io.nekohasekai.sagernet.group.SubscriptionClient.subscribeUrl(url, name, autoUpdate)
-                            if (gid > 0) io.nekohasekai.sagernet.database.GroupRepo.setCurrent(gid)
+                            val gid = SubscriptionClient.subscribeUrl(url, name, autoUpdate)
+                            if (gid > 0) GroupRepo.setCurrent(gid)
                         } catch (e: Exception) {
-                            io.nekohasekai.sagernet.ktx.Logs.w(e)
+                            Logs.w(e)
                         }
                     }
                 },
@@ -252,7 +271,7 @@ class MainActivity : FragmentActivity() {
             try {
                 unsupportedCleanupSave.launch(name)
             } catch (e: Exception) {
-                io.nekohasekai.sagernet.ktx.Logs.w(e)
+                Logs.w(e)
                 UnsupportedProfileCleanupFlow.onBackupSaved(null)
             }
         })
@@ -271,7 +290,11 @@ class MainActivity : FragmentActivity() {
                 onDismiss = { pendingProfileImport = null },
             )
         }
-            NavDisplay(navController = nav) {
+        val importClipboard: () -> Unit = {
+            val clip = SagerNet.clipboard.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()
+            if (!clip.isNullOrBlank()) SubscribeFlows.importText(this@MainActivity, clip)
+        }
+        NavDisplay(navController = nav) {
                 entry<Route.Home> {
                     MainShell(
                         onStartRequest = { startFromUi() },
@@ -310,10 +333,7 @@ class MainActivity : FragmentActivity() {
                         },
                         onEditProfile = { profile -> nav.push(Route.ProfileEdit(profile.id, profile.type)) },
                         onAddProfile = { pendingPickType = true },
-                        onImportClipboard = {
-                            val clip = SagerNet.clipboard.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()
-                            if (!clip.isNullOrBlank()) SubscribeFlows.importText(this@MainActivity, clip)
-                        },
+                        onImportClipboard = importClipboard,
                         onImportUrl = { pendingImportUrl = true },
                         onImportFile = { importFile.launch(arrayOf("*/*")) },
                         onScan = { nav.push(Route.Scanner) },
@@ -356,7 +376,7 @@ class MainActivity : FragmentActivity() {
                     )
                 }
                 entry<Route.ProfileEdit> { route ->
-                    androidx.compose.runtime.LaunchedEffect(route) {
+                    LaunchedEffect(route) {
                         openProfileEditor(route.profileId, route.type)
                         nav.pop()
                     }
@@ -366,10 +386,7 @@ class MainActivity : FragmentActivity() {
                         onBack = { nav.pop() },
                         onEdit = { nav.push(Route.ProfileEdit(it.id, it.type)) },
                         onAdd = { pendingPickType = true },
-                        onImportClipboard = {
-                            val clip = SagerNet.clipboard.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()
-                            if (!clip.isNullOrBlank()) SubscribeFlows.importText(this@MainActivity, clip)
-                        },
+                        onImportClipboard = importClipboard,
                         onImportUrl = { pendingImportUrl = true },
                         onImportFile = { importFile.launch(arrayOf("*/*")) },
                         onScan = { nav.push(Route.Scanner) },
@@ -471,7 +488,7 @@ class MainActivity : FragmentActivity() {
                 entry<Route.Backup> {
                     BackupPage(
                         onBack = { nav.pop() },
-                        onCreate = { backupCreate.launch(io.nekohasekai.sagernet.ui.BackupFragment.fileName()) },
+                        onCreate = { backupCreate.launch(BackupFragment.fileName()) },
                         onRestore = { backupRestore.launch(arrayOf("*/*")) },
                         onWebDav = { nav.push(Route.WebDav) },
                     )
@@ -511,7 +528,7 @@ class MainActivity : FragmentActivity() {
             val usesWifi = withContext(Dispatchers.IO) {
                 runCatching {
                     val groupId = ProfileManager.getProfile(DataStore.selectedProxy)?.groupId ?: -1L
-                    io.nekohasekai.sagernet.database.RouteManager.routeFor(groupId).rules.any { rule ->
+                    RouteManager.routeFor(groupId).rules.any { rule ->
                         !rule.disabled && (rule.wifi_ssid.any { it.isNotBlank() } || rule.wifi_bssid.any { it.isNotBlank() })
                     }
                 }.getOrDefault(false)
@@ -588,8 +605,8 @@ class MainActivity : FragmentActivity() {
         val scheme = uri.scheme?.lowercase()
         if (scheme == "content" || scheme == "file") return openFile(uri)
         val link = uri.toString()
-        val wrapped = io.nekohasekai.sagernet.outbound.`import`.ProfileImport.unwrapSubscriptionLink(link)
-        if (!wrapped.none || scheme == "clash" || scheme == "throne" && !uri.host.equals("add", ignoreCase = true)) {
+        val wrapped = ProfileImport.unwrapSubscriptionLink(link)
+        if (!wrapped.none || scheme == "clash" || (scheme == "throne" && !uri.host.equals("add", ignoreCase = true))) {
             SubscribeFlows.importText(this, link)
         } else {
             runOnDefaultDispatcher { importProfile(uri) }
@@ -606,29 +623,29 @@ class MainActivity : FragmentActivity() {
     private suspend fun importProfile(uri: Uri) {
         val link = uri.toString()
         val result = try {
-            io.nekohasekai.sagernet.outbound.`import`.ProfileImport.parse(
+            ProfileImport.parse(
                 link,
-                io.nekohasekai.sagernet.database.SettingsMapper.buildContext(),
+                SettingsMapper.buildContext(),
             )
         } catch (e: Exception) {
             Logs.w(e)
             return
         }
         val profile = result.outbounds.firstOrNull() ?: return
-        kotlinx.coroutines.withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main) {
             if (isFinishing || isDestroyed) return@withContext
             pendingProfileImport = profile.displayName() to link
         }
     }
 
     /** The action rows of the settings screens: system settings intents, the JSON editors, the WARP entry. */
-    private fun handleSettingsAction(row: SettingRow, nav: io.github.suqi8.coui.kmp.nav.core.NavController) {
+    private fun handleSettingsAction(row: SettingRow, nav: NavController) {
         when (row.key) {
-            "alwaysOnVpn" -> io.nekohasekai.sagernet.utils.AlwaysOnVpn.openSettings(this)
-            "batteryOptimization" -> io.nekohasekai.sagernet.utils.BatteryOptimizations.launch(
-                this, io.nekohasekai.sagernet.utils.BatteryOptimizations.actionIntent(this)
+            "alwaysOnVpn" -> AlwaysOnVpn.openSettings(this)
+            "batteryOptimization" -> BatteryOptimizations.launch(
+                this, BatteryOptimizations.actionIntent(this)
             )
-            "backgroundRestrictions" -> io.nekohasekai.sagernet.utils.OemBackground.open(this)
+            "backgroundRestrictions" -> OemBackground.open(this)
             "proxyApps" -> {
                 // The row body opens the app list; the switch beside it owns the on/off (the View
                 // switch turned the mode on as it opened the list — the divided row keeps them apart).
@@ -636,17 +653,16 @@ class MainActivity : FragmentActivity() {
             }
             "settingsWarp" -> nav.push(Route.Warp)
             "dnsAdvanced" -> nav.push(Route.DnsAdvanced)
-            "routeProfiles" -> nav.push(Route.RouteProfiles)
-            "currentRouteProfile" -> nav.push(Route.RouteProfiles)
+            "routeProfiles", "currentRouteProfile" -> nav.push(Route.RouteProfiles)
             "tunRestoreRanges" -> {
-                io.nekohasekai.sagernet.database.SettingsRegistry.VPN_PRIVATE_RANGES.write(
+                SettingsRegistry.VPN_PRIVATE_RANGES.write(
                     DataStore.configurationStore,
-                    io.nekohasekai.sagernet.database.SettingsRegistry.DEFAULT_PRIVATE_RANGES,
+                    SettingsRegistry.DEFAULT_PRIVATE_RANGES,
                 )
                 SagerNet.reloadService()
             }
             "tunRestoreAddresses" -> {
-                val registry = io.nekohasekai.sagernet.database.SettingsRegistry
+                val registry = SettingsRegistry
                 registry.VPN_TUN_IPV4_CIDR.write(DataStore.configurationStore, registry.VPN_TUN_IPV4_CIDR.default)
                 registry.VPN_TUN_IPV6_CIDR.write(DataStore.configurationStore, registry.VPN_TUN_IPV6_CIDR.default)
                 SagerNet.reloadService()
@@ -661,7 +677,7 @@ class MainActivity : FragmentActivity() {
      */
     private fun openProfileEditor(profileId: Long, type: String) {
         val effectiveType = if (profileId > 0) {
-            io.nekohasekai.sagernet.database.ProfileManager.getProfile(profileId)?.type ?: type
+            ProfileManager.getProfile(profileId)?.type ?: type
         } else type
         when {
             effectiveType.isEmpty() -> pendingPickType = true
@@ -670,9 +686,9 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private var pendingPickType by androidx.compose.runtime.mutableStateOf(false)
-    private var pendingProtocolEdit by androidx.compose.runtime.mutableStateOf<Pair<Long, String>?>(null)
-    private var pendingRawJsonEdit by androidx.compose.runtime.mutableStateOf<Pair<Long, String>?>(null)
+    private var pendingPickType by mutableStateOf(false)
+    private var pendingProtocolEdit by mutableStateOf<Pair<Long, String>?>(null)
+    private var pendingRawJsonEdit by mutableStateOf<Pair<Long, String>?>(null)
 
     companion object {
         const val EXTRA_IMPORT_TEXTS = "importTexts"
@@ -687,21 +703,17 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_SCAN = "openScan"
 
         /** The notification's switch action: the picker, then back out of the app. */
-        fun switchIntent(context: android.content.Context): Intent =
-            Intent(context, MainActivity::class.java)
-                .putExtra(EXTRA_SWITCH, true)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        fun switchIntent(context: Context): Intent = openIntent(context, EXTRA_SWITCH)
 
         /** The update notifications' tap target. */
-        fun updateIntent(context: android.content.Context): Intent =
-            Intent(context, MainActivity::class.java)
-                .putExtra(EXTRA_UPDATE, true)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        fun updateIntent(context: Context): Intent = openIntent(context, EXTRA_UPDATE)
 
         /** The launcher scan shortcut's target. */
-        fun scanIntent(context: android.content.Context): Intent =
+        fun scanIntent(context: Context): Intent = openIntent(context, EXTRA_SCAN)
+
+        private fun openIntent(context: Context, extra: String): Intent =
             Intent(context, MainActivity::class.java)
-                .putExtra(EXTRA_SCAN, true)
+                .putExtra(extra, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
     }
 }

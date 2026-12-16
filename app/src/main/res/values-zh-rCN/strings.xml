@@ -2460,4 +2460,8 @@
     <string name="upgrade_cleanup_backup_skipped">已跳过备份。</string>
     <string name="upgrade_cleanup_deleted">已删除 %d 个不再支持的配置。</string>
     <string name="upgrade_cleanup_delete_failed">删除不再支持的配置失败：%s</string>
+    <string name="coui_loading">加载中…</string>
+    <string name="coui_no_results">没有匹配结果</string>
+    <string name="coui_webdav">WebDAV</string>
+    <string name="coui_about_license_value">GPL-3.0</string>
 </resources>

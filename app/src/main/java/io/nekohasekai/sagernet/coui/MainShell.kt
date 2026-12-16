@@ -1,39 +1,24 @@
 package io.nekohasekai.sagernet.coui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
-import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.Surface
-import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.NavigationRail
+import io.github.suqi8.coui.kmp.basic.NavigationRailItem
 import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -41,7 +26,6 @@ import io.github.suqi8.coui.kmp.icon.extended.GridView
 import io.github.suqi8.coui.kmp.icon.extended.Home
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
 import io.github.suqi8.coui.kmp.icon.extended.Settings
-import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.group.SubscriptionClient
@@ -82,9 +66,9 @@ fun MainShell(
     onScan: () -> Unit,
     onEditGroup: (Long) -> Unit,
     onAddSubscription: () -> Unit,
+    modifier: Modifier = Modifier,
     vpnDenied: Boolean = false,
     onDismissVpnDenied: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val wide = isWideWindow()
     val pagerState = rememberPagerState { ShellTab.entries.size }
@@ -108,6 +92,7 @@ fun MainShell(
                 if (wide) {
                     ShellRail(
                         selected = current,
+                        hasBadge = queueStates.isNotEmpty(),
                         onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
                     )
                 }
@@ -177,45 +162,16 @@ fun MainShell(
 
 /** The wide-window side rail: the same four tabs as vertical icon + label slots. */
 @Composable
-private fun ShellRail(selected: Int, onSelect: (Int) -> Unit) {
-    val colors = COUITheme.colorScheme
-    Column(
-        modifier = Modifier
-            .width(92.dp)
-            .fillMaxHeight()
-            .background(colors.backgroundWithCard)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+private fun ShellRail(selected: Int, hasBadge: Boolean, onSelect: (Int) -> Unit) {
+    NavigationRail {
         ShellTab.entries.forEachIndexed { index, tab ->
-            val active = selected == index
-            Surface(
+            NavigationRailItem(
+                selected = selected == index,
                 onClick = { onSelect(index) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = if (active) colors.secondaryContainer else Color.Transparent,
-                contentColor = if (active) colors.primary else colors.labelSecondary,
-            ) {
-                Column(
-                    modifier = Modifier.padding(vertical = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        imageVector = tabIcon(tab),
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(tab.labelRes),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                    )
-                }
-            }
+                icon = tabIcon(tab),
+                label = stringResource(tab.labelRes),
+                badge = if (tab == ShellTab.Subscriptions && hasBadge) 0 else null,
+            )
         }
     }
 }

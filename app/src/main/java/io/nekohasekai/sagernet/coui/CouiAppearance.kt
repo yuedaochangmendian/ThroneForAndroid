@@ -1,17 +1,13 @@
 package io.nekohasekai.sagernet.coui
 
-import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.preference.PreferenceDataStore
 import io.github.suqi8.coui.kmp.theme.ColorSchemeMode
+import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
-import androidx.preference.PreferenceDataStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -42,8 +38,8 @@ object CouiAppearance {
         DataStore.configurationStore.registerChangeListener(object : OnPreferenceDataStoreChangeListener {
             override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
                 when (key) {
-                    io.nekohasekai.sagernet.Key.NIGHT_THEME -> _night.value = DataStore.nightTheme
-                    io.nekohasekai.sagernet.Key.USE_SYSTEM_THEME -> _monet.value = DataStore.useSystemTheme
+                    Key.NIGHT_THEME -> _night.value = DataStore.nightTheme
+                    Key.USE_SYSTEM_THEME -> _monet.value = DataStore.useSystemTheme
                     KEY_BLUR -> _blur.value = DataStore.configurationStore.getBoolean(KEY_BLUR, true)
                 }
             }

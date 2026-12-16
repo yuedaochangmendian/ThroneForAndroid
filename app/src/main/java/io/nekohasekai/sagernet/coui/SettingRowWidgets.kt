@@ -13,20 +13,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.preference.PreferenceDataStore
 import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextField
-import io.github.suqi8.coui.kmp.preference.ArrowPreference
-import io.github.suqi8.coui.kmp.preference.SwitchPreference
-import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
-import io.github.suqi8.coui.kmp.layout.DialogDefaults
-import io.github.suqi8.coui.kmp.overlay.OverlayDialog
+import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.InputPreference
 import io.github.suqi8.coui.kmp.preference.ListPreferenceEntry
 import io.github.suqi8.coui.kmp.preference.MultiSelectListPreference
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsRegistry
@@ -66,10 +64,10 @@ internal fun CouiMultilineField(
 @Composable
 internal fun SettingTextDialog(
     row: SettingRow,
-    numeric: Boolean = false,
-    multiline: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
+    numeric: Boolean = false,
+    multiline: Boolean = false,
 ) {
     var value by remember(row.key) {
         mutableStateOf(
@@ -82,16 +80,11 @@ internal fun SettingTextDialog(
         )
     }
     var error by remember { mutableStateOf<String?>(null) }
-    val blur = panelBlur(MaterialBlurDefaults::dialog)
     val cancel = stringResource(android.R.string.cancel)
     val ok = stringResource(android.R.string.ok)
     val invalid = stringResource(R.string.invalid_value, value)
     val keyboard = if (numeric) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default
-    OverlayDialog(
-        show = true,
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
+    CouiOverlayDialog(
         title = row.title,
         summary = error ?: row.dialogMessage ?: row.summary,
         onDismissRequest = onDismiss,
@@ -184,24 +177,19 @@ internal fun SettingDnsDialog(
     onSave: (String) -> Unit,
 ) {
     var value by remember(row.key) { mutableStateOf(SettingValues.textValue(row)) }
-    val blur = panelBlur(MaterialBlurDefaults::dialog)
     val cancel = stringResource(android.R.string.cancel)
     val ok = stringResource(android.R.string.ok)
     val hint = stringResource(R.string.dns_server_list_race)
-    OverlayDialog(
-        show = true,
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
+    CouiOverlayDialog(
         title = row.title,
         summary = row.dialogMessage ?: row.summary,
         onDismissRequest = onDismiss,
         customContent = {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 CouiMultilineField(value = value, onValueChange = { value = it }, label = row.title)
-                io.github.suqi8.coui.kmp.basic.Text(
+                Text(
                     text = hint,
-                    style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.caption,
+                    style = COUITheme.textStyles.caption,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
@@ -229,15 +217,10 @@ internal fun SettingJsonDialog(
 ) {
     var value by remember(row.key) { mutableStateOf(SettingValues.textValue(row)) }
     var error by remember { mutableStateOf<String?>(null) }
-    val blur = panelBlur(MaterialBlurDefaults::dialog)
     val cancel = stringResource(android.R.string.cancel)
     val ok = stringResource(android.R.string.ok)
     val invalid = stringResource(R.string.raw_json_invalid)
-    OverlayDialog(
-        show = true,
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
+    CouiOverlayDialog(
         title = row.title,
         summary = error ?: row.dialogMessage ?: row.summary,
         onDismissRequest = onDismiss,
@@ -278,17 +261,12 @@ internal fun SettingUrlTestDialog(
     var concurrent by remember { mutableStateOf(DataStore.testConcurrent.toString()) }
     var timeout by remember { mutableStateOf(DataStore.urlTestTimeoutMs.toString()) }
     var error by remember { mutableStateOf<String?>(null) }
-    val blur = panelBlur(MaterialBlurDefaults::dialog)
     val cancel = stringResource(android.R.string.cancel)
     val ok = stringResource(android.R.string.ok)
     val invalid = stringResource(R.string.invalid_value, "")
     val concurrencyLabel = stringResource(R.string.test_concurrency)
     val timeoutLabel = stringResource(R.string.connection_test_timeout)
-    OverlayDialog(
-        show = true,
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
+    CouiOverlayDialog(
         title = row.title,
         summary = error ?: row.dialogMessage ?: row.summary,
         onDismissRequest = onDismiss,
@@ -390,20 +368,15 @@ internal fun StoreSettingRow(
 internal fun CouiTextInputDialog(
     title: String,
     initial: String,
-    summary: String? = null,
-    multiline: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
+    summary: String? = null,
+    multiline: Boolean = false,
 ) {
     var value by remember { mutableStateOf(initial) }
-    val blur = panelBlur(MaterialBlurDefaults::dialog)
     val cancel = stringResource(android.R.string.cancel)
     val ok = stringResource(android.R.string.ok)
-    OverlayDialog(
-        show = true,
-        backgroundModifier = blur?.backgroundModifier ?: Modifier,
-        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
-        materialStroke = blur != null,
+    CouiOverlayDialog(
         title = title,
         summary = summary,
         onDismissRequest = onDismiss,

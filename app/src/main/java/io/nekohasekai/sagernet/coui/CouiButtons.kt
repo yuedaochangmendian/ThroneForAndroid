@@ -23,9 +23,9 @@ fun CouiCircleAction(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     container: Boolean = false,
-    modifier: Modifier = Modifier,
 ) {
     val colors = COUITheme.colorScheme
     val filled = container && enabled

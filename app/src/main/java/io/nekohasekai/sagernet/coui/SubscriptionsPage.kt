@@ -45,8 +45,8 @@ import java.util.Date
 fun SubscriptionsPage(
     onEditGroup: (Long) -> Unit,
     onAddSubscription: () -> Unit,
-    bottomInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
+    bottomInset: Dp = 0.dp,
 ) {
     val dataVersion = rememberDataVersion()
     val groups = remember(dataVersion) { GroupRepo.all() }
