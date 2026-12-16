@@ -12,9 +12,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.update.UpdateManager
-import io.nekohasekai.sagernet.coui.kit.BasicComponent
-import io.nekohasekai.sagernet.coui.kit.Card
-import io.nekohasekai.sagernet.coui.kit.CardListGroup
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 
 /**
  * Check for updates against the fork's releases (the COUI build line). Drives UpdateManager and shows its state.
@@ -26,17 +27,6 @@ fun UpdatePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         UpdateManager.uiVisible = true
         if (state is UpdateManager.State.Idle) UpdateManager.check()
     }
-    val statusText = when (val s = state) {
-        is UpdateManager.State.Checking,
-        UpdateManager.State.Idle -> stringResource(R.string.update_checking)
-        is UpdateManager.State.UpToDate -> stringResource(R.string.update_up_to_date)
-        is UpdateManager.State.Available -> stringResource(R.string.update_new_version, s.offer.versionName)
-        is UpdateManager.State.Downloading -> stringResource(R.string.update_downloading)
-        is UpdateManager.State.Verifying -> stringResource(R.string.update_verifying)
-        is UpdateManager.State.Installing -> stringResource(R.string.update_installing)
-        is UpdateManager.State.Failed -> s.message
-        else -> ""
-    }
 
     CouiPage(
         title = stringResource(R.string.update_check),
@@ -47,6 +37,7 @@ fun UpdatePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         },
         wide = isWideWindow(),
     ) {
+        item(key = "cat") { PreferenceCategory(title = stringResource(R.string.update_check)) }
         item(key = "state") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
@@ -55,10 +46,18 @@ fun UpdatePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             title = stringResource(R.string.update_current_version, BuildConfig.VERSION_NAME),
                         )
                     }
-                    if (statusText.isNotEmpty()) {
-                        item(key = "status") {
-                            BasicComponent(title = statusText)
+                    item(key = "status") {
+                        val text = when (val s = state) {
+                            is UpdateManager.State.Checking -> stringResource(R.string.update_checking)
+                            is UpdateManager.State.UpToDate -> stringResource(R.string.update_up_to_date)
+                            is UpdateManager.State.Available -> stringResource(R.string.update_new_version, s.offer.versionName)
+                            is UpdateManager.State.Downloading -> stringResource(R.string.update_downloading)
+                            is UpdateManager.State.Verifying -> stringResource(R.string.update_verifying)
+                            is UpdateManager.State.Installing -> stringResource(R.string.update_installing)
+                            is UpdateManager.State.Failed -> s.message
+                            else -> ""
                         }
+                        BasicComponent(title = text)
                     }
                     if (state is UpdateManager.State.Available) {
                         item(key = "update") {

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,22 +22,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.itos.coui.layout.CouiPageDefaults
-import com.itos.coui.text.CouiTextKind
-import com.itos.coui.text.rememberCouiTextStyle
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.aidl.LiveStatsBatch
 import io.nekohasekai.sagernet.bg.LiveStatsRecorder
-import io.nekohasekai.sagernet.coui.kit.BasicComponent
-import io.nekohasekai.sagernet.coui.kit.Card
-import io.nekohasekai.sagernet.coui.kit.CardListGroup
-import io.nekohasekai.sagernet.coui.kit.KitColors
 import kotlinx.coroutines.delay
 
 /**
  * Live traffic graphs: the running core's up/down rate sparklines from LiveStatsRecorder, plus the
  * session totals. Canvas-drawn (COUI has no chart component). The home tab embeds the same
- * [GraphsContent] in a compact card and this page is the detail view.
+ * [GraphsContent] in a fixed-height card and this page is the detail view.
  */
 @Composable
 fun GraphsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -50,6 +48,7 @@ fun GraphsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onBack = onBack,
         wide = isWideWindow(),
     ) {
+        item(key = "cat-rate") { PreferenceCategory(title = stringResource(R.string.live_graphs)) }
         item(key = "chart") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 GraphsContent(
@@ -104,36 +103,31 @@ fun GraphsContent(compact: Boolean = false, modifier: Modifier = Modifier) {
         }
     }
 
-    val colors = CouiPageDefaults.themeColors()
-    val rateStyle = rememberCouiTextStyle(CouiTextKind.ItemTitle).copy(
-        fontSize = if (compact) 14.sp else 15.sp,
-        fontWeight = FontWeight.SemiBold,
-    )
-    val totalStyle = rememberCouiTextStyle(CouiTextKind.ItemSummary).copy(
-        fontSize = if (compact) 11.sp else 12.sp,
-    )
+    val colors = COUITheme.colorScheme
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicText(
+            Text(
                 text = "↑ ${formatRate(speed.txRateProxy)}",
-                style = rateStyle,
-                color = { colors.title },
+                fontSize = if (compact) 14.sp else 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.labelPrimary,
                 maxLines = 1,
             )
             Spacer(Modifier.width(10.dp))
-            BasicText(
+            Text(
                 text = "↓ ${formatRate(speed.rxRateProxy)}",
-                style = rateStyle,
-                color = { colors.title },
+                fontSize = if (compact) 14.sp else 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.labelPrimary,
                 maxLines = 1,
             )
             Spacer(Modifier.weight(1f))
             // Session totals sit on the right: muted and one step smaller than the current rates, in
             // the compact home card as well as on the graphs page.
-            BasicText(
+            Text(
                 text = "Σ ↑ ${formatBytes(speed.txTotal)}  ↓ ${formatBytes(speed.rxTotal)}",
-                style = totalStyle,
-                color = { colors.summary },
+                fontSize = if (compact) 11.sp else 12.sp,
+                color = colors.labelSecondary,
                 maxLines = 1,
             )
         }
@@ -144,9 +138,8 @@ fun GraphsContent(compact: Boolean = false, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Sparkline(points: List<Pair<Float, Float>>, modifier: Modifier = Modifier) {
-    val colors = CouiPageDefaults.themeColors()
-    val downColor = colors.accent
-    val upColor = KitColors.warning()
+    val downColor = COUITheme.colorScheme.primary
+    val upColor = COUITheme.colorScheme.orange
     Canvas(modifier = modifier) {
         if (points.size < 2) return@Canvas
         val max = (points.maxOf { maxOf(it.first, it.second) }).coerceAtLeast(1f)
@@ -161,7 +154,7 @@ private fun Sparkline(points: List<Pair<Float, Float>>, modifier: Modifier = Mod
             }
             return p
         }
-        drawPath(path { it.first }, downColor, style = Stroke(width = 3.dp.toPx()))
-        drawPath(path { it.second }, upColor, style = Stroke(width = 3.dp.toPx()))
+        drawPath(path { it.first }, downColor, style = Stroke(width = 3f))
+        drawPath(path { it.second }, upColor, style = Stroke(width = 3f))
     }
 }

@@ -13,12 +13,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.nekohasekai.sagernet.coui.kit.BasicComponent
-import io.nekohasekai.sagernet.coui.kit.Card
-import io.nekohasekai.sagernet.coui.kit.CardListGroup
-import io.nekohasekai.sagernet.coui.kit.KitIcons
-import io.nekohasekai.sagernet.coui.kit.KitUnsavedChangesDialog
-import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Ok
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
@@ -64,7 +64,6 @@ fun RawJsonEditorPage(
     }
 
     fun save() {
-        if (!loaded) return
         val raw = DataStore.profileCacheStore.getString(PROFILE_RAW_JSON_KEY) ?: text
         val obj = JsonInput.parseObjectOrNull(raw)
         if (obj == null || obj.isEmpty()) {
@@ -131,9 +130,8 @@ fun RawJsonEditorPage(
         wide = isWideWindow(),
         actions = {
             CouiCircleAction(
-                icon = KitIcons.Ok,
+                icon = COUIIcons.Ok,
                 contentDescription = stringResource(R.string.save),
-                enabled = loaded,
                 container = true,
                 onClick = { save() },
             )
@@ -152,17 +150,20 @@ fun RawJsonEditorPage(
                 )
             }
             if (confirmDiscard) {
-                KitUnsavedChangesDialog(
-                    onSave = {
+                CouiChoiceDialog(
+                    show = true,
+                    title = stringResource(R.string.unsaved_changes_prompt),
+                    items = listOf(stringResource(R.string.save), stringResource(R.string.discard)),
+                    onPick = { i ->
                         confirmDiscard = false
-                        save()
+                        if (i == 0) {
+                            save()
+                        } else {
+                            DataStore.dirty = false
+                            onBack()
+                        }
                     },
-                    onDiscard = {
-                        confirmDiscard = false
-                        DataStore.dirty = false
-                        onBack()
-                    },
-                    onCancel = { confirmDiscard = false },
+                    onDismiss = { confirmDiscard = false },
                 )
             }
         },

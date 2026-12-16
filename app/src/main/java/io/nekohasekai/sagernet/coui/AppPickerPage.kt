@@ -1,8 +1,6 @@
 package io.nekohasekai.sagernet.coui
 
 import android.content.pm.ApplicationInfo
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -15,15 +13,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.itos.coui.text.CouiTextKind
-import com.itos.coui.text.Text
-import io.nekohasekai.sagernet.coui.kit.Card
-import io.nekohasekai.sagernet.coui.kit.CardListGroup
-import io.nekohasekai.sagernet.coui.kit.CheckboxPreference
-import io.nekohasekai.sagernet.coui.kit.KitIcons
-import io.nekohasekai.sagernet.coui.kit.KitTextField
-import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
-import io.nekohasekai.sagernet.coui.kit.SwitchPreference
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.TextButton
+import io.github.suqi8.coui.kmp.basic.TextField
+import io.github.suqi8.coui.kmp.preference.CheckboxPreference
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.route.RouteRule
@@ -109,21 +105,15 @@ fun AppPickerPage(
         onBack = onBack,
         wide = isWideWindow(),
         actions = {
-            CouiCircleAction(
-                icon = KitIcons.Ok,
-                contentDescription = stringResource(android.R.string.ok),
-                container = true,
-                onClick = { onDone(chosen.toList()) },
-            )
+            TextButton(text = stringResource(android.R.string.ok), onClick = { onDone(chosen.toList()) })
         },
     ) {
         item(key = "search") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
-                Box(Modifier.padding(12.dp)) {
-                    KitTextField(
+                androidx.compose.foundation.layout.Box(Modifier.padding(12.dp)) {
+                    TextField(
                         value = query,
                         onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth(),
                         label = stringResource(R.string.search_apps),
                         singleLine = true,
                     )
@@ -147,7 +137,7 @@ fun AppPickerPage(
             PreferenceCategory(title = stringResource(R.string.apps, visible.size))
         }
         if (!loaded) {
-            item(key = "loading") { Text(text = "…", kind = CouiTextKind.ItemSummary, modifier = Modifier.padding(16.dp)) }
+            item(key = "loading") { io.github.suqi8.coui.kmp.basic.Text("…", Modifier.padding(16.dp)) }
         }
         items(visible, key = { it.packageName }) { entry ->
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp)) {

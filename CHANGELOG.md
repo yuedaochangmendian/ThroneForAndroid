@@ -1,19 +1,8 @@
-#### 2.1.1-coui.14
+#### 2.1.1-coui.15
 
-* Full UI review pass over every COUI screen: duplicate page/section headings and empty group cards are gone (Home live-graphs, Profiles, Subscriptions, Backup, Diagnostics, Update, WebDAV, About, Graphs, Route profiles); Home tools grid cells are centered with wrapping labels and the connection feedback sits directly under the connection card
-* Layout fixes: profile protocol tags no longer clip ("Shadowsocks" fits the aligned 92dp slot with ellipsis and latency units stay together), subscription and group rows mark the current group with a Lucide check icon instead of `✓`, running profile marks use `CirclePlay` instead of `▶`; subscription search/empty states, Logs empty state with unique lazy keys and 12sp monospace, Diagnostics progress alignment, WebDAV card spacing and FAB bottom clearance
-* Interaction fixes: Settings search collapses to the small bar with a close icon and "no matches" state, settings rows get trailing chevrons, add-profile/subscription menus carry Lucide icons, the route editor no longer repeats the "Advanced" row, multi-select limits update live while the dialog is open, battery-saver night mode is honoured, Save in the JSON editors waits until content loads, and scanner permission-denied has an actionable state without repeated results
-* Icon language unified on Lucide through `KitIcons`: Profiles→List, Subscriptions→Rss, Logs→ScrollText, Dashboard→LayoutDashboard, Diagnostics→Stethoscope, Update→Download, VPN notice→TriangleAlert, row selectors→ChevronsUpDown, expandable headers switch ChevronRight/ChevronDown, rule reordering→ArrowUp/ArrowDown, success/failure→CircleCheck/CircleX; 24dp action/row tier, 20dp chevron tier, 48dp empty/complete tier, and missing accessibility descriptions on back/close/password/overflow actions are filled in
-* Components use COUI-Kit controls where available: icon buttons, FAB fallback and chips are now COUI `Button`s, dialogs/menus/cards/rows/fields stay on COUI `Dialog`/`Menu`/`Card`/`Item`/`TextField`; dialog bodies share 24dp padding with the dialog title. Host fallbacks remain only where COUI-Kit has no public component or requires an opaque sibling backdrop (swipe reveal, pull-to-refresh, snackbar, chip tab row)
-
-#### 2.1.1-coui.13
-
-* UI toolkit switched from suqi8 COUI 2.1.0 to ItosEO/COUI-Kit 17.0.1 (core + material3 + icons); icons unified on Lucide (the 18 former COUIIcons glyphs plus new settings/navigation icons)
-* Theme follows Material 3 through CouiMaterial3Style while keeping the COUI blue palette by default and Monet dynamic colour when enabled; light/dark/system switches also update the system bar icons; the blur switch keeps opaque fallbacks
-* App shell: COUI NavigationBar in the Scaffold bottom bar (API 34+ with a host fallback on API 33), page content laid out above the dock; wide-window side rail restyled; dialogs and menus use COUI-Kit window backdrop material
-* New host kit layer (`coui/kit`) rebuilds the missing components on COUI-Kit primitives: Group/Item card lists, preference rows, swipe actions, chips/tabs, dialog shell, FAB and icon buttons with API gates
-* Navigation migrated to AndroidX Navigation 3 with COUI PredictiveBackNavDisplay (AOSP preset); returning from a pushed page keeps the selected shell tab
-* UI polish: Home moves the connection card above a compact empty-state live graph and uses a collapsing large title; Profiles keeps the coui.8 row layout with aligned protocol tags, a Lucide play indicator, EmptyState and an anchored COUI menu; Settings home gains three groups with Lucide leading icons and summaries, search with autofocus/IME avoidance and history; typography/colours unified on COUI/M3 tokens
+* UI rolled back to the suqi8 COUI 2.1.0 toolkit (`https://suqi8.github.io/coui/`): reverts the coui.13 COUI-Kit 17.0.1 / Lucide migration and the coui.14 UI review pass, restoring the coui.12 screens, components, colours and navigation behaviour
+* Dependencies restored to `io.github.suqi8.coui.kmp` (`coui-ui`, `coui-preference`, `coui-icons`, `coui-blur`, `coui-squircle`, `coui-nav` 2.1.0), the former Kotlin 2.3.20 / Compose BOM 2026.02.01 build baseline and compileSdk 37; the `coui/kit` host layer is removed
+* The MiChongs/sing-box core migration from coui.12 is unaffected
 
 #### 2.1.1-coui.12
 

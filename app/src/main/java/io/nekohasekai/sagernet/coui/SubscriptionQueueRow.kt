@@ -1,23 +1,20 @@
 package io.nekohasekai.sagernet.coui
 
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.itos.coui.icon.Icon
-import com.itos.coui.layout.CouiPageDefaults
-import io.nekohasekai.sagernet.coui.kit.InstallLoadState
-import io.nekohasekai.sagernet.coui.kit.KitIcons
-import io.nekohasekai.sagernet.coui.kit.LoadInstallProgressPreference
-import io.nekohasekai.sagernet.coui.kit.SwipeActionItem
-import io.nekohasekai.sagernet.coui.kit.rememberSwipeActionItemState
+import io.github.suqi8.coui.kmp.basic.InstallLoadState
+import io.github.suqi8.coui.kmp.basic.SwipeActionItem
+import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
+import io.github.suqi8.coui.kmp.preference.LoadInstallProgressPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.group.SubscriptionClient
@@ -91,6 +88,7 @@ fun SubscriptionQueueRow(
             InstallLoadState.Idle -> R.string.coui_update_now
         },
     )
+    val rowColor = COUITheme.colorScheme.cardBackground
     val swipeState = rememberSwipeActionItemState()
     SwipeActionItem(
         actions = emptyList(),
@@ -100,24 +98,13 @@ fun SubscriptionQueueRow(
         deleteContentDescription = stringResource(R.string.delete),
     ) {
         LoadInstallProgressPreference(
-            title = group.displayName(),
+            modifier = Modifier.background(rowColor),
+            title = group.displayName() + if (current) " ✓" else "",
             summary = summary,
             progressText = progressText,
             state = state,
             onProgressClick = { queue.retry(group.id) },
             onClick = onEdit,
-            titleSuffix = if (current) {
-                {
-                    Icon(
-                        modifier = Modifier.size(18.dp),
-                        imageVector = KitIcons.Ok,
-                        contentDescription = stringResource(R.string.coui_current_group),
-                        tint = CouiPageDefaults.themeColors().accent,
-                    )
-                }
-            } else {
-                null
-            },
         )
     }
 }

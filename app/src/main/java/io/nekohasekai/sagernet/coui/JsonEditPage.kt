@@ -19,11 +19,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.nekohasekai.sagernet.coui.kit.BasicComponent
-import io.nekohasekai.sagernet.coui.kit.Card
-import io.nekohasekai.sagernet.coui.kit.KitIcons
-import io.nekohasekai.sagernet.coui.kit.KitTextField
-import io.nekohasekai.sagernet.coui.kit.KitUnsavedChangesDialog
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.TextField
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
@@ -243,7 +243,7 @@ fun JsonEditPage(
 
     /** JsonEditorActivity's save: syntax blocks, schema problems ask, an unchanged text is just a close. */
     fun save() {
-        if (!loaded || busy) return
+        if (busy) return
         val current = text
         if (current == baseline) {
             close()
@@ -285,7 +285,7 @@ fun JsonEditPage(
         wide = isWideWindow(),
         actions = {
             CouiCircleAction(
-                icon = KitIcons.Ok,
+                icon = COUIIcons.Ok,
                 contentDescription = stringResource(R.string.save),
                 enabled = loaded && !busy,
                 container = true,
@@ -323,16 +323,15 @@ fun JsonEditPage(
                 )
             }
             if (confirmDiscard) {
-                KitUnsavedChangesDialog(
-                    onSave = {
+                CouiChoiceDialog(
+                    show = true,
+                    title = stringResource(R.string.unsaved_changes_prompt),
+                    items = listOf(stringResource(R.string.save), stringResource(R.string.discard)),
+                    onPick = { i ->
                         confirmDiscard = false
-                        save()
+                        if (i == 0) save() else close()
                     },
-                    onDiscard = {
-                        confirmDiscard = false
-                        close()
-                    },
-                    onCancel = { confirmDiscard = false },
+                    onDismiss = { confirmDiscard = false },
                 )
             }
         },
@@ -348,11 +347,11 @@ fun JsonEditPage(
                         .padding(bottom = 16.dp)
                 ) {
                     Card(modifier = Modifier.fillMaxSize()) {
-                        KitTextField(
+                        TextField(
                             value = text,
                             onValueChange = { text = it },
-                            label = stringResource(R.string.edit_as_json),
                             modifier = Modifier.fillMaxSize().padding(8.dp),
+                            label = stringResource(R.string.edit_as_json),
                             singleLine = false,
                             // A tall field with the default minLines centres its text; asking for as many lines as
                             // fit keeps the document at the top like a code editor.

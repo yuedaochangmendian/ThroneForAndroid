@@ -84,7 +84,6 @@ class SagerNet : Application(),
         }
 
         if (isMainProcess) {
-            com.itos.coui.theme.Coui.initialize(defaultStyle = com.itos.coui.material3.CouiMaterial3Style())
             Theme.apply(this)
             Theme.applyNightTheme()
             // Theme resolves "follow battery saver" itself, so the saver's changes are followed here.

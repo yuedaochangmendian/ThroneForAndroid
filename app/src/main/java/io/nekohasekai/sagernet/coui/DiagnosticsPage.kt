@@ -21,15 +21,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import com.itos.coui.progressbar.ProgressBar
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.coui.kit.BasicComponent
-import io.nekohasekai.sagernet.coui.kit.Card
-import io.nekohasekai.sagernet.coui.kit.CardListGroup
-import io.nekohasekai.sagernet.coui.kit.KitIcons
-import io.nekohasekai.sagernet.coui.kit.SwitchPreference
 import io.nekohasekai.sagernet.ui.settings.DiagnosticsCapture
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import kotlinx.coroutines.delay
 import java.io.File
 
@@ -67,6 +67,7 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onBack = onBack,
         wide = isWideWindow(),
     ) {
+        item(key = "cat") { PreferenceCategory(title = stringResource(R.string.settings_diagnostics)) }
         item(key = "opts") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
@@ -114,7 +115,7 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 }
             }
         }
-        // The running capture: the progress row with the countdown, and Stop beside it.
+        // The running capture: the official progress row with the countdown, and Stop beside it.
         // Reading the revision in the list scope (not composable) re-runs the items on every tick.
         revision
         if (capturing) {
@@ -124,7 +125,7 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             val finishing = elapsed >= total || stopping
             item(key = "running") {
                 Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         BasicComponent(
                             title = if (finishing) {
                                 stringResource(R.string.diagnostics_finishing)
@@ -135,10 +136,9 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             enabled = !stopping,
                             onClick = { DiagnosticsCapture.stop() },
                         )
-                        ProgressBar(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 8.dp),
-                            progress = if (finishing) 1f else (elapsed.toFloat() / total).coerceIn(0f, 1f),
-                            playing = capturing,
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            progress = if (finishing) null else (elapsed.toFloat() / total).coerceIn(0f, 1f),
                         )
                     }
                 }
@@ -168,7 +168,6 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                 BasicComponent(
                                     title = stringResource(R.string.coui_diagnostics_share),
                                     summary = last.name,
-                                    trailingIcon = KitIcons.Share,
                                     onClick = { share(context, last) },
                                 )
                             }

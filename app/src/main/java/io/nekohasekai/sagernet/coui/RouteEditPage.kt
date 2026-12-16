@@ -18,7 +18,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.preference.PreferenceDataStore
-import androidx.compose.material3.SnackbarHostState
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
+import io.github.suqi8.coui.kmp.basic.expandableGroup
+import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Delete
+import io.github.suqi8.coui.kmp.icon.extended.Edit
+import io.github.suqi8.coui.kmp.icon.extended.ExpandLess
+import io.github.suqi8.coui.kmp.icon.extended.ExpandMore
+import io.github.suqi8.coui.kmp.icon.extended.Ok
+import io.github.suqi8.coui.kmp.layout.DialogButtonBar
+import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
+import io.github.suqi8.coui.kmp.layout.DialogDefaults
+import io.github.suqi8.coui.kmp.overlay.OverlayDialog
+import io.github.suqi8.coui.kmp.preference.ListPreferenceEntry
+import io.github.suqi8.coui.kmp.preference.MultiSelectListPreference
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.RouteManager
@@ -34,17 +52,6 @@ import io.nekohasekai.sagernet.ui.route.RouteRuleChecks
 import io.nekohasekai.sagernet.ui.route.RouteServers
 import io.nekohasekai.sagernet.ui.route.RouteTexts
 import io.nekohasekai.sagernet.ui.route.RuleSetLabels
-import io.nekohasekai.sagernet.coui.kit.BasicComponent
-import io.nekohasekai.sagernet.coui.kit.Card
-import io.nekohasekai.sagernet.coui.kit.CardListGroup
-import io.nekohasekai.sagernet.coui.kit.KitDialog
-import io.nekohasekai.sagernet.coui.kit.KitIcons
-import io.nekohasekai.sagernet.coui.kit.ListPreferenceEntry
-import io.nekohasekai.sagernet.coui.kit.MultiSelectListPreference
-import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
-import io.nekohasekai.sagernet.coui.kit.SwitchPreference
-import io.nekohasekai.sagernet.coui.kit.expandableGroup
-import io.nekohasekai.sagernet.coui.kit.kitAction
 import io.nekohasekai.sagernet.utils.PackageCache
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
@@ -438,7 +445,7 @@ fun RouteEditPage(
         actions = {
             if (profile != null && profile?.is_raw != true) {
                 CouiCircleAction(
-                    icon = KitIcons.Ok,
+                    icon = COUIIcons.Ok,
                     contentDescription = stringResource(R.string.apply),
                     enabled = !saving,
                     container = true,
@@ -555,6 +562,7 @@ fun RouteEditPage(
         if (!loaded) {
             item(key = "loading") { BasicComponent(title = "…") }
         } else {
+            item(key = "cat-profile") { PreferenceCategory(title = stringResource(R.string.route_profile_title)) }
             item(key = "profile-card") {
                 Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                     CardListGroup {
@@ -613,7 +621,7 @@ fun RouteEditPage(
                                 }
                             } else {
                                 item(key = "rule-row-$index") {
-                                    SwitchPreference(
+                                    io.github.suqi8.coui.kmp.preference.SwitchPreference(
                                         checked = !rule.disabled,
                                         onCheckedChange = {
                                             rule.disabled = !it
@@ -630,7 +638,7 @@ fun RouteEditPage(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         CouiCircleAction(
-                                            icon = KitIcons.MoveUp,
+                                            icon = COUIIcons.ExpandLess,
                                             contentDescription = stringResource(R.string.move_up),
                                             enabled = index > 0,
                                             onClick = {
@@ -641,7 +649,7 @@ fun RouteEditPage(
                                             },
                                         )
                                         CouiCircleAction(
-                                            icon = KitIcons.MoveDown,
+                                            icon = COUIIcons.ExpandMore,
                                             contentDescription = stringResource(R.string.move_down),
                                             enabled = index < rules.size - 1,
                                             onClick = {
@@ -652,12 +660,12 @@ fun RouteEditPage(
                                             },
                                         )
                                         CouiCircleAction(
-                                            icon = KitIcons.Edit,
+                                            icon = COUIIcons.Edit,
                                             contentDescription = stringResource(R.string.edit),
                                             onClick = { onEditRule(index) },
                                         )
                                         CouiCircleAction(
-                                            icon = KitIcons.Delete,
+                                            icon = COUIIcons.Delete,
                                             contentDescription = stringResource(R.string.delete),
                                             onClick = { deleteIndex = index },
                                         )
@@ -923,7 +931,7 @@ fun RouteRuleEditPage(
         wide = isWideWindow(),
         actions = {
             CouiCircleAction(
-                icon = KitIcons.Ok,
+                icon = COUIIcons.Ok,
                 contentDescription = stringResource(R.string.save),
                 container = true,
                 onClick = { scope.launch { saveRule() } },
@@ -1011,9 +1019,7 @@ fun RouteRuleEditPage(
             // The advanced conditions fold into the official expandable group (header + animated
             // content); the titled sections stay plain cards above it.
             val advancedRows = sections.filter { it.title == null }.flatMap { section ->
-                section.rows.filter {
-                    visible(it) && it.key != "advancedToggle" && it.key != "groupAdvancedToggle"
-                }
+                section.rows.filter { visible(it) }
             }
             sections.forEachIndexed { si, section ->
                 val toggle = section.rows.any { it.key == "advancedToggle" }
@@ -1125,24 +1131,41 @@ private fun UnsavedChangesDialog(
     onDiscard: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    KitDialog(
-        visible = true,
-        onDismissRequest = onCancel,
+    val blur = panelBlur(MaterialBlurDefaults::dialog)
+    OverlayDialog(
+        show = true,
+        backgroundModifier = blur?.backgroundModifier ?: Modifier,
+        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
+        materialStroke = blur != null,
         title = stringResource(R.string.unsaved_changes_prompt),
-        confirmAction = kitAction(stringResource(R.string.save), onSave, primary = true),
-        dismissAction = kitAction(stringResource(android.R.string.cancel), onCancel),
-        neutralAction = kitAction(stringResource(R.string.discard), onDiscard),
-    )
+        onDismissRequest = onCancel,
+    ) {
+        DialogButtonBar(
+            negative = DialogButtonBarAction(text = stringResource(R.string.discard), onClick = onDiscard),
+            neutral = DialogButtonBarAction(text = stringResource(android.R.string.cancel), onClick = onCancel),
+            positive = DialogButtonBarAction(text = stringResource(R.string.save), recommended = true, onClick = onSave),
+        )
+    }
 }
 
 /** A one-button message dialog (validation errors). */
 @Composable
 private fun CouiMessageDialog(title: String, message: String, onDismiss: () -> Unit) {
-    KitDialog(
-        visible = true,
-        onDismissRequest = onDismiss,
+    val blur = panelBlur(MaterialBlurDefaults::dialog)
+    OverlayDialog(
+        show = true,
+        backgroundModifier = blur?.backgroundModifier ?: Modifier,
+        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
+        materialStroke = blur != null,
         title = title,
-        message = message,
-        confirmAction = kitAction(stringResource(android.R.string.ok), onDismiss, primary = true),
-    )
+        summary = message,
+        onDismissRequest = onDismiss,
+    ) {
+        DialogButtonBar(
+            negative = null,
+            positive = DialogButtonBarAction(
+                text = stringResource(android.R.string.ok), recommended = true, onClick = onDismiss,
+            ),
+        )
+    }
 }

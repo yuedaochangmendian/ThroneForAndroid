@@ -3,7 +3,6 @@ package io.nekohasekai.sagernet.coui
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,20 +16,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.preference.PreferenceDataStore
-import com.itos.coui.icon.Icon
-import com.itos.coui.layout.CouiPageDefaults
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.expandableGroup
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Delete
+import io.github.suqi8.coui.kmp.icon.extended.Ok
+import io.github.suqi8.coui.kmp.preference.ActivityDialogPreference
+import io.github.suqi8.coui.kmp.preference.ListPreferenceEntry
+import io.github.suqi8.coui.kmp.preference.MultiSelectListPreference
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.coui.kit.ActivityDialogPreference
-import io.nekohasekai.sagernet.coui.kit.BasicComponent
-import io.nekohasekai.sagernet.coui.kit.Card
-import io.nekohasekai.sagernet.coui.kit.CardListGroup
-import io.nekohasekai.sagernet.coui.kit.IconButton
-import io.nekohasekai.sagernet.coui.kit.KitIcons
-import io.nekohasekai.sagernet.coui.kit.KitUnsavedChangesDialog
-import io.nekohasekai.sagernet.coui.kit.ListPreferenceEntry
-import io.nekohasekai.sagernet.coui.kit.MultiSelectListPreference
-import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
-import io.nekohasekai.sagernet.coui.kit.expandableGroup
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -473,7 +473,7 @@ fun GroupEditPage(
         topBarStyle = CouiTopBarStyle.Small,
         wide = isWideWindow(),
         actions = {
-            val colors = CouiPageDefaults.themeColors()
+            val colors = COUITheme.colorScheme
             val canDelete = editingId > 0 && groupCount > 1
             if (canDelete) {
                 IconButton(onClick = {
@@ -484,15 +484,14 @@ fun GroupEditPage(
                     }
                 }) {
                     Icon(
-                        modifier = Modifier.size(24.dp),
-                        imageVector = KitIcons.Delete,
+                        imageVector = COUIIcons.Delete,
                         contentDescription = stringResource(R.string.delete),
-                        tint = colors.title,
+                        tint = colors.labelPrimary,
                     )
                 }
             }
             CouiCircleAction(
-                icon = KitIcons.Ok,
+                icon = COUIIcons.Ok,
                 contentDescription = stringResource(R.string.save),
                 container = true,
                 onClick = {
@@ -514,17 +513,27 @@ fun GroupEditPage(
                 )
             }
             if (discardAsk) {
-                KitUnsavedChangesDialog(
-                    onSave = {
+                CouiChoiceDialog(
+                    show = true,
+                    title = stringResource(R.string.unsaved_changes_prompt),
+                    items = listOf(
+                        stringResource(R.string.save),
+                        stringResource(R.string.discard),
+                        cancelLabel,
+                    ),
+                    onPick = { i ->
                         discardAsk = false
-                        if (loaded) runOnDefaultDispatcher { save() }
+                        when (i) {
+                            0 -> if (loaded) runOnDefaultDispatcher { save() }
+                            1 -> {
+                                DataStore.dirty = false
+                                onBack()
+                            }
+                            // Cancel: stay in the editor with the edits untouched.
+                            else -> Unit
+                        }
                     },
-                    onDiscard = {
-                        discardAsk = false
-                        DataStore.dirty = false
-                        onBack()
-                    },
-                    onCancel = { discardAsk = false },
+                    onDismiss = { discardAsk = false },
                 )
             }
             val text = textRow
@@ -666,12 +675,7 @@ private fun GroupRow(row: SettingRow, ctx: GroupRowContext) {
             // A stored id no longer in the list selects nothing (the summary says "missing profile").
             val entries = listOf(ListPreferenceEntry(ctx.noneLabel)) +
                 ctx.proxyChoices.map { ListPreferenceEntry(it.label, enabled = !it.autoSelector) }
-            val selectedIndex = if (id <= 0) {
-                0
-            } else {
-                val found = ctx.proxyChoices.indexOfFirst { it.id == id }
-                if (found < 0) -1 else found + 1
-            }
+            val selectedIndex = if (id <= 0) 0 else ctx.proxyChoices.indexOfFirst { it.id == id } + 1
             ActivityDialogPreference(
                 entries = entries,
                 selectedIndex = selectedIndex,

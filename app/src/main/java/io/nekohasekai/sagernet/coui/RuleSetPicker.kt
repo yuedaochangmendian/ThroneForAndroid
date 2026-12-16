@@ -16,17 +16,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.itos.coui.layout.CouiPageDefaults
-import com.itos.coui.text.CouiTextKind
-import com.itos.coui.text.Text
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.InstallLoadState
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TextField
+import io.github.suqi8.coui.kmp.preference.LoadInstallProgressPreference
+import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
+import io.github.suqi8.coui.kmp.layout.DialogButtonBar
+import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
+import io.github.suqi8.coui.kmp.layout.DialogDefaults
+import io.github.suqi8.coui.kmp.overlay.OverlayDialog
+import io.github.suqi8.coui.kmp.preference.CheckboxPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.coui.kit.BasicComponent
-import io.nekohasekai.sagernet.coui.kit.CheckboxPreference
-import io.nekohasekai.sagernet.coui.kit.InstallLoadState
-import io.nekohasekai.sagernet.coui.kit.KitDialog
-import io.nekohasekai.sagernet.coui.kit.KitTextField
-import io.nekohasekai.sagernet.coui.kit.LoadInstallProgressPreference
-import io.nekohasekai.sagernet.coui.kit.kitAction
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.database.RouteRepo
 import io.nekohasekai.sagernet.route.RuleSetCatalog
@@ -85,6 +87,7 @@ internal fun RuleSetPickerDialog(
         return
     }
 
+    val blur = panelBlur(MaterialBlurDefaults::dialog)
     val cancel = stringResource(android.R.string.cancel)
     val ok = stringResource(android.R.string.ok)
     val emptyText = stringResource(R.string.rule_set_catalog_empty)
@@ -92,100 +95,100 @@ internal fun RuleSetPickerDialog(
     // shared with in-flight work); this one reads "Custom" / "自定义" in both locales.
     val customLabel = stringResource(R.string.mux_state_custom) + "…"
     val rows = remember(catalog, query, selected) { pickerRows(catalog, query, selected) }
-    val colors = CouiPageDefaults.themeColors()
-    KitDialog(
-        visible = true,
-        onDismissRequest = onDismiss,
+    OverlayDialog(
+        show = true,
+        backgroundModifier = blur?.backgroundModifier ?: Modifier,
+        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
+        materialStroke = blur != null,
         title = stringResource(R.string.rule_set_picker_title),
-        message = stringResource(R.string.picker_selected, selected.size),
-        confirmAction = kitAction(
-            text = ok,
-            onClick = { onSave(selected.toList()); onDismiss() },
-            primary = true,
-        ),
-        dismissAction = kitAction(text = cancel, onClick = onDismiss),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            KitTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = stringResource(R.string.rule_set_search),
-                singleLine = true,
-            )
-            val current = catalog
-            if (current == null) {
-                Text(
-                    text = "…",
-                    kind = CouiTextKind.ItemSummary,
-                    modifier = Modifier.padding(vertical = 12.dp),
+        summary = stringResource(R.string.picker_selected, selected.size),
+        onDismissRequest = onDismiss,
+        customContent = {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                TextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.rule_set_search),
+                    singleLine = true,
                 )
-            } else if (current.size == 0) {
-                // Nothing to pick from: offer the same repository download the View picker pointed at.
-                Text(
-                    text = emptyText,
-                    kind = CouiTextKind.ItemSummary,
-                    color = colors.summary,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                val refreshError = error
-                // The repository download as the official progress row: Updating while it runs,
-                // Retry after a failure (the error text stays in the summary).
-                LoadInstallProgressPreference(
-                    title = stringResource(R.string.route_update_rule_sets),
-                    summary = refreshError?.let { stringResource(R.string.route_repo_failed, it) },
-                    progressText = stringResource(
-                        when {
-                            refreshing -> R.string.coui_update_running
-                            refreshError != null -> R.string.coui_update_retry
-                            else -> R.string.coui_update_now
+                val current = catalog
+                if (current == null) {
+                    Text("…", Modifier.padding(vertical = 12.dp))
+                } else if (current.size == 0) {
+                    // Nothing to pick from: offer the same repository download the View picker pointed at.
+                    Text(
+                        text = emptyText,
+                        style = COUITheme.textStyles.caption,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    val refreshError = error
+                    // The repository download as the official progress row: Updating while it runs,
+                    // Retry after a failure (the error text stays in the summary).
+                    LoadInstallProgressPreference(
+                        title = stringResource(R.string.route_update_rule_sets),
+                        summary = refreshError?.let { stringResource(R.string.route_repo_failed, it) },
+                        progressText = stringResource(
+                            when {
+                                refreshing -> R.string.coui_update_running
+                                refreshError != null -> R.string.coui_update_retry
+                                else -> R.string.coui_update_now
+                            },
+                        ),
+                        state = when {
+                            refreshing -> InstallLoadState.Loading
+                            refreshError != null -> InstallLoadState.Failed
+                            else -> InstallLoadState.Idle
                         },
-                    ),
-                    state = when {
-                        refreshing -> InstallLoadState.Loading
-                        refreshError != null -> InstallLoadState.Failed
-                        else -> InstallLoadState.Idle
-                    },
-                    enabled = !refreshing,
-                    onProgressClick = {
-                        if (!refreshing) {
-                            scope.launch {
-                                refreshing = true
-                                error = withContext(Dispatchers.IO) { RouteRepo.refresh() }
-                                catalog = withContext(Dispatchers.IO) { RouteManager.catalog() }
-                                refreshing = false
+                        enabled = !refreshing,
+                        onProgressClick = {
+                            if (!refreshing) {
+                                scope.launch {
+                                    refreshing = true
+                                    error = withContext(Dispatchers.IO) { RouteRepo.refresh() }
+                                    catalog = withContext(Dispatchers.IO) { RouteManager.catalog() }
+                                    refreshing = false
+                                }
                             }
+                        },
+                    )
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                        items(rows, key = { "${it.kind}:${it.entry}" }) { row ->
+                            CheckboxPreference(
+                                title = if (row.kind == RuleSetKind.URL) RuleSetLabels.shortName(row.entry) else row.entry,
+                                summary = when (row.kind) {
+                                    RuleSetKind.KNOWN -> row.source
+                                    RuleSetKind.URL -> stringResource(R.string.rule_set_url_source, row.source)
+                                    RuleSetKind.UNKNOWN -> stringResource(R.string.rule_set_unknown)
+                                },
+                                checked = row.entry in selected,
+                                onCheckedChange = { checked ->
+                                    val next = LinkedHashSet(selected)
+                                    if (checked) next.add(row.entry) else next.remove(row.entry)
+                                    selected = next
+                                },
+                            )
                         }
-                    },
-                )
-            } else {
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
-                    items(rows, key = { "${it.kind}:${it.entry}" }) { row ->
-                        CheckboxPreference(
-                            title = if (row.kind == RuleSetKind.URL) RuleSetLabels.shortName(row.entry) else row.entry,
-                            summary = when (row.kind) {
-                                RuleSetKind.KNOWN -> row.source
-                                RuleSetKind.URL -> stringResource(R.string.rule_set_url_source, row.source)
-                                RuleSetKind.UNKNOWN -> stringResource(R.string.rule_set_unknown)
-                            },
-                            checked = row.entry in selected,
-                            onCheckedChange = { checked ->
-                                val next = LinkedHashSet(selected)
-                                if (checked) next.add(row.entry) else next.remove(row.entry)
-                                selected = next
-                            },
-                        )
-                    }
-                    item(key = "custom") {
-                        BasicComponent(
-                            title = customLabel,
-                            summary = stringResource(R.string.one_per_line),
-                            onClick = { custom = true },
-                        )
+                        item(key = "custom") {
+                            BasicComponent(
+                                title = customLabel,
+                                summary = stringResource(R.string.one_per_line),
+                                onClick = { custom = true },
+                            )
+                        }
                     }
                 }
             }
-        }
+        },
+    ) {
+        DialogButtonBar(
+            negative = DialogButtonBarAction(text = cancel, onClick = onDismiss),
+            positive = DialogButtonBarAction(
+                text = ok, recommended = true,
+                onClick = { onSave(selected.toList()); onDismiss() },
+            ),
+        )
     }
 }
 

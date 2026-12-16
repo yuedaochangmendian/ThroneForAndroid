@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -32,8 +31,6 @@ import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.coui.kit.EmptyState
-import io.nekohasekai.sagernet.coui.kit.KitIcons
 import java.util.concurrent.Executors
 
 /**
@@ -49,7 +46,6 @@ fun ScannerPage(onBack: () -> Unit, onResult: (String) -> Unit, modifier: Modifi
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         )
     }
-    var delivered by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) permission.launch(Manifest.permission.CAMERA) }
 
@@ -63,10 +59,7 @@ fun ScannerPage(onBack: () -> Unit, onResult: (String) -> Unit, modifier: Modifi
         topBarStyle = CouiTopBarStyle.Small,
         wide = isWideWindow(),
     ) { scope ->
-        Box(
-            Modifier.fillMaxSize().padding(scope.contentPadding),
-            contentAlignment = Alignment.Center,
-        ) {
+        Box(Modifier.fillMaxSize().padding(scope.contentPadding)) {
             if (granted) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
@@ -86,12 +79,7 @@ fun ScannerPage(onBack: () -> Unit, onResult: (String) -> Unit, modifier: Modifi
                                 val text = decode(proxy, reader)
                                 proxy.close()
                                 if (text != null) {
-                                    previewView.post {
-                                        if (!delivered) {
-                                            delivered = true
-                                            onResult(text)
-                                        }
-                                    }
+                                    previewView.post { onResult(text) }
                                 }
                             }
                             provider.unbindAll()
@@ -101,14 +89,6 @@ fun ScannerPage(onBack: () -> Unit, onResult: (String) -> Unit, modifier: Modifi
                         }, ContextCompat.getMainExecutor(ctx))
                         previewView
                     },
-                )
-            } else {
-                EmptyState(
-                    icon = KitIcons.Shield,
-                    title = stringResource(R.string.coui_camera_permission_title),
-                    subtitle = stringResource(R.string.coui_camera_permission_body),
-                    actionText = stringResource(R.string.coui_camera_permission_action),
-                    onActionClick = { permission.launch(Manifest.permission.CAMERA) },
                 )
             }
         }

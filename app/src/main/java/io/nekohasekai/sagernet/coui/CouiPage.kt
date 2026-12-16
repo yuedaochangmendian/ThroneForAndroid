@@ -1,54 +1,68 @@
+@file:OptIn(ExperimentalScrollBarApi::class)
+
 package io.nekohasekai.sagernet.coui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.itos.coui.layout.Scaffold
-import com.itos.coui.scroll.rememberCouiOverscrollEffect
-import com.itos.coui.text.CouiTextKind
-import com.itos.coui.text.rememberCouiTextStyle
-import com.itos.coui.theme.CouiTheme
-import com.itos.coui.theme.LocalCouiTextStyle
-import com.itos.coui.topappbar.CouiTopAppBarScrollBehavior
-import com.itos.coui.topappbar.CouiTopAppBarDefaults
-import com.itos.coui.topappbar.LargeTopAppBar
-import com.itos.coui.topappbar.TopAppBar
-import com.itos.coui.topappbar.TopAppBarButton
+import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.sp
+import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
+import io.github.suqi8.coui.kmp.basic.FabPosition
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.PullToRefresh
+import io.github.suqi8.coui.kmp.basic.Scaffold
+import io.github.suqi8.coui.kmp.basic.ScrollBehavior
+import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
+import io.github.suqi8.coui.kmp.basic.SnackbarHost
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
+import io.github.suqi8.coui.kmp.basic.ToolbarPosition
+import io.github.suqi8.coui.kmp.basic.TopAppBar
+import io.github.suqi8.coui.kmp.basic.TopAppBarDefaults
+import io.github.suqi8.coui.kmp.basic.TopAppBarSearchState
+import io.github.suqi8.coui.kmp.basic.VerticalScrollBar
+import io.github.suqi8.coui.kmp.basic.glowScrollOffsetPx
+import io.github.suqi8.coui.kmp.basic.rememberScrollBarAdapter
+import io.github.suqi8.coui.kmp.blur.LayerBackdrop
+import io.github.suqi8.coui.kmp.blur.TopAppBarGlow
+import io.github.suqi8.coui.kmp.blur.layerBackdrop
+import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
+import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Back
+import io.github.suqi8.coui.kmp.interfaces.ExperimentalScrollBarApi
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.utils.overScrollVertical
+import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
+import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.coui.kit.ApiGate
-import io.nekohasekai.sagernet.coui.kit.IconButton
-import io.nekohasekai.sagernet.coui.kit.KitIcons
-import io.nekohasekai.sagernet.coui.kit.rememberKitStandaloneRenderer
 
 /** The top bar layouts a [CouiPageScaffold] can use. */
 enum class CouiTopBarStyle {
@@ -66,11 +80,14 @@ enum class CouiTopBarStyle {
 @Stable
 class CouiPageContentScope(
     val contentPadding: PaddingValues,
-    val scrollBehavior: CouiTopAppBarScrollBehavior,
+    val scrollBehavior: ScrollBehavior,
+    val backdrop: LayerBackdrop?,
 )
 
-/** The scroll modifiers every page list uses: COUI over-scroll and the top bar nested scroll. */
+/** The scroll modifiers every page list uses: scroll-end haptic, COUI over-scroll, top bar nested scroll. */
 fun Modifier.couiPageScroll(scope: CouiPageContentScope): Modifier = this
+    .scrollEndHaptic()
+    .overScrollVertical()
     .nestedScroll(scope.scrollBehavior.nestedScrollConnection)
     .fillMaxHeight()
 
@@ -86,8 +103,8 @@ fun isWideWindow(): Boolean {
 }
 
 /**
- * A COUI page: COUI Scaffold + TopAppBar/LargeTopAppBar with the page body recorded into the
- * Scaffold backdrop (so top bars, bottom bars and FABs blur it), and window-source dialogs at root.
+ * A COUI page: top bar with the COUI 17 glow, the page recorded into [LocalPageBackdrop] (so
+ * overlays blur it), and bar / FAB / toolbar slots that get the page as their material backdrop.
  */
 @Composable
 fun CouiPageScaffold(
@@ -99,71 +116,118 @@ fun CouiPageScaffold(
     wide: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     topBarBottomContent: @Composable () -> Unit = {},
+    topBarContainer: @Composable (topBar: @Composable () -> Unit) -> Unit = { topBar -> topBar() },
+    topBarSearchState: TopAppBarSearchState? = null,
     snackbarHostState: SnackbarHostState? = null,
-    listState: LazyListState? = null,
     bottomBar: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
+    floatingActionButtonPosition: FabPosition = FabPosition.End,
+    floatingToolbar: @Composable () -> Unit = {},
+    floatingToolbarPosition: ToolbarPosition = ToolbarPosition.BottomCenter,
     content: @Composable (CouiPageContentScope) -> Unit,
 ) {
-    val large = topBarStyle == CouiTopBarStyle.Large && !wide
-    val scrollBehavior = if (large) {
-        if (listState != null) CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(listState)
-        else CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { false })
-    } else {
-        CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { false })
-    }
-    val topBar: @Composable () -> Unit = {
-        CouiPageTopBar(
-            title = title,
-            subtitle = subtitle,
-            onBack = onBack,
-            style = topBarStyle,
-            wide = wide,
-            actions = actions,
-            scrollBehavior = if (large) scrollBehavior else null,
-            bottomContent = topBarBottomContent,
-        )
-    }
+    val backdrop = rememberPageBackdrop()
+    val scrollBehavior = COUIScrollBehavior()
+    val materialBackdrop = rememberMaterialBackdropProvider(backdrop)
+    val popupBlur = rememberPopupMaterialBlur(backdrop)
     Scaffold(
         modifier = modifier,
-        topBar = topBar,
-        bottomBar = bottomBar,
-        floatingActionButton = { floatingActionButton() },
-        containerColor = CouiTheme.colorScheme.background,
-    ) { innerPadding ->
-        val density = LocalDensity.current
-        val adjusted = remember(innerPadding, scrollBehavior, density, large) {
-            if (large) scrollBehavior.state.contentPadding(innerPadding, density) else innerPadding
-        }
-        val padding = remember(adjusted) { PageContentPadding(adjusted) }
-        val scope = remember(padding, scrollBehavior) { CouiPageContentScope(padding, scrollBehavior) }
-        Box(Modifier.fillMaxSize().consumeWindowInsets(innerPadding)) {
-            content(scope)
+        topBar = {
+            // The bar sits above the page recording, so it may sample the page backdrop — but never an
+            // ambient one: inside the shell's pager the ambient backdrop records this very page.
+            CompositionLocalProvider(
+                LocalPageBackdrop provides backdrop,
+                LocalMaterialBackdrop provides materialBackdrop,
+            ) {
+                topBarContainer {
+                    CouiPageTopBar(
+                        title = title,
+                        scrollBehavior = scrollBehavior,
+                        backdrop = backdrop,
+                        subtitle = subtitle,
+                        onBack = onBack,
+                        style = topBarStyle,
+                        wide = wide,
+                        actions = actions,
+                        searchState = topBarSearchState,
+                        bottomContent = topBarBottomContent,
+                    )
+                }
+            }
+        },
+        bottomBar = {
+            CompositionLocalProvider(
+                LocalPageBackdrop provides backdrop,
+                LocalMaterialBackdrop provides materialBackdrop,
+            ) { bottomBar() }
+        },
+        floatingActionButton = {
+            CompositionLocalProvider(
+                LocalPageBackdrop provides backdrop,
+                LocalMaterialBackdrop provides materialBackdrop,
+            ) { floatingActionButton() }
+        },
+        floatingActionButtonPosition = floatingActionButtonPosition,
+        floatingToolbar = {
+            CompositionLocalProvider(
+                LocalPageBackdrop provides backdrop,
+                LocalMaterialBackdrop provides materialBackdrop,
+            ) { floatingToolbar() }
+        },
+        floatingToolbarPosition = floatingToolbarPosition,
+        snackbarHost = {
             if (snackbarHostState != null) {
-                SnackbarHost(
-                    hostState = snackbarHostState,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
+                CompositionLocalProvider(
+                    LocalPageBackdrop provides backdrop,
+                    LocalMaterialBackdrop provides materialBackdrop,
+                ) { SnackbarHost(state = snackbarHostState) }
+            }
+        },
+    ) { innerPadding ->
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val padding = remember(innerPadding, navBottom) { PageContentPadding(innerPadding, navBottom) }
+        val scope = remember(padding, scrollBehavior, backdrop) {
+            CouiPageContentScope(padding, scrollBehavior, backdrop)
+        }
+        Box(Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
+            CompositionLocalProvider(
+                LocalPageBackdrop provides backdrop,
+                LocalPopupMaterialBlur provides popupBlur,
+                // Nothing inside the recording may sample it: a component that blurs the backdrop it is
+                // recorded into makes its render node draw itself, and hwui's prepareTreeImpl then recurses
+                // until the RenderThread stack overflows (a native SIGSEGV, no Java stack). The bars above are
+                // siblings of the recording, so they keep the provider; the page's own rows must not have it.
+                LocalMaterialBackdrop provides null,
+            ) {
+                content(scope)
             }
         }
     }
 }
 
-private class PageContentPadding(private val inner: PaddingValues) : PaddingValues {
-    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = inner.calculateLeftPadding(layoutDirection)
-    override fun calculateTopPadding(): Dp = inner.calculateTopPadding() + 12.dp
-    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = inner.calculateRightPadding(layoutDirection)
-    override fun calculateBottomPadding(): Dp = inner.calculateBottomPadding()
+/** The page content padding: the scaffold padding plus a 12dp top gap, read lazily. */
+@Stable
+private class PageContentPadding(
+    private val innerPadding: PaddingValues,
+    private val navBottom: Dp,
+) : PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = innerPadding.calculateLeftPadding(layoutDirection)
+
+    override fun calculateTopPadding(): Dp = innerPadding.calculateTopPadding() + 12.dp
+
+    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = innerPadding.calculateRightPadding(layoutDirection)
+
+    override fun calculateBottomPadding(): Dp = max(innerPadding.calculateBottomPadding(), navBottom)
 }
 
 /**
- * A [CouiPageScaffold] whose content is a lazy list with the page scroll behaviour and COUI overscroll.
+ * A [CouiPageScaffold] whose content is a lazy list with the page scroll behaviour and a scroll bar.
  *
- * @param overlays Dialogs and bottom sheets of the page, beside the list so they stay composed.
- * @param onRefresh When set, the list is wrapped in a pull-to-refresh container; the caller owns
- *   the refreshing state through [isRefreshing].
+ * @param overlays Dialogs and bottom sheets of the page, beside the list so they keep the page
+ *   backdrop and are not disposed when a lazy item scrolls out of view.
+ * @param onRefresh When set, the list is wrapped in the COUI [PullToRefresh] wired to the page's
+ *   top bar; the caller owns the refreshing state through [isRefreshing].
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CouiPage(
     title: String,
@@ -177,6 +241,7 @@ fun CouiPage(
     snackbarHostState: SnackbarHostState? = null,
     listState: LazyListState = rememberLazyListState(),
     floatingActionButton: @Composable () -> Unit = {},
+    floatingActionButtonPosition: FabPosition = FabPosition.End,
     isRefreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
     overlays: @Composable () -> Unit = {},
@@ -192,128 +257,117 @@ fun CouiPage(
         actions = actions,
         topBarBottomContent = topBarBottomContent,
         snackbarHostState = snackbarHostState,
-        listState = listState,
         floatingActionButton = floatingActionButton,
+        floatingActionButtonPosition = floatingActionButtonPosition,
     ) { scope ->
         Box(Modifier.fillMaxSize()) {
-            val overscroll = rememberCouiOverscrollEffect()
             val list = @Composable {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.couiPageScroll(scope),
                     contentPadding = scope.contentPadding,
-                    overscrollEffect = overscroll,
+                    flingBehavior = rememberCOUIFlingBehavior(),
                 ) {
                     content()
-                    item(key = "coui_page_tail") { Spacer(Modifier.height(24.dp)) }
+                    item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp)) }
                 }
             }
             if (onRefresh != null) {
-                PullToRefreshBox(
+                PullToRefresh(
                     isRefreshing = isRefreshing,
                     onRefresh = onRefresh,
-                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = scope.contentPadding,
+                    topAppBarScrollBehavior = scope.scrollBehavior,
+                    refreshTexts = listOf(
+                        stringResource(R.string.coui_pull_to_refresh),
+                        stringResource(R.string.coui_release_to_refresh),
+                        stringResource(R.string.coui_refreshing),
+                        stringResource(R.string.coui_refreshed),
+                    ),
                 ) { list() }
             } else {
                 list()
             }
+            VerticalScrollBar(
+                adapter = rememberScrollBarAdapter(listState),
+                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                trackPadding = scope.contentPadding,
+            )
             overlays()
         }
     }
 }
 
-/** The page top bar built from COUI TopAppBar / LargeTopAppBar with the shared back button. */
+/** The page top bar, with the COUI 17 condensed-light glow when the page is recorded into [backdrop]. */
 @Composable
 fun CouiPageTopBar(
     title: String,
+    scrollBehavior: ScrollBehavior,
+    backdrop: LayerBackdrop?,
     modifier: Modifier = Modifier,
     subtitle: String = "",
     onBack: (() -> Unit)? = null,
     style: CouiTopBarStyle = CouiTopBarStyle.Large,
     wide: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
-    scrollBehavior: CouiTopAppBarScrollBehavior? = null,
+    searchState: TopAppBarSearchState? = null,
     bottomContent: @Composable () -> Unit = {},
 ) {
-    val subtitleStyle = rememberCouiTextStyle(CouiTextKind.ItemSummary)
-    val subtitleColor = CouiTheme.colorScheme.onSurfaceVariant
-    val titleComposable: @Composable () -> Unit = {
-        val titleStyle = LocalCouiTextStyle.current
-        Column {
-            BasicText(
-                text = title,
-                style = titleStyle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    val colors = COUITheme.colorScheme
+    val barColor = if (backdrop != null) Color.Transparent else colors.backgroundWithCard
+    val glow: (@Composable BoxScope.() -> Unit)? = if (backdrop != null) {
+        {
+            TopAppBarGlow(
+                backdrop = backdrop,
+                scrollOffsetPx = scrollBehavior.glowScrollOffsetPx(),
+                isDark = colors.isDark,
+                baseColor = colors.backgroundWithCard,
+                enabled = true,
             )
-            if (subtitle.isNotEmpty()) {
-                BasicText(
-                    text = subtitle,
-                    style = subtitleStyle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = { subtitleColor },
+        }
+    } else {
+        null
+    }
+    val navigationIcon: @Composable () -> Unit = {
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = COUIIcons.Back,
+                    contentDescription = null,
+                    tint = colors.labelPrimary,
                 )
             }
         }
     }
-    val navigationIcon: @Composable () -> Unit = {
-        if (onBack != null) {
-            val backContentDescription = stringResource(R.string.navigation_back)
-            if (ApiGate.isApi34) {
-                val renderer = rememberKitStandaloneRenderer()
-                if (renderer != null) {
-                    TopAppBarButton(onClick = onBack, renderer = renderer) {
-                        com.itos.coui.icon.Icon(
-                            modifier = Modifier.size(24.dp),
-                            imageVector = KitIcons.Back,
-                            contentDescription = backContentDescription,
-                        )
-                    }
-                } else {
-                    IconButton(onClick = onBack) {
-                        com.itos.coui.icon.Icon(
-                            modifier = Modifier.size(24.dp),
-                            imageVector = KitIcons.Back,
-                            contentDescription = backContentDescription,
-                        )
-                    }
-                }
-            } else {
-                IconButton(onClick = onBack) {
-                    com.itos.coui.icon.Icon(
-                        modifier = Modifier.size(24.dp),
-                        imageVector = KitIcons.Back,
-                        contentDescription = backContentDescription,
-                    )
-                }
-            }
-        }
-    }
-    val bar: @Composable () -> Unit = {
-        val large = style != CouiTopBarStyle.Small && !wide
-        if (large) {
-            val expandedHeight = if (style == CouiTopBarStyle.SettingsHome) 116.dp else CouiTopAppBarDefaults.expandedHeight
-            LargeTopAppBar(
-                modifier = modifier,
-                title = titleComposable,
-                navigationIcon = navigationIcon,
-                actions = actions,
-                scrollBehavior = scrollBehavior,
-                expandedHeight = expandedHeight,
-                collapsedHeight = CouiTopAppBarDefaults.collapsedHeight,
-            )
-        } else {
-            TopAppBar(
-                modifier = modifier,
-                title = titleComposable,
-                navigationIcon = navigationIcon,
-                actions = actions,
-            )
-        }
-    }
-    Column {
-        bar()
-        bottomContent()
+    if (style == CouiTopBarStyle.Small || (wide && style == CouiTopBarStyle.Large)) {
+        SmallTopAppBar(
+            title = title,
+            modifier = modifier,
+            subtitle = subtitle,
+            color = barColor,
+            scrollBehavior = scrollBehavior,
+            glow = glow,
+            navigationIcon = navigationIcon,
+            actions = actions,
+            bottomContent = bottomContent,
+        )
+    } else {
+        val home = style == CouiTopBarStyle.SettingsHome
+        TopAppBar(
+            title = title,
+            modifier = modifier,
+            subtitle = subtitle,
+            color = barColor,
+            scrollBehavior = scrollBehavior,
+            expandedHeight = if (home) 116.dp else TopAppBarDefaults.ExpandedHeight,
+            largeTitleFontSize = if (home) 40.sp else TopAppBarDefaults.largeTitleFontSize(),
+            titlePadding = if (home) 24.dp else Dp.Unspecified,
+            largeTitleBottomMargin = if (home) 18.dp else Dp.Unspecified,
+            glow = glow,
+            navigationIcon = navigationIcon,
+            actions = actions,
+            searchState = searchState,
+            bottomContent = bottomContent,
+        )
     }
 }

@@ -1,9 +1,7 @@
 package io.nekohasekai.sagernet.coui
 
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,23 +12,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.itos.coui.icon.Icon
-import com.itos.coui.layout.CouiPageDefaults
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.coui.kit.ArrowPreference
-import io.nekohasekai.sagernet.coui.kit.BasicComponent
-import io.nekohasekai.sagernet.coui.kit.Card
-import io.nekohasekai.sagernet.coui.kit.CardListGroup
-import io.nekohasekai.sagernet.coui.kit.KitFab
-import io.nekohasekai.sagernet.coui.kit.KitIcons
-import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
-import io.nekohasekai.sagernet.coui.kit.SwipeActionItem
-import io.nekohasekai.sagernet.coui.kit.rememberSwipeActionItemState
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.profiles.SubscriptionInfoCard
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.FloatingActionButton
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.SwipeActionItem
+import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Add
+import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import java.text.DateFormat
 import java.util.Date
 
@@ -47,7 +46,6 @@ fun GroupsPage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val colors = CouiPageDefaults.themeColors()
     val dataVersion = rememberDataVersion()
     val groups = remember(dataVersion) { GroupRepo.all() }
     val currentId = remember(dataVersion) { GroupRepo.currentId() }
@@ -63,12 +61,8 @@ fun GroupsPage(
         onBack = onBack,
         wide = isWideWindow(),
         floatingActionButton = {
-            KitFab(onClick = { onEditGroup(0L) }) {
-                Icon(
-                    modifier = Modifier.size(24.dp),
-                    imageVector = KitIcons.Add,
-                    contentDescription = stringResource(R.string.grp_new_group),
-                )
+            FloatingActionButton(onClick = { onEditGroup(0L) }) {
+                Icon(imageVector = COUIIcons.Add, contentDescription = stringResource(R.string.grp_new_group))
             }
         },
         overlays = {
@@ -112,7 +106,7 @@ fun GroupsPage(
                                 SubscriptionQueueRow(
                                     group = group,
                                     queue = queue,
-                                    current = group.id == currentId,
+                                    current = false,
                                     summary = listOfNotNull(
                                         pluralStringResource(R.plurals.grp_profile_count, count, count),
                                         quota.takeIf { it.isNotEmpty() },
@@ -140,6 +134,7 @@ fun GroupsPage(
             }
         }
 
+        item(key = "cat-groups") { PreferenceCategory(title = stringResource(R.string.menu_group)) }
         item(key = "groups") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
@@ -148,6 +143,7 @@ fun GroupsPage(
                             val count = remember(dataVersion, group.id) {
                                 SagerDatabase.proxyDao.countByGroup(group.id).toInt()
                             }
+                            val rowColor = COUITheme.colorScheme.cardBackground
                             val swipeState = rememberSwipeActionItemState()
                             SwipeActionItem(
                                 actions = emptyList(),
@@ -157,21 +153,10 @@ fun GroupsPage(
                                 deleteContentDescription = stringResource(R.string.delete),
                             ) {
                                 ArrowPreference(
-                                    title = group.displayName(),
+                                    modifier = Modifier.background(rowColor),
+                                    title = group.displayName() + if (group.id == currentId) " ✓" else "",
                                     summary = pluralStringResource(R.plurals.grp_profile_count, count, count),
                                     onClick = { onEditGroup(group.id) },
-                                    titleSuffix = if (group.id == currentId) {
-                                        {
-                                            Icon(
-                                                modifier = Modifier.size(18.dp),
-                                                imageVector = KitIcons.Ok,
-                                                contentDescription = stringResource(R.string.coui_current_group),
-                                                tint = colors.accent,
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
                                 )
                             }
                         }
@@ -200,7 +185,5 @@ fun GroupsPage(
                 }
             }
         }
-
-        item(key = "tail") { Spacer(Modifier.height(96.dp)) }
     }
 }

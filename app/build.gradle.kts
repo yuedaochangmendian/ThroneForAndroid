@@ -99,7 +99,7 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     // COUI 17 (ColorOS) UI kit — the whole app UI is Compose + COUI.
-    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.02.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")
@@ -109,10 +109,12 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
-    implementation("io.github.itoseo:coui:17.0.1")
-    implementation("io.github.itoseo:coui-material3:17.0.1")
-    implementation("io.github.itoseo:coui-icons:17.0.1")
-    implementation("com.composables:icons-lucide-cmp:2.2.1")
+    implementation("io.github.suqi8.coui.kmp:coui-ui-android:2.1.0")
+    implementation("io.github.suqi8.coui.kmp:coui-preference-android:2.1.0")
+    implementation("io.github.suqi8.coui.kmp:coui-icons-android:2.1.0")
+    implementation("io.github.suqi8.coui.kmp:coui-blur-android:2.1.0")
+    implementation("io.github.suqi8.coui.kmp:coui-squircle-android:2.1.0")
+    implementation("io.github.suqi8.coui.kmp:coui-nav-android:2.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-collections-immutable:0.5.1")
     // QR scanning rebuilt on CameraX + zxing core (the View-based zxing-lite scanner is gone).

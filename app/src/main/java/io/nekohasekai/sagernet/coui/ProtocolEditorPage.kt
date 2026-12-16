@@ -2,9 +2,7 @@ package io.nekohasekai.sagernet.coui
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -19,21 +17,18 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.itos.coui.icon.Icon
-import com.itos.coui.layout.CouiPageDefaults
-import com.itos.coui.text.CouiTextKind
-import com.itos.coui.text.Text
-import io.nekohasekai.sagernet.coui.kit.BasicComponent
-import io.nekohasekai.sagernet.coui.kit.Card
-import io.nekohasekai.sagernet.coui.kit.CardListGroup
-import io.nekohasekai.sagernet.coui.kit.IconButton
-import io.nekohasekai.sagernet.coui.kit.InputPreference
-import io.nekohasekai.sagernet.coui.kit.KitDialog
-import io.nekohasekai.sagernet.coui.kit.KitIcons
-import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
-import io.nekohasekai.sagernet.coui.kit.SwitchPreference
-import io.nekohasekai.sagernet.coui.kit.KitUnsavedChangesDialog
-import io.nekohasekai.sagernet.coui.kit.kitAction
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Delete
+import io.github.suqi8.coui.kmp.icon.extended.More
+import io.github.suqi8.coui.kmp.icon.extended.Ok
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
@@ -294,27 +289,28 @@ fun ProtocolEditorPage(
         topBarStyle = CouiTopBarStyle.Small,
         wide = isWideWindow(),
         actions = {
+            val colors = COUITheme.colorScheme
             // Nothing here can act on an outbound that is not loaded (or is an InvalidOutbound).
             val ready = loaded && outbound?.invalid != true
             val canDelete = profileId > 0 && ready && ProfileManager.runningProfileId() != profileId
             if (canDelete) {
                 IconButton(onClick = { menu = EditorMenu.Delete }) {
                     Icon(
-                        modifier = Modifier.size(24.dp),
-                        imageVector = KitIcons.Delete,
+                        imageVector = COUIIcons.Delete,
                         contentDescription = stringResource(R.string.delete),
+                        tint = colors.labelPrimary,
                     )
                 }
             }
             IconButton(onClick = { menu = EditorMenu.Actions }, enabled = ready) {
                 Icon(
-                    modifier = Modifier.size(24.dp),
-                    imageVector = KitIcons.More,
-                    contentDescription = stringResource(R.string.grp_more_options),
+                    imageVector = COUIIcons.More,
+                    contentDescription = null,
+                    tint = colors.labelPrimary,
                 )
             }
             CouiCircleAction(
-                icon = KitIcons.Ok,
+                icon = COUIIcons.Ok,
                 contentDescription = stringResource(R.string.save),
                 enabled = ready,
                 container = true,
@@ -434,17 +430,20 @@ fun ProtocolEditorPage(
                     )
                 }
                 EditorMenu.Discard -> {
-                    KitUnsavedChangesDialog(
-                        onSave = {
+                    CouiChoiceDialog(
+                        show = true,
+                        title = stringResource(R.string.unsaved_changes_prompt),
+                        items = listOf(stringResource(R.string.save), stringResource(R.string.discard)),
+                        onPick = { i ->
                             menu = null
-                            save()
+                            if (i == 0) {
+                                save()
+                            } else {
+                                DataStore.dirty = false
+                                onBack()
+                            }
                         },
-                        onDiscard = {
-                            menu = null
-                            DataStore.dirty = false
-                            onBack()
-                        },
-                        onCancel = { menu = null },
+                        onDismiss = { menu = null },
                     )
                 }
                 null -> {}
@@ -520,15 +519,11 @@ private fun ProtocolRow(row: SettingRow, revision: Int, onChanged: () -> Unit) {
                 onClick = { edit = true },
             )
             if (edit) {
-                val multiline = row.kind == SettingRow.Kind.LIST_TEXT ||
-                    row.dialogMessage?.contains("line", ignoreCase = true) == true
                 ProtocolTextDialog(
                     title = row.title,
                     initial = value,
                     onDismiss = { edit = false },
                     onSave = { v -> store.putString(key, v); DataStore.dirty = true; edit = false; onChanged() },
-                    multiline = multiline,
-                    message = row.dialogMessage,
                 )
             }
         }
@@ -544,43 +539,31 @@ private fun ProtocolTextDialog(
     initial: String,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
-    multiline: Boolean = false,
-    message: String? = null,
 ) {
     var value by remember { mutableStateOf(initial) }
-    val colors = CouiPageDefaults.themeColors()
-    KitDialog(
-        visible = true,
-        onDismissRequest = onDismiss,
+    val blur = panelBlur(io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults::dialog)
+    io.github.suqi8.coui.kmp.overlay.OverlayDialog(
+        show = true,
+        backgroundModifier = blur?.backgroundModifier ?: Modifier,
+        backgroundColor = blur?.backgroundColor ?: io.github.suqi8.coui.kmp.layout.DialogDefaults.backgroundColor(),
+        materialStroke = blur != null,
         title = title,
-        confirmAction = kitAction(
-            text = stringResource(android.R.string.ok),
-            onClick = { onSave(value) },
-            primary = true,
-        ),
-        dismissAction = kitAction(
-            text = stringResource(android.R.string.cancel),
-            onClick = onDismiss,
-        ),
+        onDismissRequest = onDismiss,
+        customContent = {
+            androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 16.dp)) {
+                io.github.suqi8.coui.kmp.preference.InputPreference(
+                    value = value, onValueChange = { value = it }, title = title,
+                )
+            }
+        },
     ) {
-        Column(Modifier.padding(horizontal = 24.dp)) {
-            if (multiline) {
-                CouiMultilineField(value = value, onValueChange = { value = it }, label = title)
-            } else {
-                InputPreference(
-                    value = value,
-                    onValueChange = { value = it },
-                    title = title,
-                )
-            }
-            if (!message.isNullOrEmpty()) {
-                Text(
-                    text = message,
-                    kind = CouiTextKind.ItemSummary,
-                    color = colors.summary,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-        }
+        io.github.suqi8.coui.kmp.layout.DialogButtonBar(
+            negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
+                text = stringResource(android.R.string.cancel), onClick = onDismiss,
+            ),
+            positive = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
+                text = stringResource(android.R.string.ok), recommended = true, onClick = { onSave(value) },
+            ),
+        )
     }
 }

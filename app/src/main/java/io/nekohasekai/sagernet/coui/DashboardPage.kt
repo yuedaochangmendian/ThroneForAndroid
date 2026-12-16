@@ -22,11 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
-import io.nekohasekai.sagernet.coui.kit.EmptyState
-import io.nekohasekai.sagernet.coui.kit.KitIcons
+import io.github.suqi8.coui.kmp.basic.EmptyState
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.SingBoxDashboard
 import io.nekohasekai.sagernet.database.DataStore
@@ -60,14 +58,12 @@ fun DashboardPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             !state.connected -> DashboardMessage(
                 title = stringResource(R.string.dashboard_stopped_title),
                 subtitle = stringResource(R.string.dashboard_stopped),
-                icon = KitIcons.Monitor,
                 modifier = contentModifier,
             )
             // A negative port is the stored "off" (DataStore.apiDashboardEnabled): the core serves no API at all.
             port <= 0 -> DashboardMessage(
                 title = stringResource(R.string.dashboard_off_title),
                 subtitle = stringResource(R.string.dashboard_off),
-                icon = KitIcons.Monitor,
                 modifier = contentModifier,
             )
             else -> DashboardPanel(port = port, modifier = contentModifier)
@@ -90,7 +86,6 @@ private fun DashboardPanel(port: Int, modifier: Modifier) {
         DashboardMessage(
             title = stringResource(R.string.dashboard_loading),
             subtitle = "",
-            icon = KitIcons.Loading,
             modifier = modifier,
         )
         return
@@ -107,7 +102,6 @@ private fun DashboardPanel(port: Int, modifier: Modifier) {
                 is DashboardFailure.Http -> stringResource(R.string.dashboard_http_error, current.status)
                 DashboardFailure.WebViewUnavailable -> stringResource(R.string.dashboard_no_webview)
             },
-            icon = KitIcons.Failed,
             modifier = modifier,
             actionText = if (retryable) stringResource(R.string.dashboard_retry) else null,
             onAction = if (retryable) {
@@ -335,7 +329,6 @@ private fun dashboardSeedScript(port: Int, secret: String): String {
 private fun DashboardMessage(
     title: String,
     subtitle: String,
-    icon: ImageVector,
     modifier: Modifier = Modifier,
     actionText: String? = null,
     onAction: (() -> Unit)? = null,
@@ -345,12 +338,11 @@ private fun DashboardMessage(
             EmptyState(
                 title = title,
                 subtitle = subtitle,
-                icon = icon,
                 actionText = actionText,
                 onActionClick = onAction,
             )
         } else {
-            EmptyState(title = title, subtitle = subtitle, icon = icon)
+            EmptyState(title = title, subtitle = subtitle)
         }
     }
 }

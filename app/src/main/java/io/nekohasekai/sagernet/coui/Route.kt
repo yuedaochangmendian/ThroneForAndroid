@@ -1,6 +1,6 @@
 package io.nekohasekai.sagernet.coui
 
-import androidx.navigation3.runtime.NavKey
+import io.github.suqi8.coui.kmp.nav.core.NavKey
 import kotlinx.serialization.Serializable
 
 /** The app's routes: the settings-home page plus every pushed page. */

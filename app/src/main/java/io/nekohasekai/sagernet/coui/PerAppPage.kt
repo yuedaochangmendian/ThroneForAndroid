@@ -14,14 +14,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.nekohasekai.sagernet.coui.kit.BasicComponent
-import io.nekohasekai.sagernet.coui.kit.Card
-import io.nekohasekai.sagernet.coui.kit.CardListGroup
-import io.nekohasekai.sagernet.coui.kit.CheckboxPreference
-import io.nekohasekai.sagernet.coui.kit.KitIcons
-import io.nekohasekai.sagernet.coui.kit.KitTextField
-import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
-import io.nekohasekai.sagernet.coui.kit.SwitchPreference
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Copy
+import io.github.suqi8.coui.kmp.icon.extended.Paste
+import io.github.suqi8.coui.kmp.preference.CheckboxPreference
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
@@ -75,7 +75,7 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         actions = {
             // Clipboard import / export as the same circular icon buttons the editors' top bars use.
             CouiCircleAction(
-                icon = KitIcons.Paste,
+                icon = COUIIcons.Paste,
                 contentDescription = stringResource(R.string.action_import),
                 onClick = {
                     val text = SagerNet.getClipboardText()
@@ -92,7 +92,7 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 },
             )
             CouiCircleAction(
-                icon = KitIcons.Copy,
+                icon = COUIIcons.Copy,
                 contentDescription = stringResource(R.string.action_export_clipboard),
                 onClick = {
                     SagerNet.trySetPrimaryClip("$bypass\n${DataStore.individual}")
@@ -189,19 +189,19 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         )
                     }
                     item(key = "add") {
-                        BasicComponent(
+                        io.github.suqi8.coui.kmp.basic.BasicComponent(
                             title = stringResource(R.string.picker_add_package),
                             onClick = { addNames = true },
                         )
                     }
                     item(key = "auto") {
-                        BasicComponent(
+                        io.github.suqi8.coui.kmp.basic.BasicComponent(
                             title = stringResource(R.string.auto_select_proxy_apps),
                             onClick = { autoSelect = true },
                         )
                     }
                     item(key = "clear") {
-                        BasicComponent(
+                        io.github.suqi8.coui.kmp.basic.BasicComponent(
                             title = stringResource(R.string.delete),
                             onClick = { confirmClear = true },
                         )
@@ -213,7 +213,7 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         item(key = "search") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
                 androidx.compose.foundation.layout.Box(Modifier.padding(12.dp)) {
-                    KitTextField(
+                    io.github.suqi8.coui.kmp.basic.TextField(
                         value = query,
                         onValueChange = { query = it },
                         label = stringResource(R.string.search_apps),

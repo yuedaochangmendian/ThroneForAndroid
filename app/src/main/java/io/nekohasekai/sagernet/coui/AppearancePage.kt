@@ -14,13 +14,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.utils.AppLocale
-import io.nekohasekai.sagernet.coui.kit.ArrowPreference
-import io.nekohasekai.sagernet.coui.kit.BasicComponent
-import io.nekohasekai.sagernet.coui.kit.Card
-import io.nekohasekai.sagernet.coui.kit.CardListGroup
-import io.nekohasekai.sagernet.coui.kit.PreferenceCategory
-import io.nekohasekai.sagernet.coui.kit.SlideSelectPreference
-import io.nekohasekai.sagernet.coui.kit.SwitchPreference
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.SlideSelectPreference
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.github.suqi8.coui.kmp.basic.BasicComponent
 
 /**
  * Appearance: the COUI colour-scheme modes (follow system / light / dark, Monet on/off), the material-blur
@@ -108,7 +107,7 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         )
                     }
                     item(key = "language") {
-                        ArrowPreference(
+                        BasicComponent(
                             title = stringResource(R.string.language),
                             summary = languageEntries.getOrElse(languageIndex) { "" },
                             onClick = { pickLanguage = true },
