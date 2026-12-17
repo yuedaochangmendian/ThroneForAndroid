@@ -1,7 +1,7 @@
 package io.nekohasekai.sagernet.ktx
 
 import com.google.gson.JsonParser
-import moe.matsuri.nb4a.utils.JavaUtil.gson
+import io.nekohasekai.sagernet.legacy.utils.JavaUtil.gson
 import org.json.JSONObject
 
 // JSON helper of the config export

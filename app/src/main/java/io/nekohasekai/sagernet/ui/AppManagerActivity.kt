@@ -45,7 +45,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import moe.matsuri.nb4a.utils.NGUtil
+import io.nekohasekai.sagernet.legacy.utils.NGUtil
 import kotlin.coroutines.coroutineContext
 
 /**

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
     <PreferenceCategory app:title="@string/cag_logging">
-        <moe.matsuri.nb4a.ui.LongClickListPreference
+        <io.nekohasekai.sagernet.legacy.ui.LongClickListPreference
             app:entries="@array/log_level"
             app:entryValues="@array/log_level"
             app:icon="@drawable/ic_baseline_bug_report_24"
@@ -84,7 +84,7 @@
             app:dialogMessage="@string/duration_dialog_message"
             app:key="ntp_interval"
             app:title="@string/ntp_interval" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
             app:entries="@array/ntp_outbound_values"
             app:entryValues="@array/ntp_outbound_values"
             app:key="ntp_outbound"

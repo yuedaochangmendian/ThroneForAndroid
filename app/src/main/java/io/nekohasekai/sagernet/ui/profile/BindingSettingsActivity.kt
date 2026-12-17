@@ -10,8 +10,8 @@ import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.ui.json.ProfileJson
-import moe.matsuri.nb4a.proxy.PreferenceBindingManager
-import moe.matsuri.nb4a.ui.EditConfigPreference
+import io.nekohasekai.sagernet.legacy.proxy.PreferenceBindingManager
+import io.nekohasekai.sagernet.legacy.ui.EditConfigPreference
 
 /**
  * A profile editor whose whole state is a list of [PreferenceBindingManager] bindings over one preference XML: the

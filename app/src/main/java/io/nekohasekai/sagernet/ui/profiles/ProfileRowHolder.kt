@@ -30,8 +30,8 @@ import io.nekohasekai.sagernet.ui.test.LatencyColors
 import io.nekohasekai.sagernet.ui.test.RowPhase
 import io.nekohasekai.sagernet.ui.test.ServiceCheckDialog
 import io.nekohasekai.sagernet.ui.test.ServiceResults
-import moe.matsuri.nb4a.Protocols
-import moe.matsuri.nb4a.Protocols.getProtocolColor
+import io.nekohasekai.sagernet.legacy.Protocols
+import io.nekohasekai.sagernet.legacy.Protocols.getProtocolColor
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale

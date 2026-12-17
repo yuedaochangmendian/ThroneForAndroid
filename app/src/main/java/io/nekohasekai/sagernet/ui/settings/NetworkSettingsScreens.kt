@@ -28,8 +28,8 @@ import io.nekohasekai.sagernet.validation.vtr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import moe.matsuri.nb4a.ui.EditConfigPreference
-import moe.matsuri.nb4a.ui.MTUPreference
+import io.nekohasekai.sagernet.legacy.ui.EditConfigPreference
+import io.nekohasekai.sagernet.legacy.ui.MTUPreference
 import kotlin.math.abs
 
 /**

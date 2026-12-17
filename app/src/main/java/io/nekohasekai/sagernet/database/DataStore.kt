@@ -19,7 +19,7 @@ import io.nekohasekai.sagernet.ktx.long
 import io.nekohasekai.sagernet.ktx.string
 import io.nekohasekai.sagernet.ktx.stringToInt
 import io.nekohasekai.sagernet.outbound.config.ExitThrough
-import moe.matsuri.nb4a.TempDatabase
+import io.nekohasekai.sagernet.legacy.TempDatabase
 import java.util.UUID
 
 object DataStore : OnPreferenceDataStoreChangeListener {

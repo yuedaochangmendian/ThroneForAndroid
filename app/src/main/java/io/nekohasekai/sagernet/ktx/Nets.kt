@@ -11,7 +11,7 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SubTlsVersion
 import io.nekohasekai.sagernet.outbound.config.MixedInboundEndpoint
-import moe.matsuri.nb4a.utils.NGUtil
+import io.nekohasekai.sagernet.legacy.utils.NGUtil
 import okhttp3.ConnectionSpec
 import okhttp3.Credentials
 import okhttp3.Dns

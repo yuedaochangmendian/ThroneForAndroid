@@ -1,7 +1,7 @@
 package io.nekohasekai.sagernet.ktx
 
 import io.nekohasekai.sagernet.database.SettingsRegistry
-import moe.matsuri.nb4a.utils.CoreLog
+import io.nekohasekai.sagernet.legacy.utils.CoreLog
 import java.io.InputStream
 import java.io.OutputStream
 

@@ -40,7 +40,7 @@
             app:title="@string/mtu"
             app:defaultValue="1280"
             app:useSimpleSummaryProvider="true" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_http_24"
             app:key="http_version"
             app:title="@string/masque_http_version"
@@ -78,7 +78,7 @@
             app:title="@string/certificates"
             app:dialogMessage="@string/certificate_pem_hint"
             app:useSimpleSummaryProvider="true" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_shuffle_24"
             app:key="tls.fragment"
             app:title="@string/tls_fragment"
@@ -95,7 +95,7 @@
             app:icon="@drawable/ic_baseline_shuffle_24"
             app:key="tls.record_fragment"
             app:title="@string/tls_record_fragment" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_tune_24"
             app:key="tls.tls_tricks"
             app:title="@string/tls_tricks"
@@ -108,7 +108,7 @@
     <PreferenceCategory
         app:key="tlsCamouflageCategory"
         app:title="@string/tls_camouflage_settings">
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_fingerprint_24"
             app:key="tls.utls.fingerPrint"
             app:title="@string/utls_fingerprint"
@@ -160,7 +160,7 @@
             app:title="@string/quic_initial_packet_size"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_multiple_stop_24"
             app:key="quic.disable_path_mtu_discovery"
             app:title="@string/hysteria_disable_mtu_discovery"
@@ -175,7 +175,7 @@
             app:summary="@string/dial_quic_opener_sum" />
     </PreferenceCategory>
 
-    <moe.matsuri.nb4a.ui.EditConfigPreference
+    <io.nekohasekai.sagernet.legacy.ui.EditConfigPreference
         app:icon="@drawable/ic_baseline_layers_24"
         app:key="serverRawJson"
         app:summary="@string/raw_json_summary"

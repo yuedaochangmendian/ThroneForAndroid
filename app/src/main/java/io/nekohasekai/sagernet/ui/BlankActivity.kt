@@ -9,8 +9,8 @@ import io.nekohasekai.sagernet.utils.CrashHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import moe.matsuri.nb4a.utils.LogExport
-import moe.matsuri.nb4a.utils.SendLog
+import io.nekohasekai.sagernet.legacy.utils.LogExport
+import io.nekohasekai.sagernet.legacy.utils.SendLog
 
 /** Started by CrashHandler after a crash: shares a redacted log export, then finishes. */
 class BlankActivity : AppCompatActivity() {

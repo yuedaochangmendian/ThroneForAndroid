@@ -30,14 +30,14 @@ import io.nekohasekai.sagernet.ktx.broadcastReceiver
 import io.nekohasekai.sagernet.ktx.isOss
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.coui.MainActivity
-import io.nekohasekai.sagernet.coui.UnsupportedProfileCleanupFlow
+import io.nekohasekai.sagernet.coui.state.UnsupportedProfileCleanupFlow
 import io.nekohasekai.sagernet.update.UpdateManager
 import io.nekohasekai.sagernet.utils.*
 import kotlinx.coroutines.DEBUG_PROPERTY_NAME
 import kotlinx.coroutines.DEBUG_PROPERTY_VALUE_ON
 import java.io.File
-import moe.matsuri.nb4a.utils.JavaUtil
-import moe.matsuri.nb4a.utils.cleanWebview
+import io.nekohasekai.sagernet.legacy.utils.JavaUtil
+import io.nekohasekai.sagernet.legacy.utils.cleanWebview
 import androidx.work.Configuration as WorkConfiguration
 
 class SagerNet : Application(),

@@ -18,13 +18,30 @@
 
 ### Requirement: 仓库目录职责明确
 
-仓库 MUST 按以下边界组织：`app/` 承载 Android 应用，`buildScript/` 与 `buildSrc/` 承载构建辅助逻辑，`gradle/` 承载 Gradle Wrapper，`.github/` 承载 GitHub 自动化（可复用的构建步骤以 `actions/` 下的复合动作组织），`openspec/` 仅承载 OpenSpec 配置、规范、变更和历史资料，`tools/diagnostics/` 承载仓库维护用诊断脚本。OpenSpec 运行目录中 MUST NOT 放置项目诊断程序或其运行产物。
+仓库 MUST 按以下边界组织：`app/` 承载 Android 应用（单模块 `:app`）；`core-shim/` 承载核心构建叠加与 root helper Go 源码；`buildScript/` 与 `buildSrc/` 承载构建辅助逻辑；`gradle/` 承载 Gradle Wrapper；`.github/` 承载 GitHub 自动化（可复用的构建步骤以 `actions/` 下的复合动作组织）；`openspec/` 仅承载 OpenSpec 配置、规范、变更和历史资料；`tools/diagnostics/` 承载仓库维护用诊断脚本；`docs/` 仅承载历史设计、调研与验证证据索引（现行规范仍以 `openspec/specs/` 为唯一入口）。`dist/`、`verify/`、`build/`、`.gradle/`、`__pycache__/` 及 CI 生成的 `app/src/main/assets/{routeprofiles,schema,sb-dashboard}/` MUST NOT 入库，其中 `dist/` 与 `verify/` MUST 在 `.gitignore` 中忽略。OpenSpec 运行目录中 MUST NOT 放置项目诊断程序或其运行产物。
 
 #### Scenario: 添加维护工具
 
 - **WHEN** 一次性调研、格式解析或静态校验程序需要纳入仓库供后续复用
 - **THEN** 程序被放入 `tools/diagnostics/`
 - **AND** `.roo/` 与 `openspec/` 中没有新增该程序
+
+### Requirement: App 模块与包结构规范
+
+App MUST 保持单模块 `:app`，源码位于 `app/src/main/java/` 且统一使用 `io.nekohasekai.sagernet` 根命名空间，不得新增第二个根命名空间。Compose UI 的 `coui/` MUST 按职责分层：`coui/` 根部仅放入口与导航（`MainActivity`、`MainShell`、`Route`）；`coui/ui/` 放共享组件、主题、对话框与通用列表行；`coui/page/` 放可导航页面及页面级对话框；`coui/state/` 放跨页面状态、服务桥接、设置读写与后台协调器，不得新增页面 composable。传统 View/Fragment 兼容代码保留在 `ui/` 与 `legacy/`（`legacy/` 承载原 `moe.matsuri.nb4a` 命名空间的兼容代码），新页面 MUST NOT 加入遗留 View 层。业务层按职责置于 `bg/`、`database/`、`outbound/`、`route/`、`root/`、`group/`、`scan/`、`update/`、`utils/`、`ktx/`、`validation/`、`widget/`、`appwidget/`、`aidl/`。资源 MUST 使用 `app/src/main/res/` 标准目录，`values` 仅保留 `en` 与 `zh-rCN` 两套；`assets` 仅源资产入库，CI 生成的目录不入库。
+
+#### Scenario: 新增 COUI 页面或组件
+
+- **WHEN** 新增可导航页面或对话框
+- **THEN** 文件位于 `coui/page/` 并使用 `io.nekohasekai.sagernet.coui.page` 包
+- **AND** 复用组件放在 `coui/ui/`，跨页面状态/服务调用放在 `coui/state/`
+- **AND** 不向 `moe.matsuri.nb4a` 或其它根命名空间添加代码
+
+#### Scenario: 目录与包一致性
+
+- **WHEN** 移动源文件到新的包
+- **THEN** 文件路径与 `package` 声明一致，并同步更新 XML、ProGuard 与跨包引用
+
 
 ### Requirement: Python 工具使用 uv 文件工作流
 
@@ -36,19 +53,19 @@
 - **THEN** 完整逻辑先保存为 `tools/diagnostics/` 下的脚本并使用 `uv run` 执行
 - **AND** 不通过命令行内联 Python 代码
 
-### Requirement: 本地开发不依赖 Go 或 Android 编译环境
+### Requirement: 构建与验证可本地或 CI 执行
 
-开发流程 MUST 假定本地未安装 Go 环境且未克隆核心源码。AI/开发者 MUST NOT 要求用户在本地编译核心 AAR 或 Android APK；可执行不依赖这些环境的静态校验。核心 AAR、Android APK 和真机行为 MUST 由 GitHub Actions 与用户真机验证。外部依赖的源码、版本和 API 定义 SHOULD 通过官方网络来源查询。
+仓库 MUST 不要求所有贡献者本地安装 Go 或 Android 工具链：本地工具链可用时，维护者或 AI 可执行 `./gradlew` 编译、单测与模拟器冒烟验证；工具链不可用时，编译与框架层验证由 GitHub Actions 完成，运行时行为由真机或模拟器验证。无论本地还是 CI，核心 AAR 与 sing-box schema MUST 从 `nb4a.properties` 的 `THRONE_CORE_REF` 对应的 MiChongs/sing-box fork 经 `core-shim/` 叠加构建，发布物必须由可追溯的提交构建并校验签名与 ABI。
 
 #### Scenario: 验证跨核心与 Android 的修改
 
 - **WHEN** 一次修改影响核心或 Android 编译
-- **THEN** 本地只运行可用的静态检查
-- **AND** 最终编译交由 GitHub Actions，运行时行为交由真机验证
+- **THEN** 本地工具链可用时运行 Gradle 编译、单测与必要的模拟器冒烟，或触发 GitHub Actions 并以其结果为证据
+- **AND** 未执行验证时明确报告待验证项，不以本地推断替代实际构建结果
 
 ### Requirement: 核心由 CI 按 THRONE_CORE_REF 构建并缓存
 
-throne 核心 MUST 以 `nb4a.properties` 的 `THRONE_CORE_REF` 为唯一真实来源。CI MUST 从该 ref 检出 `throneproj/Throne` 构建 `ThroneCore.aar` 并生成 Android 构建标签一致的 sing-box 选项 schema，两者 MUST 以解析后的核心 commit 与核心构建脚本哈希为缓存键。核心 ref 或构建脚本变化 MUST 使缓存失效。
+throne 核心 MUST 以 `nb4a.properties` 的 `THRONE_CORE_REF` 为唯一真实来源。CI MUST 从该 ref 检出 MiChongs/sing-box fork、应用 `core-shim/` 叠加并构建 `ThroneCore.aar` 与 Android 构建标签一致的 sing-box 选项 schema，两者 MUST 以解析后的核心 commit 与 `core-shim/` 构建脚本哈希为缓存键。核心 ref 或构建脚本变化 MUST 使缓存失效。
 
 #### Scenario: 升级核心 ref
 

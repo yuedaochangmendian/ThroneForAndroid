@@ -15,21 +15,21 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/cag_common">
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
             app:entries="@array/domain_strategy_entries"
             app:entryValues="@array/domain_strategy_values"
             app:icon="@drawable/ic_baseline_domain_24"
             app:key="outbound_domain_strategy"
             app:title="@string/outbound_domain_strategy"
             app:useSimpleSummaryProvider="true" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
             app:entries="@array/domain_strategy_entries"
             app:entryValues="@array/domain_strategy_values"
             app:icon="@drawable/baseline_wrap_text_24"
             app:key="domain_strategy"
             app:title="@string/resolve_domain_strategy"
             app:useSimpleSummaryProvider="true" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
             app:entries="@array/ruleset_mirror_entries"
             app:entryValues="@array/int_array_6"
             app:icon="@drawable/ic_baseline_rule_folder_24"

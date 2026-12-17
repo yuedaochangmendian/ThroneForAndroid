@@ -24,3 +24,6 @@ __pycache__/
 
 # Local emulator verification artifacts (screenshots / UI dumps / driver)
 verify/
+
+# Local release staging (release_assets.py output)
+/dist/

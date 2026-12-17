@@ -15,7 +15,7 @@ import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.outbound.config.ExitThrough
 import io.nekohasekai.sagernet.ui.profile.ProfileSettingsActivity
-import moe.matsuri.nb4a.ui.SimpleMenuPreference
+import io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
 
 /**
  * Routing Settings › Exit: the desktop Exit tab (dialog_manage_routes.cpp), saved as it is edited: exit_through and the

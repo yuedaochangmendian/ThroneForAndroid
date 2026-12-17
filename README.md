@@ -42,6 +42,27 @@ The whole app UI is Compose + COUI 2.2.0 (ColorOS 17 style): a floating COUI nav
 Subscriptions / Settings tabs, a navigation rail on wide windows, COUI cards, dialogs, preference rows and swipe
 actions, with light/dark themes that follow the system. The legacy View screens are no longer the main UI.
 
+## Repository and app structure
+
+- `app/`: the single `:app` Android module (Compose + COUI UI, service, database, outbound, routing and root layers).
+  Compose sources use one namespace, `io.nekohasekai.sagernet`:
+  - `coui/`: entry and navigation (`MainActivity`, `MainShell`, `Route`);
+  - `coui/ui/`: shared components, theme, dialogs and list rows;
+  - `coui/page/`: navigable pages and page-level dialogs;
+  - `coui/state/`: service bridge, UI state, settings and restore coordinators;
+  - `ui/` and `legacy/`: legacy View compatibility layer (previously under `moe.matsuri.nb4a`, now under
+    `io.nekohasekai.sagernet.legacy`);
+  - `bg/`, `database/`, `outbound/`, `route/`, `root/`, `group/`, `scan/`, `update/`, `utils/`, `ktx/`,
+    `validation/`, `widget/`, `appwidget/`, `aidl/`: their named responsibilities.
+- `core-shim/`: Go core overlay and root-helper sources applied over the MiChongs/sing-box fork at CI build time.
+- `buildScript/`, `buildSrc/`: build helpers, release asset collection and release notes extraction.
+- `gradle/`, `*.gradle.kts`: Gradle Wrapper and build configuration.
+- `.github/`: CI workflows (`aar.yml`, `preview.yml`, `release.yml`) and composite actions.
+- `openspec/`: the single source of current project specifications and change history.
+- `tools/diagnostics/`: repository maintenance scripts.
+- `docs/design/`: historical design, research and verification evidence (see `docs/README.md`); local `dist/` and
+  `verify/` staging/verification output is ignored and not checked in.
+
 ## Supported protocols
 
 - SOCKS (SOCKS4/4a/5)

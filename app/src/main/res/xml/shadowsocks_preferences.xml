@@ -18,7 +18,7 @@
             app:key="serverPort"
             app:title="@string/server_port"
             app:useSimpleSummaryProvider="true" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
             app:icon="@drawable/ic_notification_enhanced_encryption"
             app:key="method"
             app:title="@string/enc_method"
@@ -49,7 +49,7 @@
     <PreferenceCategory
         app:key="muxCategory"
         app:title="@string/mux_preference">
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_compare_arrows_24"
             app:key="multiplex.enabled"
             app:title="@string/enable_mux"
@@ -57,14 +57,14 @@
             app:entryValues="@array/int_array_4"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_layers_24"
             app:key="multiplex.protocol"
             app:title="@string/mux_type"
             app:entries="@array/mux_protocol_preset"
             app:entryValues="@array/mux_protocol_preset"
             app:useSimpleSummaryProvider="true" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_tune_24"
             app:key="multiplex.mode"
             app:title="@string/mux_mode"

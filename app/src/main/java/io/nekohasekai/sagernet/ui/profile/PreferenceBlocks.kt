@@ -26,9 +26,9 @@ import io.nekohasekai.sagernet.ui.ValidationForm
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.vtr
-import moe.matsuri.nb4a.proxy.CustomRows
-import moe.matsuri.nb4a.proxy.PreferenceBindingManager
-import moe.matsuri.nb4a.ui.SimpleMenuPreference
+import io.nekohasekai.sagernet.legacy.proxy.CustomRows
+import io.nekohasekai.sagernet.legacy.proxy.PreferenceBindingManager
+import io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
 
 // Small helpers shared by the profile editors: every function tolerates a screen that omits the preference.
 

@@ -6,7 +6,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.outbound.types.Custom
 import io.nekohasekai.sagernet.ui.json.engine.SchemaStore
-import moe.matsuri.nb4a.ui.EditConfigPreference
+import io.nekohasekai.sagernet.legacy.ui.EditConfigPreference
 
 /** A raw JSON profile in one of the two custom subtypes (sing-box outbound / full config). */
 class CustomSettingsActivity : BindingSettingsActivity<Custom>() {

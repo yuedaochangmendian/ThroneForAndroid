@@ -1,24 +1,25 @@
 package io.nekohasekai.sagernet.coui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
 import io.github.suqi8.coui.kmp.basic.NavigationRail
@@ -33,12 +34,20 @@ import io.github.suqi8.coui.kmp.icon.extended.GridViewFill
 import io.github.suqi8.coui.kmp.icon.extended.Home
 import io.github.suqi8.coui.kmp.icon.extended.Settings
 import io.github.suqi8.coui.kmp.icon.extended.SettingsFill
-import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.coui.page.HomeTabPage
+import io.nekohasekai.sagernet.coui.page.ProfilesPage
+import io.nekohasekai.sagernet.coui.page.SettingsTabPage
+import io.nekohasekai.sagernet.coui.page.SettingsTarget
+import io.nekohasekai.sagernet.coui.page.SubscriptionsPage
+import io.nekohasekai.sagernet.coui.page.ToolTarget
+import io.nekohasekai.sagernet.coui.ui.isWideWindow
+import io.nekohasekai.sagernet.coui.ui.NavHomeOutline
+import io.nekohasekai.sagernet.coui.ui.rememberMaterialBackdropProvider
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.group.SubscriptionClient
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
+import io.nekohasekai.sagernet.R
 import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 /** The four shell tabs; each is a page of the [HorizontalPager] behind the floating bar. */
 enum class ShellTab(val labelRes: Int) {

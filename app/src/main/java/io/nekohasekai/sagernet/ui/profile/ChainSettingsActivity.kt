@@ -48,8 +48,8 @@ import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.vplural
 import io.nekohasekai.sagernet.widget.applyInsetPadding
 import io.nekohasekai.sagernet.widget.applyListInsets
-import moe.matsuri.nb4a.Protocols.getProtocolColor
-import moe.matsuri.nb4a.proxy.PreferenceBindingManager
+import io.nekohasekai.sagernet.legacy.Protocols.getProtocolColor
+import io.nekohasekai.sagernet.legacy.proxy.PreferenceBindingManager
 
 class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_chain_settings) {
 
