@@ -511,8 +511,11 @@ class BaseService {
          * from the notification or a widget never needs another foreground-service start from the background.
          */
         fun stopRunner(restart: Boolean = false, msg: String? = null) {
-            DataStore.baseService = null
-            DataStore.vpnService = null
+            // Only clear references owned by this instance: when switching between VPN and proxy/root
+            // service classes an older stopping instance can overlap the new one and must not null
+            // the new service's VpnService channel mid-start (which broke TUN with "no VpnService").
+            if (DataStore.baseService === this) DataStore.baseService = null
+            if (DataStore.vpnService === this) DataStore.vpnService = null
 
             val serviceId = Integer.toHexString(System.identityHashCode(data))
             val proxy = data.proxy

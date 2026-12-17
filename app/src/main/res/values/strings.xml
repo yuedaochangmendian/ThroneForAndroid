@@ -2720,6 +2720,8 @@
     <string name="root_auto_redirect_sum">Experimental: use the uid 0 helper to install iptables/nfqueue redirection for VPN mode instead of routing through the TUN. Requires VPN service mode and real root (su).</string>
     <string name="root_ebpf_title">Independent eBPF mode (root)</string>
     <string name="root_ebpf_sum">Experimental: keep the normal core as a local mixed inbound and run the kernel eBPF inbound in a uid 0 helper. Needs root, kernel eBPF/cgroup v2 support and SELinux allowance; overrides VPN/TUN mode.</string>
+    <string name="root_ebpf_vpn_conflict">Independent eBPF mode is enabled, but Android started VpnService (usually because Always-on VPN is on). Turn off system Always-on VPN for Throne and reconnect.</string>
+    <string name="vpn_other_active_notice">Another VPN is active. Continuing will ask to replace it; deny the system prompt to keep it.</string>
     <string name="root_restore_proxy_title">Restore global HTTP proxy</string>
     <string name="root_restore_proxy_sum">Restore the previous system http_proxy value if this app applied it.</string>
     <string name="root_restore_proxy_done">System HTTP proxy restored</string>

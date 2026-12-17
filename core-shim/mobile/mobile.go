@@ -34,6 +34,16 @@ var (
 	sDebug            bool
 )
 
+func ensureDirectory(path string, mode os.FileMode) error {
+	if path == "" {
+		return nil
+	}
+	if err := os.MkdirAll(path, mode); err != nil {
+		return E.Cause(err, "create ", path)
+	}
+	return nil
+}
+
 func Setup(options *SetupOptions) error {
 	if options == nil {
 		return E.New("nil setup options")
@@ -46,11 +56,8 @@ func Setup(options *SetupOptions) error {
 	sDebug = options.Debug
 	pump.setLimit(int(options.LogMaxLines))
 	for _, dir := range []string{sBasePath, sWorkingPath, sTempPath} {
-		if dir == "" {
-			continue
-		}
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return E.Cause(err, "create ", dir)
+		if err := ensureDirectory(dir, 0o755); err != nil {
+			return err
 		}
 	}
 	return nil

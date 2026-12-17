@@ -78,7 +78,9 @@ Settings → **Root capabilities** offers three opt-in, default-off features:
 - **TUN auto_redirect**: requires VPN mode and real root (`su`, uid 0); a separate uid 0 helper installs the netfilter redirection rules.
 - **Independent eBPF mode**: requires real root and a compatible kernel (eBPF/cgroup v2 and SELinux allowance); the normal core stays proxy-only and a uid 0 helper runs the eBPF inbound.
 
-`rish`/Shizuku only works for the global HTTP proxy; `auto_redirect` and eBPF require uid 0. These modes are experimental and have not been validated on every device.
+`rish`/Shizuku only works for the global HTTP proxy; `auto_redirect` and eBPF require uid 0. These modes are experimental and have not been validated on every device. Independent eBPF mode requires Android's Always-on VPN for Throne to be turned off (the system would otherwise start `VpnService` instead of the proxy-only service).
+
+The Logs page can share/export the core log, previous session and app logcat; redaction follows the log export setting.
 
 ## Subscription formats
 

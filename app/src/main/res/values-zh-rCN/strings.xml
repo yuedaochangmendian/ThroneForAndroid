@@ -2504,6 +2504,8 @@
     <string name="root_auto_redirect_sum">实验性：通过 uid 0 独立 helper 使用 iptables/nfqueue 重定向 VPN 流量，替代 TUN 路由。需 VPN 模式 + 真正 root (su)。</string>
     <string name="root_ebpf_title">独立 eBPF 模式（root）</string>
     <string name="root_ebpf_sum">实验性：普通内核保持本地 mixed 入站，另由 uid 0 helper 运行内核 eBPF 入站。需要 root、内核 eBPF/cgroup v2 与 SELinux 支持；会覆盖 VPN/TUN 模式。</string>
+    <string name="root_ebpf_vpn_conflict">已启用独立 eBPF 模式，但系统启动了 VpnService（通常因开启了「始终开启的 VPN」）。请在系统设置中关闭 Throne 的始终开启 VPN 后重新连接。</string>
+    <string name="vpn_other_active_notice">检测到其他 VPN 正在运行；继续连接将请求替换它，若需保留请在系统弹窗中拒绝。</string>
     <string name="root_restore_proxy_title">恢复全局 HTTP 代理</string>
     <string name="root_restore_proxy_sum">若本应用设置过系统 http_proxy，恢复为之前的值。</string>
     <string name="root_restore_proxy_done">已恢复系统 HTTP 代理</string>

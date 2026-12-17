@@ -31,6 +31,7 @@ import io.github.suqi8.coui.kmp.nav.core.NavDisplay
 import io.github.suqi8.coui.kmp.nav.core.rememberNavController
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.theme.ThemeController
+import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.bg.BaseService
@@ -993,6 +994,9 @@ class MainActivity : FragmentActivity() {
         if (DataStore.rootEbpf) {
             SagerNet.startService()
             return
+        }
+        if (DataStore.serviceMode == Key.MODE_VPN && VpnRequestActivity.otherVpnActive()) {
+            Toast.makeText(this, R.string.vpn_other_active_notice, Toast.LENGTH_LONG).show()
         }
         try {
             vpnConnect.launch(null)

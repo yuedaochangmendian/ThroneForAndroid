@@ -56,7 +56,11 @@ class NativeInterface : PlatformInterface {
     }
 
     override fun openTun(options: TunOptions): Int {
-        val service = DataStore.vpnService ?: error("android: no VpnService")
+        val service = DataStore.vpnService ?: error(
+            "android: no VpnService (mode=${DataStore.serviceMode}, rootEbpf=${DataStore.rootEbpf}, " +
+                "running=${DataStore.baseService?.javaClass?.simpleName ?: "none"}; " +
+                "VPN permission or another VPN conflict)"
+        )
         return service.openTun(options)
     }
 

@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.database
 
-import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.Outbound
@@ -43,8 +42,7 @@ object SettingsMapper {
     /** The DNS fields come from [dns], the routing profile's own DNS (RouteDns::Current), when given. */
     fun generatorSettings(dns: RouteDns? = null): GeneratorSettings {
         val mixedEnabled = !DataStore.mixedInboundDisabled
-        val rootEbpf = DataStore.rootEbpf
-        val vpnMode = DataStore.serviceMode == Key.MODE_VPN && !rootEbpf
+        val vpnMode = DataStore.vpnModeActive
         val clashApi = DataStore.coreBoxClashApi
         val routeDns = dns ?: RouteDnsSettings.global()
         return GeneratorSettings(

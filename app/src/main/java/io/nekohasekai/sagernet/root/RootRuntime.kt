@@ -1,9 +1,11 @@
 package io.nekohasekai.sagernet.root
 
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsMapper
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.readableMessage
 
 /**
@@ -23,6 +25,11 @@ object RootRuntime {
     fun onServiceConnected() {
         val rootEbpf = DataStore.rootEbpf
         if (rootEbpf) {
+            if (DataStore.vpnModeActive) {
+                // The system (always-on VPN) started VpnService despite root eBPF mode. Starting the
+                // helper would fight the TUN and silently change the selected mode, so fail explicitly.
+                throw IllegalStateException(app.getString(R.string.root_ebpf_vpn_conflict))
+            }
             RootHelperManager.startEbpfHelper()
         }
         if (DataStore.rootGlobalProxy) {

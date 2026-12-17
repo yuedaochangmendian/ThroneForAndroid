@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.preference.PreferenceDataStore
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.nekohasekai.sagernet.Key
+import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.VpnService
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
@@ -175,7 +176,19 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     /** disable_mixed_inbound only applies in VPN mode: proxy-only and root eBPF modes need the mixed inbound. */
     val mixedInboundDisabled: Boolean
-        get() = disableMixedInbound && serviceMode == Key.MODE_VPN && !rootEbpf
+        get() = disableMixedInbound && vpnModeActive
+
+    /**
+     * True when this connection owns an Android VpnService TUN. In :bg the running service class is
+     * authoritative while a start/stop between VpnService and ProxyService is in flight; elsewhere the
+     * configured mode decides (root eBPF mode runs proxy-only).
+     */
+    val vpnModeActive: Boolean
+        get() {
+            val running = baseService
+            if (running != null && SagerNet.application.isBgProcess) return running is VpnService
+            return serviceMode == Key.MODE_VPN && !rootEbpf
+        }
 
     // root (experimental)
     var rootGlobalProxy by SettingsRegistry.ROOT_GLOBAL_PROXY

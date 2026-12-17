@@ -7,9 +7,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build.VERSION.SDK_INT
 import android.os.Bundle
+import android.os.Process
 import android.view.ContextThemeWrapper
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContract
@@ -71,6 +73,7 @@ class VpnRequestActivity : AppCompatActivity() {
             input: Void?,
         ): SynchronousResult<Boolean>? {
             if (DataStore.serviceMode == Key.MODE_VPN && !DataStore.rootEbpf) VpnService.prepare(context)?.let { intent ->
+                Logs.i("VPN consent required: permission not granted or another VPN is active")
                 cachedIntent = intent
                 return null
             }
@@ -92,6 +95,19 @@ class VpnRequestActivity : AppCompatActivity() {
     }
 
     companion object {
+
+        /**
+         * True when a VPN owned by another app is active while ours is not connected. VpnService.prepare will
+         * then ask the user to replace it; this check lets the UI mention the conflict before the system prompt.
+         */
+        fun otherVpnActive(): Boolean {
+            if (DataStore.serviceState.connected) return false
+            val capabilities = SagerNet.connectivity.activeNetwork
+                ?.let { SagerNet.connectivity.getNetworkCapabilities(it) }
+                ?: return false
+            return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                capabilities.ownerUid != Process.myUid()
+        }
 
         /**
          * Some TV, AOSP and vendor builds ship without VpnDialogs, so the consent screen cannot open. The app op can

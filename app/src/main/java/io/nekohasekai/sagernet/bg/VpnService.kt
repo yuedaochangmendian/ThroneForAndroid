@@ -159,6 +159,13 @@ class VpnService : BaseVpnService(),
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (DataStore.rootEbpf) {
+            if (data.notification == null) data.notification = createNotification("")
+            val message = getString(R.string.root_ebpf_vpn_conflict)
+            DataStore.serviceError = message
+            stopRunner(false, message)
+            return Service.START_NOT_STICKY
+        }
         // The system starts an always-on VPN whatever the service mode says; the rest of the app follows the mode.
         if (DataStore.serviceMode != Key.MODE_VPN && isAlwaysOnVpn()) DataStore.serviceMode = Key.MODE_VPN
         val vpnMode = DataStore.serviceMode == Key.MODE_VPN
@@ -169,6 +176,7 @@ class VpnService : BaseVpnService(),
         // Started as a foreground service: stopping before startForeground crashes the process (see startProxy).
         if (data.notification == null) data.notification = createNotification("")
         if (vpnMode) {
+            Logs.w("VpnService start refused: VPN permission not granted or another VPN is active")
             startActivity(Intent(this, VpnRequestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         stopRunner()
@@ -182,7 +190,7 @@ class VpnService : BaseVpnService(),
 
     // The generated tun inbound is the only source of truth for the interface layout.
     fun openTun(options: TunOptions): Int {
-        if (prepare(this) != null) error("android: missing VPN permission")
+        if (prepare(this) != null) error("android: VPN permission missing or another VPN is active")
         val builder = Builder()
             .setConfigureIntent(SagerNet.configureIntent(this))
             .setSession(getString(R.string.app_name))
@@ -315,7 +323,7 @@ class VpnService : BaseVpnService(),
 
     override fun onDestroy() {
         releaseBlock()
-        DataStore.vpnService = null
+        if (DataStore.vpnService === this) DataStore.vpnService = null
         super.onDestroy()
         data.binder.close()
     }

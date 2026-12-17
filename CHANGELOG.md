@@ -1,3 +1,11 @@
+#### 2.1.1-coui.22
+
+* Fixed TUN startup failing with `android: no VpnService` when VPN, proxy-only and root service classes overlap: a single `vpnModeActive` check derives the mode from the running service in `:bg`, and stopping one service instance only clears references it owns, so an older ProxyService stop can no longer erase the active VpnService channel; root eBPF mode now fails explicitly if Android starts VpnService (Always-on VPN) instead of silently falling back to TUN
+* VPN preflight: detects another active VPN and warns before the system consent prompt, logs why consent is required, and makes `no VpnService` / `missing VPN permission` errors state the mode, running service class and permission/other-VPN conflict
+* Root eBPF helper startup fixed for `initialize cache-file: open cache.db: read-only file system`: the helper prepares a writable working/temp directory (app-private helper directory first, `/data/local/tmp` fallback) before creating the core instance, and documents the shared path setup
+* Logs page: added the missing Share logs export action (honours the log redaction setting and reports export failures)
+* Build: VERSION_CODE moves to 118; ThroneCore rebuilt with the updated root helper path handling
+
 #### 2.1.1-coui.21
 
 * Kernel interface coverage in COUI: outbound-group selector/URL-test management and Clash mode switching, core/service/IP/compound tests in the test panel, service-check definitions, and the route-path tester, backed by new AIDL/ServiceBridge methods and new COUI pages

@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.coui
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -10,8 +11,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -23,21 +26,30 @@ import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.readableMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.matsuri.nb4a.utils.CoreLog
+import moe.matsuri.nb4a.utils.LogExport
+import moe.matsuri.nb4a.utils.SendLog
 import java.io.RandomAccessFile
 
 /**
  * The log browser: a live tail of core.log with level filter chips, monospace lines coloured by level,
- * auto-scroll to the newest while the reader is at the bottom, and a confirmed clear action.
+ * auto-scroll to the newest while the reader is at the bottom, share/export and a confirmed clear action.
  */
 @Composable
 fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var lines by remember { mutableStateOf<List<String>>(emptyList()) }
     var filter by remember { mutableStateOf(0) } // 0 all 1 info 2 warn 3 error
     var confirmClear by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -69,6 +81,35 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         wide = isWideWindow(),
         listState = listState,
         actions = {
+            TextButton(
+                text = stringResource(R.string.log_share),
+                onClick = {
+                    if (!exporting) {
+                        exporting = true
+                        scope.launch {
+                            try {
+                                val file = withContext(Dispatchers.IO) {
+                                    LogExport.build(
+                                        context,
+                                        redact = DataStore.logExportRedact,
+                                        hideDestinations = false,
+                                    )
+                                }
+                                SendLog.share(context, file, context.getString(R.string.log_share))
+                            } catch (e: Exception) {
+                                Logs.w("log export: ${e.readableMessage}")
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.log_export_failed, e.readableMessage),
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            } finally {
+                                exporting = false
+                            }
+                        }
+                    }
+                },
+            )
             TextButton(
                 text = stringResource(R.string.logcat_clear),
                 onClick = { confirmClear = true },
