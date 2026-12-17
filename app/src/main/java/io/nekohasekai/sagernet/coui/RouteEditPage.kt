@@ -40,6 +40,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Edit
 import io.github.suqi8.coui.kmp.icon.extended.ExpandLess
 import io.github.suqi8.coui.kmp.icon.extended.ExpandMore
 import io.github.suqi8.coui.kmp.icon.extended.Ok
+import io.github.suqi8.coui.kmp.icon.extended.Stopwatch
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.preference.ListPreferenceEntry
@@ -343,6 +344,7 @@ fun RouteEditPage(
     onSaved: () -> Unit,
     onEditRule: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onRouteTester: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -521,6 +523,12 @@ fun RouteEditPage(
         snackbarHostState = snackbar,
         actions = {
             if (profile != null && profile?.is_raw != true) {
+                CouiCircleAction(
+                    icon = COUIIcons.Stopwatch,
+                    contentDescription = stringResource(R.string.route_tester),
+                    enabled = loaded && !saving,
+                    onClick = onRouteTester,
+                )
                 CouiCircleAction(
                     icon = COUIIcons.Ok,
                     contentDescription = stringResource(R.string.apply),

@@ -18,6 +18,7 @@ import io.github.suqi8.coui.kmp.basic.RadioButton
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Edit
+import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyEntity
@@ -37,6 +38,7 @@ fun NodeCardRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onEdit: (() -> Unit)? = null,
+    onMore: (() -> Unit)? = null,
     showTestError: Boolean = false,
 ) {
     val colors = COUITheme.colorScheme
@@ -74,13 +76,23 @@ fun NodeCardRow(
                 onClick = null,
             )
         },
-        endActions = if (onEdit != null) {
+        endActions = if (onEdit != null || onMore != null) {
             {
-                IconButton(onClick = onEdit) {
-                    Icon(
-                        imageVector = COUIIcons.Edit,
-                        contentDescription = stringResource(R.string.edit),
-                    )
+                if (onMore != null) {
+                    IconButton(onClick = onMore) {
+                        Icon(
+                            imageVector = COUIIcons.More,
+                            contentDescription = null,
+                        )
+                    }
+                }
+                if (onEdit != null) {
+                    IconButton(onClick = onEdit) {
+                        Icon(
+                            imageVector = COUIIcons.Edit,
+                            contentDescription = stringResource(R.string.edit),
+                        )
+                    }
                 }
             }
         } else {

@@ -26,6 +26,7 @@ import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
 import io.github.suqi8.coui.kmp.icon.extended.Edit
+import io.github.suqi8.coui.kmp.icon.extended.Stopwatch
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
@@ -44,6 +45,7 @@ fun RouteProfilesPage(
     onEdit: (Long) -> Unit,
     onPerApp: () -> Unit,
     modifier: Modifier = Modifier,
+    onRouteTester: (Long) -> Unit = {},
 ) {
     val dataVersion = rememberDataVersion()
     val draftsRevision by RouteDrafts.revision.collectAsStateWithLifecycle()
@@ -59,6 +61,14 @@ fun RouteProfilesPage(
         modifier = modifier,
         onBack = onBack,
         wide = isWideWindow(),
+        actions = {
+            IconButton(onClick = { onRouteTester(0L) }) {
+                Icon(
+                    imageVector = COUIIcons.Stopwatch,
+                    contentDescription = stringResource(R.string.route_tester),
+                )
+            }
+        },
         floatingActionButton = {
             FloatingActionButton(onClick = { onEdit(0L) }) {
                 Icon(imageVector = COUIIcons.Add, contentDescription = stringResource(R.string.route_new))
@@ -139,6 +149,12 @@ fun RouteProfilesPage(
                                 // The radio switches the active profile; this opens the editor. Without it the
                                 // current profile's row did nothing and its rules could not be edited.
                                 endActions = {
+                                    IconButton(onClick = { onRouteTester(profile.id) }) {
+                                        Icon(
+                                            imageVector = COUIIcons.Stopwatch,
+                                            contentDescription = stringResource(R.string.route_tester),
+                                        )
+                                    }
                                     IconButton(onClick = { onEdit(profile.id) }) {
                                         Icon(
                                             imageVector = COUIIcons.Edit,

@@ -58,6 +58,8 @@ object CoreRuntime {
             basePath = app.filesDir.absolutePath
             workingPath = File(app.filesDir, WORKING_DIR).absolutePath
             tempPath = app.cacheDir.absolutePath
+            apkPath = app.applicationInfo.sourceDir
+            nativeLibraryDir = app.applicationInfo.nativeLibraryDir
             logMaxLines = LOG_QUEUE_LINES
             debug = BuildConfig.DEBUG
         })

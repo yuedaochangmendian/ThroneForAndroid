@@ -1,0 +1,22 @@
+//go:build !linux && !android
+
+package mobile
+
+import (
+	"os"
+
+	"github.com/sagernet/sing-box/adapter"
+	"github.com/sagernet/sing/common/control"
+)
+
+func createPlatformAutoRedirect(options adapter.AutoRedirectOptions) (adapter.AutoRedirectSession, error) {
+	return nil, os.ErrInvalid
+}
+
+func runAutoRedirectHelper(socketPath string) error {
+	return os.ErrInvalid
+}
+
+func platformAutoRedirectSupported() bool { return false }
+
+var _ = control.NewDefaultInterfaceFinder

@@ -2697,4 +2697,34 @@
     <string name="webdav_https_required">Invalid server URL: WebDAV requires https:// (plain http is refused)</string>
     <string name="webdav_https_prefix">Invalid server URL: must start with https://</string>
     <string name="webdav_invalid_url">Invalid server URL: %s</string>
+
+    <!-- COUI core outbound groups and Clash API mode -->
+    <string name="core_groups">Outbound groups</string>
+    <string name="clash_mode">Clash mode</string>
+    <string name="core_group_selected">Selected: %1$s</string>
+    <string name="core_group_test">Test group</string>
+    <string name="core_group_test_started">URL test started</string>
+    <string name="core_group_not_running">The core is not running.</string>
+    <string name="core_groups_empty">No outbound groups or Clash modes in the running configuration.</string>
+    <string name="root_page_title">Root capabilities</string>
+    <string name="root_section_title">Root (experimental)</string>
+    <string name="root_status_title">Root / Shizuku status</string>
+    <string name="root_status_probe">Tap to detect root and Shizuku rish</string>
+    <string name="root_status_root">Root (su, uid 0) available</string>
+    <string name="root_status_rish">Shizuku rish available — global HTTP proxy only</string>
+    <string name="root_status_none">No root (su) or Shizuku rish detected</string>
+    <string name="root_status_checking">Checking…</string>
+    <string name="root_global_proxy_title">Global HTTP proxy</string>
+    <string name="root_global_proxy_sum">Set Android global http_proxy to the mixed inbound via root or Shizuku rish, restored when the connection stops. Requires mixed inbound enabled and no inbound auth.</string>
+    <string name="root_auto_redirect_title">TUN auto_redirect (root)</string>
+    <string name="root_auto_redirect_sum">Experimental: use the uid 0 helper to install iptables/nfqueue redirection for VPN mode instead of routing through the TUN. Requires VPN service mode and real root (su).</string>
+    <string name="root_ebpf_title">Independent eBPF mode (root)</string>
+    <string name="root_ebpf_sum">Experimental: keep the normal core as a local mixed inbound and run the kernel eBPF inbound in a uid 0 helper. Needs root, kernel eBPF/cgroup v2 support and SELinux allowance; overrides VPN/TUN mode.</string>
+    <string name="root_restore_proxy_title">Restore global HTTP proxy</string>
+    <string name="root_restore_proxy_sum">Restore the previous system http_proxy value if this app applied it.</string>
+    <string name="root_restore_proxy_done">System HTTP proxy restored</string>
+    <string name="root_restore_proxy_none">No app-applied system HTTP proxy to restore</string>
+    <string name="root_note">Root features are experimental and off by default. Auto-redirect and eBPF require real root (su) and a compatible kernel; rish/Shizuku only works for the global HTTP proxy. Changing these switches stops a running connection; reconnect to apply.</string>
+    <string name="root_needs_restart">Connection stopped; reconnect to apply the root setting</string>
+    <string name="root_rish_path_sum">Optional rish script path (set root_rish_path); auto-detects /data/local/tmp/rish</string>
 </resources>

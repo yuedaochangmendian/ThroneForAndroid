@@ -35,6 +35,7 @@ import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.GridView
 import io.github.suqi8.coui.kmp.icon.extended.Info
+import io.github.suqi8.coui.kmp.icon.extended.Layers
 import io.github.suqi8.coui.kmp.icon.extended.Notes
 import io.github.suqi8.coui.kmp.icon.extended.Pause
 import io.github.suqi8.coui.kmp.icon.extended.Play
@@ -82,10 +83,15 @@ fun HomeGraphCard(onOpen: () -> Unit, modifier: Modifier = Modifier, active: Boo
  * result: :bg persists results to `ProxyEntity.latency` without bumping the Compose data version.
  */
 @Composable
-fun HomeStartCard(onStartRequest: () -> Unit, modifier: Modifier = Modifier) {
+fun HomeStartCard(
+    onStartRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    onOpenTestPanel: () -> Unit = {},
+) {
     val context = LocalContext.current
     val state = rememberServiceState()
     val dataVersion = rememberDataVersion()
+    val selectionVersion = rememberSelectionVersion()
     val testState by TestSessionClient.state.collectAsStateWithLifecycle()
 
     // A session publishes only through its own StateFlow (the database write does not bump
@@ -93,11 +99,11 @@ fun HomeStartCard(onStartRequest: () -> Unit, modifier: Modifier = Modifier) {
     var revision by remember { mutableIntStateOf(0) }
     LaunchedEffect(testState.session, testState.done, testState.running) { revision++ }
 
-    val selectedId = remember(dataVersion) { DataStore.selectedProxy }
-    val profile = remember(selectedId, dataVersion, revision) {
+    val selectedId = remember(dataVersion, selectionVersion) { DataStore.selectedProxy }
+    val profile = remember(selectedId, dataVersion, selectionVersion, revision) {
         runCatching { ProfileManager.getProfile(selectedId) }.getOrNull()
     }
-    val groupName = remember(dataVersion, revision) {
+    val groupName = remember(dataVersion, selectionVersion, revision) {
         runCatching { GroupRepo.current().displayName() }.getOrNull()
     }
     val title = profile?.displayName()?.takeIf { it.isNotBlank() } ?: groupName.orEmpty()
@@ -107,7 +113,9 @@ fun HomeStartCard(onStartRequest: () -> Unit, modifier: Modifier = Modifier) {
             // The running connection is measured through its own proxy outbound, the same path the
             // notification's test uses: a probe box would dial the node from scratch (cold DNS + TLS
             // under the whole budget) and report timeouts the live tunnel does not have.
-            state.canStop -> if (!TestSessionClient.startCurrent(TestSpec.KIND_URL)) {
+            state.canStop -> if (TestSessionClient.startCurrent(TestSpec.KIND_URL)) {
+                onOpenTestPanel()
+            } else {
                 Toast.makeText(context, R.string.test_panel_failure_busy, Toast.LENGTH_SHORT).show()
             }
 
@@ -116,7 +124,9 @@ fun HomeStartCard(onStartRequest: () -> Unit, modifier: Modifier = Modifier) {
             else -> {
                 val groupId = runCatching { ProfileManager.getProfile(selectedId)?.groupId ?: 0L }
                     .getOrDefault(0L)
-                if (!TestSessionClient.startProfiles(TestSpec.KIND_URL, listOf(selectedId), groupId)) {
+                if (TestSessionClient.startProfiles(TestSpec.KIND_URL, listOf(selectedId), groupId)) {
+                    onOpenTestPanel()
+                } else {
                     Toast.makeText(context, R.string.test_panel_failure_busy, Toast.LENGTH_SHORT).show()
                 }
             }
@@ -193,6 +203,7 @@ fun HomeToolsGrid(onTools: (ToolTarget) -> Unit, modifier: Modifier = Modifier) 
         ToolCell(R.string.menu_log, COUIIcons.Notes, ToolTarget.Logs),
         ToolCell(R.string.menu_dashboard, COUIIcons.GridView, ToolTarget.Dashboard),
         ToolCell(R.string.settings_diagnostics, COUIIcons.Info, ToolTarget.Diagnostics),
+        ToolCell(R.string.core_groups, COUIIcons.Layers, ToolTarget.CoreGroups),
     )
     Card(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(8.dp)) {

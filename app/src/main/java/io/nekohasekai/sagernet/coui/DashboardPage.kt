@@ -54,8 +54,13 @@ fun DashboardPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         wide = isWideWindow(),
     ) { scope ->
         var port by remember { mutableStateOf<Int?>(null) }
-        LaunchedEffect(Unit) {
-            port = withContext(Dispatchers.IO) { DataStore.coreBoxApiPort }
+        var attempt by remember { mutableIntStateOf(0) }
+        // The core may move its API port when it starts (BoxInstance.buildConfig); read the saved port again
+        // on every connection and retry instead of freezing the first composition's value.
+        LaunchedEffect(state.connected, attempt) {
+            if (state.connected) {
+                port = withContext(Dispatchers.IO) { DataStore.coreBoxApiPort }
+            }
         }
         val contentModifier = Modifier.fillMaxSize().padding(scope.contentPadding)
         val currentPort = port
@@ -80,22 +85,29 @@ fun DashboardPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 modifier = contentModifier,
             )
         } else {
-            DashboardPanel(port = currentPort, modifier = contentModifier)
+            DashboardPanel(
+                port = currentPort,
+                attempt = attempt,
+                onRetry = { attempt++ },
+                modifier = contentModifier,
+            )
         }
     }
 }
 
 /** The WebView, once the bundled panel is unpacked, the secret loaded off-main and there is a page to serve. */
 @Composable
-private fun DashboardPanel(port: Int, modifier: Modifier) {
+private fun DashboardPanel(port: Int, attempt: Int, onRetry: () -> Unit, modifier: Modifier) {
     // Unpacking is ~46 files on the first open of an install: never on the main thread, and the
     // install is idempotent (a stamp keeps it a no-op afterwards). The API secret may be generated
     // on first read (and saved), so it is read on the same background pass, never in composition.
     var installed by remember { mutableStateOf(false) }
     var secret by remember { mutableStateOf<String?>(null) }
-    var attempt by remember { mutableIntStateOf(0) }
-    LaunchedEffect(attempt) {
+    val origin = remember(port) { "http://127.0.0.1:$port" }
+    val failure = remember(origin) { mutableStateOf<DashboardFailure?>(null) }
+    LaunchedEffect(attempt, port) {
         installed = false
+        failure.value = null
         val loaded = withContext(Dispatchers.IO) {
             SingBoxDashboard.install()
             DataStore.coreBoxApiSecret
@@ -112,8 +124,6 @@ private fun DashboardPanel(port: Int, modifier: Modifier) {
         )
         return
     }
-    val origin = remember(port) { "http://127.0.0.1:$port" }
-    val failure = remember(origin) { mutableStateOf<DashboardFailure?>(null) }
     val current = failure.value
     if (current != null) {
         val retryable = current != DashboardFailure.WebViewUnavailable
@@ -130,7 +140,7 @@ private fun DashboardPanel(port: Int, modifier: Modifier) {
                 {
                     failure.value = null
                     installed = false
-                    attempt++
+                    onRetry()
                 }
             } else {
                 null

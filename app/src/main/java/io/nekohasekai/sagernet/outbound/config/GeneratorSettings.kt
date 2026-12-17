@@ -40,8 +40,10 @@ data class GeneratorSettings(
     val customInboundJson: String = "",
 
     // ---- tun (only in VPN mode)
-    /** spmode_vpn (SettingsRepo.h:48) <- DataStore.serviceMode == Key.MODE_VPN. */
+    /** spmode_vpn (SettingsRepo.h:48) <- DataStore.serviceMode == Key.MODE_VPN (disabled in root eBPF mode). */
     val vpnMode: Boolean = false,
+    /** Experimental root-only TUN auto_redirect (uid 0 helper, Linux netfilter; off by default). */
+    val autoRedirect: Boolean = false,
     /** vpn_mtu (SettingsRepo.h:236). */
     val tunMtu: Int = 9000,
     /** vpn_strict_route (SettingsRepo.h:222-231); always true on Android (no setting). */

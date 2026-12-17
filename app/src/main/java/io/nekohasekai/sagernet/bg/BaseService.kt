@@ -26,6 +26,8 @@ import io.nekohasekai.sagernet.database.ProfileOrder
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.ktx.*
+import io.nekohasekai.sagernet.outbound.json.JsonArray
+import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.utils.DefaultNetworkListener
 import io.nekohasekai.sagernet.utils.PlatformNotifications
@@ -277,6 +279,88 @@ class BaseService {
 
         override fun liveStats(session: Long, afterSerial: Long): LiveStatsBatch = LiveStatsRecorder.batch(session, afterSerial)
 
+        private fun runningBox(): Instance? = data?.takeIf { it.state.connected }?.proxy?.boxOrNull
+
+        override fun outboundGroups(): String {
+            val box = runningBox()
+                ?: return jsonObjectOf("groups" to JsonArray(), "error" to "not running").toCompact()
+            return try {
+                val groups = JsonArray()
+                val iter = box.groups()
+                while (iter.hasNext()) {
+                    val group = iter.next() ?: continue
+                    val items = JsonArray()
+                    val itemIter = group.getItems()
+                    while (itemIter.hasNext()) {
+                        val item = itemIter.next() ?: continue
+                        items.add(jsonObjectOf(
+                            "tag" to item.getTag(),
+                            "type" to item.getType(),
+                            "url_test_time" to item.getURLTestTime(),
+                            "url_test_delay" to item.getURLTestDelay().toInt(),
+                        ))
+                    }
+                    groups.add(jsonObjectOf(
+                        "tag" to group.getTag(),
+                        "type" to group.getType(),
+                        "selectable" to group.getSelectable(),
+                        "selected" to group.getSelected(),
+                        "is_expand" to group.getIsExpand(),
+                        "items" to items,
+                    ))
+                }
+                jsonObjectOf("groups" to groups, "error" to "").toCompact()
+            } catch (e: Throwable) {
+                jsonObjectOf("groups" to JsonArray(), "error" to e.readableMessage).toCompact()
+            }
+        }
+
+        override fun selectOutbound(groupTag: String?, outboundTag: String?): String = try {
+            val box = runningBox() ?: error("not running")
+            box.selectOutbound(groupTag.orEmpty(), outboundTag.orEmpty())
+            ""
+        } catch (e: Throwable) {
+            e.readableMessage
+        }
+
+        override fun urlTestGroup(groupTag: String?): String = try {
+            val box = runningBox() ?: error("not running")
+            box.urlTestGroup(groupTag.orEmpty())
+            ""
+        } catch (e: Throwable) {
+            e.readableMessage
+        }
+
+        override fun clashModeState(): String {
+            val box = runningBox()
+                ?: return jsonObjectOf("mode" to "", "modes" to JsonArray(), "error" to "not running").toCompact()
+            return try {
+                val modes = JsonArray()
+                val iter = box.clashModeList()
+                while (iter.hasNext()) {
+                    val mode = iter.next() ?: continue
+                    modes.add(mode)
+                }
+                jsonObjectOf("mode" to box.clashMode().orEmpty(), "modes" to modes, "error" to "").toCompact()
+            } catch (e: Throwable) {
+                jsonObjectOf("mode" to "", "modes" to JsonArray(), "error" to e.readableMessage).toCompact()
+            }
+        }
+
+        override fun setClashMode(mode: String?): String = try {
+            val box = runningBox() ?: error("not running")
+            box.setClashMode(mode.orEmpty())
+            ""
+        } catch (e: Throwable) {
+            e.readableMessage
+        }
+
+        override fun queryOutboundStats(tag: String?, direction: String?): Long = try {
+            runningBox()?.queryOutboundStats(tag.orEmpty(), direction.orEmpty()) ?: 0L
+        } catch (e: Throwable) {
+            0L
+        }
+
         /** A screen of the app is in the foreground: MainActivity between onStart and onStop. */
         fun uiForeground(): Boolean = callbackIds.values.any {
             it == SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND
@@ -383,6 +467,13 @@ class BaseService {
                 "ServiceLifecycleTrace serviceId=$serviceId proxyId=$proxyId " +
                     "profileId=${proxy?.profile?.id ?: -1L} stage=kill begin"
             )
+            try {
+                // Root helper (eBPF) forwards through the mixed inbound and the global proxy points at it:
+                // tear both down before the core closes, and restore the system HTTP proxy.
+                withContext(Dispatchers.IO) { io.nekohasekai.sagernet.root.RootRuntime.onServiceStopping() }
+            } catch (error: Throwable) {
+                recordCleanupFailure("root-runtime-stop", error)
+            }
             try {
                 data.wifiMonitor?.stop()
             } catch (error: Throwable) {
@@ -621,6 +712,9 @@ class BaseService {
 
         suspend fun lateInit() {
             data.notification?.postConnected()
+            // After the core is connected and the mixed inbound listens: start the root eBPF helper and/or apply
+            // the global HTTP proxy. Failures propagate to startRunner's failRunner so the user sees why.
+            withContext(Dispatchers.IO) { io.nekohasekai.sagernet.root.RootRuntime.onServiceConnected() }
         }
 
         /** Wi-Fi rules (route, DNS or rule-set ones) need location access and a fresh Wi-Fi state on roaming. */

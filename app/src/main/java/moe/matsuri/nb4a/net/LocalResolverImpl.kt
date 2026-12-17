@@ -4,6 +4,7 @@ import android.net.DnsResolver
 import android.os.Build
 import android.os.CancellationSignal
 import android.system.ErrnoException
+import android.system.OsConstants
 import androidx.annotation.RequiresApi
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.ktx.Logs
@@ -27,6 +28,14 @@ object LocalResolverImpl : LocalDNSTransport {
 
     @RequiresApi(Build.VERSION_CODES.Q)
     override fun exchange(ctx: ExchangeContext, message: ByteArray) {
+        // When the app has no underlying network (startup/transition) DnsResolver.rawQuery throws and never
+        // invokes its callback, which used to leave done.await() blocked forever with the query goroutine stuck.
+        val network = SagerNet.underlyingNetwork
+        if (network == null) {
+            Logs.w("LocalResolverImpl: no underlying network")
+            ctx.errnoCode(OsConstants.ENETUNREACH)
+            return
+        }
         val signal = CancellationSignal()
         val done = CountDownLatch(1)
         // A cancelled DnsResolver query never calls back, so the cancellation releases the wait itself.
@@ -51,25 +60,34 @@ object LocalResolverImpl : LocalDNSTransport {
                 done.countDown()
             }
         }
-        DnsResolver.getInstance().rawQuery(
-            SagerNet.underlyingNetwork,
-            message,
-            DnsResolver.FLAG_NO_RETRY,
-            Dispatchers.IO.asExecutor(),
-            signal,
-            callback
-        )
+        try {
+            DnsResolver.getInstance().rawQuery(
+                network,
+                message,
+                DnsResolver.FLAG_NO_RETRY,
+                Dispatchers.IO.asExecutor(),
+                signal,
+                callback
+            )
+        } catch (e: Throwable) {
+            Logs.w(e)
+            ctx.errnoCode(OsConstants.ENETUNREACH)
+            done.countDown()
+            return
+        }
         done.await()
     }
 
     /** Only below API 29, where [raw] is false. */
     override fun lookup(ctx: ExchangeContext, network: String, domain: String) {
+        val boundNetwork = SagerNet.underlyingNetwork
+        if (boundNetwork == null) {
+            ctx.errnoCode(OsConstants.ENETUNREACH)
+            return
+        }
         try {
-            val answer = try {
-                SagerNet.underlyingNetwork?.getAllByName(domain)
-            } catch (e: UnknownHostException) {
-                null
-            } ?: InetAddress.getAllByName(domain)
+            // Query only the underlying network; InetAddress.getAllByName would use the VPN network and loop.
+            val answer = boundNetwork.getAllByName(domain)
             ctx.success(answer.mapNotNull { it.hostAddress }.joinToString("\n"))
         } catch (e: UnknownHostException) {
             ctx.errorCode(RCODE_NXDOMAIN)

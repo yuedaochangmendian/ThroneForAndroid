@@ -39,9 +39,10 @@ type LocalDNSTransport interface {
 	Exchange(ctx *ExchangeContext, message []byte) error
 }
 
-// `local` asks the default network's DNS servers itself, as sing-box does on Linux and Windows. Android's
-// resolver also applies Private DNS, which stalls every lookup when its server is unreachable without the
-// VPN, so it only answers for a network that lists no DNS server.
+// `local` asks Android's bound network resolver first (so Private DNS / DoT and the network's DNS policy are
+// honored), then falls back to raw UDP/53 to the default network's listed servers when the platform resolver
+// is unavailable or fails. A null underlying network is reported quickly by the Kotlin resolver instead of
+// blocking the query until its context expires.
 type platformTransport struct {
 	dns.TransportAdapter
 	ctx               context.Context
@@ -138,22 +139,42 @@ func (p *platformTransport) Exchange(ctx context.Context, message *mDNS.Msg) (*m
 	if localResponse != nil {
 		return localResponse, nil
 	}
-	serverSet, err := p.networkServers()
-	if err != nil {
-		return nil, err
-	}
 	var (
-		response *mDNS.Msg
-		servers  string
+		response    *mDNS.Msg
+		err         error
+		platformErr error
+		servers     string
 	)
+	var rcodeError dns.RcodeError
+	if p.iif != nil {
+		response, err = p.exchangePlatform(ctx, message)
+		if err == nil {
+			return response, nil
+		}
+		if errors.Is(err, context.Canceled) || errors.As(err, &rcodeError) {
+			return nil, err
+		}
+		platformErr = err
+	}
+	serverSet, serverErr := p.networkServers()
+	if serverErr != nil {
+		if platformErr != nil {
+			serverErr = E.Errors(platformErr, serverErr)
+		}
+		return nil, &localDNSError{servers: servers, err: serverErr}
+	}
 	if serverSet != nil {
 		servers = strings.Join(serverSet.servers, ", ")
 		response, err = serverSet.exchange(ctx, message)
-	} else {
-		response, err = p.exchangePlatform(ctx, message)
+	} else if platformErr != nil {
+		err = platformErr
+	} else if p.iif == nil {
+		err = E.New("no local DNS resolver")
 	}
-	var rcodeError dns.RcodeError
 	if err != nil && !errors.Is(err, context.Canceled) && !errors.As(err, &rcodeError) {
+		if platformErr != nil && serverSet != nil {
+			err = E.Errors(platformErr, err)
+		}
 		return nil, &localDNSError{servers: servers, err: err}
 	}
 	return response, err

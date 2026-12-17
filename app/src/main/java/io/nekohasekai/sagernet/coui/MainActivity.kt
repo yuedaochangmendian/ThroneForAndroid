@@ -521,6 +521,7 @@ class MainActivity : FragmentActivity() {
                                     ToolTarget.Dashboard -> Route.Dashboard
                                     ToolTarget.Diagnostics -> Route.Diagnostics
                                     ToolTarget.Update -> Route.Update
+                                    ToolTarget.CoreGroups -> Route.CoreGroups
                                 }
                             )
                         },
@@ -539,6 +540,7 @@ class MainActivity : FragmentActivity() {
                                     SettingsTarget.Subscriptions -> Route.Subscriptions
                                     SettingsTarget.Core -> Route.Core
                                     SettingsTarget.Warp -> Route.Warp
+                                    SettingsTarget.Root -> Route.Root
                                     SettingsTarget.Backup -> Route.Backup
                                     SettingsTarget.WebDav -> Route.WebDav
                                     SettingsTarget.About -> Route.About
@@ -554,6 +556,8 @@ class MainActivity : FragmentActivity() {
                         onScan = { nav.push(Route.Scanner) },
                         onEditGroup = { groupId -> nav.push(Route.GroupEdit(groupId)) },
                         onAddSubscription = { pendingAddSubscription = true },
+                        onOpenTestPanel = { nav.push(Route.TestPanel) },
+                        onOpenServiceChecks = { nav.push(Route.ServiceChecks) },
                         vpnDenied = vpnDenied,
                         onDismissVpnDenied = { vpnDenied = false },
                     )
@@ -605,6 +609,8 @@ class MainActivity : FragmentActivity() {
                         onImportUrl = { pendingImportUrl = true },
                         onImportFile = { importFile.launch(arrayOf("*/*")) },
                         onScan = { nav.push(Route.Scanner) },
+                        onOpenTestPanel = { nav.push(Route.TestPanel) },
+                        onOpenServiceChecks = { nav.push(Route.ServiceChecks) },
                     )
                 }
                 entry<Route.Scanner> {
@@ -627,13 +633,25 @@ class MainActivity : FragmentActivity() {
                 entry<Route.Graphs> { GraphsPage(onBack = { nav.pop() }) }
                 entry<Route.Logs> { LogsPage(onBack = { nav.pop() }) }
                 entry<Route.Dashboard> { DashboardPage(onBack = { nav.pop() }) }
+                entry<Route.Root> { RootPage(onBack = { nav.pop() }) }
                 entry<Route.Diagnostics> { DiagnosticsPage(onBack = { nav.pop() }) }
                 entry<Route.Update> { UpdatePage(onBack = { nav.pop() }) }
+                entry<Route.CoreGroups> { CoreGroupsPage(onBack = { nav.pop() }) }
+                entry<Route.ServiceChecks> { ServiceChecksPage(onBack = { nav.pop() }) }
+                entry<Route.TestPanel> { TestPanelPage(onBack = { nav.pop() }) }
+                entry<Route.RouteTester> { route ->
+                    RouteTesterPage(
+                        routeId = route.routeId,
+                        useDraft = route.useDraft,
+                        onBack = { nav.pop() },
+                    )
+                }
                 entry<Route.RouteProfiles> {
                     RouteProfilesPage(
                         onBack = { nav.pop() },
                         onEdit = { nav.push(Route.RouteEdit(it)) },
                         onPerApp = { nav.push(Route.PerApp) },
+                        onRouteTester = { routeId -> nav.push(Route.RouteTester(routeId, useDraft = false)) },
                     )
                 }
                 entry<Route.RouteEdit> { route ->
@@ -642,6 +660,7 @@ class MainActivity : FragmentActivity() {
                         onBack = { nav.pop() },
                         onSaved = { nav.pop() },
                         onEditRule = { index -> nav.push(Route.RouteRuleEdit(route.routeId, index)) },
+                        onRouteTester = { nav.push(Route.RouteTester(route.routeId, useDraft = true)) },
                     )
                 }
                 entry<Route.RouteRuleEdit> { route ->
@@ -970,6 +989,11 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun launchConnect() {
+        // Root eBPF mode runs the core as ProxyService; there is no VPN consent to request.
+        if (DataStore.rootEbpf) {
+            SagerNet.startService()
+            return
+        }
         try {
             vpnConnect.launch(null)
         } catch (_: ActivityNotFoundException) {
@@ -1322,7 +1346,7 @@ class MainActivity : FragmentActivity() {
             "dnsAdvanced" -> nav.push(Route.DnsAdvanced)
             "dnsRouteOverride" -> nav.push(Route.RouteProfiles)
             "routeProfiles", "currentRouteProfile" -> nav.push(Route.RouteProfiles)
-            "service_check_services" -> io.nekohasekai.sagernet.ui.test.ServiceCheckSelector.show(this)
+            "service_check_services" -> nav.push(Route.ServiceChecks)
             "tunRestoreRanges" -> {
                 SettingsRegistry.VPN_PRIVATE_RANGES.write(
                     DataStore.configurationStore,

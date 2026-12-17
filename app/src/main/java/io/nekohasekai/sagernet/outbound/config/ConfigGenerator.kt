@@ -608,6 +608,7 @@ class ConfigGenerator @JvmOverloads constructor(
         tun["tag"] = Tags.TUN_IN
         tun["type"] = "tun"
         tun["auto_route"] = true
+        if (settings.autoRedirect) tun["auto_redirect"] = true
         tun["mtu"] = settings.tunMtu
         tun["strict_route"] = settings.tunStrictRoute
         state.tunIPv4Cidr = settings.tunIPv4Cidr
@@ -625,12 +626,26 @@ class ConfigGenerator @JvmOverloads constructor(
         }
         // ProxyInfo carries no credentials: apps would only get 407 from a mixed inbound with users.
         if (settings.mixedInboundEnabled && settings.httpProxyEnabled && !settings.mixedAuth) {
-            val httpProxy = jsonObjectOf("enabled" to true, "server" to "127.0.0.1", "server_port" to settings.mixedPort)
-            val bypass = JsonValues.stringArray(settings.httpProxyBypassDomains.map { it.trim() })
+            // The system proxy must point at an address the mixed inbound actually listens on. A wildcard listens
+            // on loopback too, while a concrete LAN address only listens there (and is excluded from the tun below).
+            val httpProxy = jsonObjectOf("enabled" to true, "server" to httpProxyHost(), "server_port" to settings.mixedPort)
+            val bypass = JsonValues.stringArray(settings.httpProxyBypassDomains.map { it.trim() }.filter { it.isNotEmpty() }.distinct())
             if (bypass.isNotEmpty()) httpProxy["bypass_domain"] = bypass
             tun["platform"] = jsonObjectOf("http_proxy" to httpProxy)
         }
         return tun
+    }
+
+    /** The mixed inbound's listen host as an address a client on this device can connect to. */
+    private fun httpProxyHost(): String {
+        val listen = settings.mixedListen.trim().removePrefix("[").removeSuffix("]")
+        if (listen.isEmpty() || listen == "0.0.0.0" || listen == "::" || listen == "localhost") return "127.0.0.1"
+        return listen
+    }
+
+    private fun isLoopbackHost(host: String): Boolean {
+        val h = host.trim().removePrefix("[").removeSuffix("]")
+        return h.isEmpty() || h == "localhost" || h == "::1" || h.startsWith("127.")
     }
 
     /**
@@ -641,26 +656,39 @@ class ConfigGenerator @JvmOverloads constructor(
      */
     private fun routeExcludeAddresses(state: BuildState): List<String> {
         val pre = state.prerequisites
-        var excluded: List<String> = ArrayList<String>().apply {
-            if (settings.bypassLan) {
-                add("127.0.0.0/8")
-                add("255.255.255.255/32")
-                addAll(pre.bypassedPrivateRanges)
-            }
-            // The kill switch lets nothing out around the tun and the core, so direct IPs reach the direct outbound (#2100).
-            if (settings.enableTunRouting && !settings.killSwitch) {
-                // The route rule drops a bare IPv6's zone (Prefixable), so the exclusion must too; anything unparsable fails that rule anyway.
-                for (item in pre.directIpCidrs) {
-                    var text = item.trim()
-                    val zone = text.indexOf('%')
-                    if (zone > 0 && text.substring(0, zone).contains(':') && !text.contains('/')) text = text.substring(0, zone)
-                    DnsServers.routeExcludePrefix(text).takeIf { it.isNotEmpty() }?.let { add(it) }
-                }
+        val excluded = ArrayList<String>()
+        fun addExcluded(prefix: String) {
+            if (prefix.isEmpty() || prefix in excluded) return
+            // A tun without an IPv6 address has no IPv6 routes; IPv6 exclude prefixes would be rejected or meaningless.
+            if (!settings.ipv6Enabled && prefix.contains(':')) return
+            excluded.add(prefix)
+        }
+        if (settings.bypassLan) {
+            addExcluded("127.0.0.0/8")
+            addExcluded("255.255.255.255/32")
+            pre.bypassedPrivateRanges.forEach(::addExcluded)
+        }
+        // The kill switch lets nothing out around the tun and the core, so direct IPs reach the direct outbound (#2100).
+        if (settings.enableTunRouting && !settings.killSwitch) {
+            // The route rule drops a bare IPv6's zone (Prefixable), so the exclusion must too; anything unparsable fails that rule anyway.
+            for (item in pre.directIpCidrs) {
+                var text = item.trim()
+                val zone = text.indexOf('%')
+                if (zone > 0 && text.substring(0, zone).contains(':') && !text.contains('/')) text = text.substring(0, zone)
+                addExcluded(DnsServers.routeExcludePrefix(text))
             }
         }
-        excluded = Cidrs.subtract(excluded, settings.tunIPv4Cidr)
-        if (settings.ipv6Enabled) excluded = Cidrs.subtract(excluded, settings.tunIPv6Cidr)
-        return excluded
+        // A concrete mixed-inbound LAN address is the VPN's HTTP proxy target; never route it into the tun (loop).
+        if (settings.mixedInboundEnabled && settings.httpProxyEnabled && !settings.mixedAuth) {
+            val host = httpProxyHost()
+            if (!isLoopbackHost(host)) {
+                addExcluded(DnsServers.routeExcludePrefix(host))
+            }
+        }
+        var result: List<String> = excluded
+        result = Cidrs.subtract(result, settings.tunIPv4Cidr)
+        if (settings.ipv6Enabled) result = Cidrs.subtract(result, settings.tunIPv6Cidr)
+        return result
     }
 
     /**
@@ -894,11 +922,14 @@ class ConfigGenerator @JvmOverloads constructor(
      * while the tun has no IPv6 address: Android then keeps VPN apps off IPv6, and A-less answers would cut them off.
      */
     private fun appFamilyGuard(state: BuildState): JsonObject? {
-        if (state.forTest || settings.fakeDns) return null
-        val dropped = when (settings.resolveDomainStrategy) {
-            "ipv4_only" -> "AAAA"
-            "ipv6_only" -> if (settings.vpnMode && !settings.ipv6Enabled) return null else "A"
-            else -> return null
+        if (state.forTest) return null
+        val noV6Tunnel = settings.vpnMode && !settings.ipv6Enabled
+        val dropped = when {
+            settings.fakeDns -> if (noV6Tunnel) "AAAA" else return null
+            settings.resolveDomainStrategy == "ipv4_only" -> "AAAA"
+            settings.resolveDomainStrategy == "ipv6_only" -> if (noV6Tunnel) return null else "A"
+            // A VPN without an IPv6 address cannot carry IPv6: stop handing apps AAAA records they can only time out on.
+            else -> if (noV6Tunnel) "AAAA" else return null
         }
         return jsonObjectOf(
             "inbound" to JsonArray.of(Tags.DNS_IN, Tags.MIXED_IN, Tags.TUN_IN),

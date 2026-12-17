@@ -94,7 +94,10 @@ fun ProfileSelectPage(
             profilesLoaded = true
             return@LaunchedEffect
         }
-        profilesLoaded = false
+        // Keep the existing rows mounted while reloading the same group: swapping the list for a
+        // loading item shortens the LazyColumn and resets its scroll position to the top.
+        val sameGroup = profilesGroupId == gid
+        if (!sameGroup) profilesLoaded = false
         val loaded = withContext(Dispatchers.IO) {
             runCatching { ProfileManager.members(gid) }
         }
@@ -105,10 +108,11 @@ fun ProfileSelectPage(
                 profilesLoaded = true
                 if (loadError != null) loadError = null
             }.onFailure { e ->
-                if (profilesGroupId != gid) {
+                if (!sameGroup) {
                     profiles = emptyList()
                     profilesGroupId = gid
                 }
+                profilesLoaded = true
                 loadError = e.readableMessage
             }
         }

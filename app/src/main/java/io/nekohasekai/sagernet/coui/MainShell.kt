@@ -83,6 +83,8 @@ fun MainShell(
     onEditGroup: (Long) -> Unit,
     onAddSubscription: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenTestPanel: () -> Unit = {},
+    onOpenServiceChecks: () -> Unit = {},
     vpnDenied: Boolean = false,
     onDismissVpnDenied: () -> Unit = {},
 ) {
@@ -153,6 +155,7 @@ fun MainShell(
                         ShellTab.Home -> HomeTabPage(
                             onTools = onTools,
                             onStartRequest = onStartRequest,
+                            onOpenTestPanel = onOpenTestPanel,
                             vpnDenied = vpnDenied,
                             onDismissVpnDenied = onDismissVpnDenied,
                             bottomInset = bottomInset,
@@ -169,6 +172,8 @@ fun MainShell(
                             onScan = onScan,
                             bottomInset = bottomInset,
                             onBackdrop = onBackdrop,
+                            onOpenTestPanel = onOpenTestPanel,
+                            onOpenServiceChecks = onOpenServiceChecks,
                         )
                         ShellTab.Subscriptions -> SubscriptionsPage(
                             onEditGroup = onEditGroup,

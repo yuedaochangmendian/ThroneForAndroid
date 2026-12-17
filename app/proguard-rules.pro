@@ -10,6 +10,9 @@
 }
 # gomobile interfaces are invoked from native code through JNI/proxies
 -keep class * implements io.throneproj.mobile.** { *; }
+-keep class io.throneproj.mobile.** { *; }
+# Loaded by name from app_process as the uid 0 helper.
+-keep class io.nekohasekai.sagernet.root.RootHelper { *; }
 # WorkManager instantiates workers reflectively
 -keepclassmembers class * extends androidx.work.ListenableWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);

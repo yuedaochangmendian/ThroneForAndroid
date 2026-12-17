@@ -173,9 +173,15 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var inboundPass by SettingsRegistry.INBOUND_PASS
     var customInbound by SettingsRegistry.CUSTOM_INBOUND
 
-    /** disable_mixed_inbound only applies in VPN mode: the proxy-only service mode needs the mixed inbound. */
+    /** disable_mixed_inbound only applies in VPN mode: proxy-only and root eBPF modes need the mixed inbound. */
     val mixedInboundDisabled: Boolean
-        get() = disableMixedInbound && serviceMode == Key.MODE_VPN
+        get() = disableMixedInbound && serviceMode == Key.MODE_VPN && !rootEbpf
+
+    // root (experimental)
+    var rootGlobalProxy by SettingsRegistry.ROOT_GLOBAL_PROXY
+    var rootAutoRedirect by SettingsRegistry.ROOT_AUTO_REDIRECT
+    var rootEbpf by SettingsRegistry.ROOT_EBPF
+    var rootRishPath by SettingsRegistry.ROOT_RISH_PATH
 
     /** inbound_address is anything but a loopback address (the desktop's "Allow other devices to connect"). */
     val allowLanAccess: Boolean

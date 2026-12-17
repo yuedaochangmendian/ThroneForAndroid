@@ -70,6 +70,16 @@ registration and endpoint finder, scan tools, subscription domain resolution and
 profiles are backed up and removed on the first launch after upgrading; see the `2.1.1-coui.12` entry in
 [CHANGELOG.md](CHANGELOG.md) for the upgrade and backup details.
 
+## Root capabilities (experimental)
+
+Settings → **Root capabilities** offers three opt-in, default-off features:
+
+- **Global HTTP proxy**: sets Android's global `http_proxy` to the mixed inbound through root `su` or Shizuku `rish`, and restores the previous value when the connection stops.
+- **TUN auto_redirect**: requires VPN mode and real root (`su`, uid 0); a separate uid 0 helper installs the netfilter redirection rules.
+- **Independent eBPF mode**: requires real root and a compatible kernel (eBPF/cgroup v2 and SELinux allowance); the normal core stays proxy-only and a uid 0 helper runs the eBPF inbound.
+
+`rish`/Shizuku only works for the global HTTP proxy; `auto_redirect` and eBPF require uid 0. These modes are experimental and have not been validated on every device.
+
 ## Subscription formats
 
 Share links, sing-box JSON configs, v2rayN links, and limited Shadowsocks and Clash formats are supported.

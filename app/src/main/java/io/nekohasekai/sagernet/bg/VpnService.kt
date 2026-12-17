@@ -188,8 +188,12 @@ class VpnService : BaseVpnService(),
             .setSession(getString(R.string.app_name))
             .setMtu(options.getMTU())
 
-        options.getInet4Address().forEach { builder.addAddress(it.address(), it.prefix()) }
-        options.getInet6Address().forEach { builder.addAddress(it.address(), it.prefix()) }
+        val inet4Addresses = options.getInet4Address().toList()
+        val inet6Addresses = options.getInet6Address().toList()
+        inet4Addresses.forEach { builder.addAddress(it.address(), it.prefix()) }
+        inet6Addresses.forEach { builder.addAddress(it.address(), it.prefix()) }
+        val hasInet4 = inet4Addresses.isNotEmpty()
+        val hasInet6 = inet6Addresses.isNotEmpty()
 
         if (options.getAutoRoute()) {
             if (options.getDNSMode().value != Mobile.DNSModeDisabled) {
@@ -202,38 +206,45 @@ class VpnService : BaseVpnService(),
                 val inet4RouteAddress = options.getInet4RouteAddress()
                 if (inet4RouteAddress.hasNext()) {
                     inet4RouteAddress.forEach { builder.addRoute(it.address(), it.prefix()) }
-                } else if (options.getInet4Address().hasNext()) {
+                } else if (hasInet4) {
                     builder.addRoute("0.0.0.0", 0)
                 }
                 val inet6RouteAddress = options.getInet6RouteAddress()
-                if (inet6RouteAddress.hasNext()) {
+                if (hasInet6 && inet6RouteAddress.hasNext()) {
                     inet6RouteAddress.forEach { builder.addRoute(it.address(), it.prefix()) }
-                } else if (options.getInet6Address().hasNext()) {
+                } else if (hasInet6) {
                     builder.addRoute("::", 0)
                 }
                 // Builder.check rejects a loopback prefix ("Bad address"), and loopback never enters the tun anyway.
+                // An exclude prefix of a family the tun does not configure is rejected by Builder.check on some OEMs.
                 options.getInet4RouteExcludeAddress().forEach {
                     val address = InetAddress.getByName(it.address())
                     if (!address.isLoopbackAddress) builder.excludeRoute(IpPrefix(address, it.prefix()))
                 }
-                options.getInet6RouteExcludeAddress().forEach {
-                    val address = InetAddress.getByName(it.address())
-                    if (!address.isLoopbackAddress) builder.excludeRoute(IpPrefix(address, it.prefix()))
+                if (hasInet6) {
+                    options.getInet6RouteExcludeAddress().forEach {
+                        val address = InetAddress.getByName(it.address())
+                        if (!address.isLoopbackAddress) builder.excludeRoute(IpPrefix(address, it.prefix()))
+                    }
                 }
             } else {
                 // Builder.excludeRoute only exists from API 33; below that the core pre-splits
                 // "everything minus the excludes" into plain ranges that replace the default routes.
                 options.getInet4RouteRange().forEach { builder.addRoute(it.address(), it.prefix()) }
-                options.getInet6RouteRange().forEach { builder.addRoute(it.address(), it.prefix()) }
+                if (hasInet6) options.getInet6RouteRange().forEach { builder.addRoute(it.address(), it.prefix()) }
             }
         }
 
         // Without the mixed inbound the app's own proxied requests (subscriptions, downloads) count on the tun
         // carrying them, so the per-app lists never leave this app outside (HTTPRequestHelper RequestUsesMixedInbound).
+        // Android rejects a Builder that carries both allowed and disallowed packages; include wins instead of
+        // crashing at establish() for a custom tun config that has both.
         val keepSelf = DataStore.mixedInboundDisabled
-        val includePackage = options.getIncludePackage()
-        if (includePackage.hasNext()) {
-            val added = includePackage.toList().count {
+        val includePackages = options.getIncludePackage().toList()
+        val excludePackages = options.getExcludePackage().toList()
+        if (includePackages.isNotEmpty()) {
+            if (excludePackages.isNotEmpty()) Logs.w("VPN: include_package and exclude_package are both set; ignoring exclude_package")
+            val added = includePackages.count {
                 try {
                     builder.addAllowedApplication(it)
                     true
@@ -243,10 +254,8 @@ class VpnService : BaseVpnService(),
             }
             // None of the chosen apps is installed: an empty allow list would capture every app instead of none.
             if (added == 0 || keepSelf) builder.addAllowedApplication(packageName)
-        }
-        val excludePackage = options.getExcludePackage()
-        if (excludePackage.hasNext()) {
-            excludePackage.toList().forEach {
+        } else if (excludePackages.isNotEmpty()) {
+            excludePackages.forEach {
                 if (keepSelf && it == packageName) return@forEach
                 try {
                     builder.addDisallowedApplication(it)
@@ -256,13 +265,20 @@ class VpnService : BaseVpnService(),
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && options.isHTTPProxyEnabled()) {
-            builder.setHttpProxy(
-                ProxyInfo.buildDirectProxy(
-                    options.getHTTPProxyServer(),
-                    options.getHTTPProxyServerPort(),
-                    options.getHTTPProxyBypassDomain().toList().filter { it.isNotBlank() },
+            val proxyServer = options.getHTTPProxyServer().trim().removePrefix("[").removeSuffix("]")
+            val proxyPort = options.getHTTPProxyServerPort()
+            if (proxyServer.isNotEmpty() && proxyPort in 1..65535) {
+                builder.setHttpProxy(
+                    ProxyInfo.buildDirectProxy(
+                        proxyServer,
+                        proxyPort,
+                        options.getHTTPProxyBypassDomain().toList()
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct(),
+                    )
                 )
-            )
+            }
         }
 
         // Apps may then bind sockets to the underlying network themselves; FCM does this for its push channel.
@@ -311,6 +327,12 @@ private inline fun RoutePrefixIterator.forEach(block: (RoutePrefix) -> Unit) {
 
 private fun StringIterator.toList(): List<String> {
     val values = ArrayList<String>()
+    while (hasNext()) values.add(next())
+    return values
+}
+
+private fun RoutePrefixIterator.toList(): List<RoutePrefix> {
+    val values = ArrayList<RoutePrefix>()
     while (hasNext()) values.add(next())
     return values
 }

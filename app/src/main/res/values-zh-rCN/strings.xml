@@ -2481,4 +2481,34 @@
     <string name="webdav_https_required">服务器地址无效：WebDAV 需要 https://（拒绝明文 http）</string>
     <string name="webdav_https_prefix">服务器地址无效：必须以 https:// 开头</string>
     <string name="webdav_invalid_url">服务器地址无效：%s</string>
+
+    <!-- COUI core outbound groups and Clash API mode -->
+    <string name="core_groups">内核分组</string>
+    <string name="clash_mode">Clash 模式</string>
+    <string name="core_group_selected">当前选择：%1$s</string>
+    <string name="core_group_test">测试分组</string>
+    <string name="core_group_test_started">已开始 URL 测试</string>
+    <string name="core_group_not_running">内核未运行。</string>
+    <string name="core_groups_empty">当前运行配置没有可切换的出站分组或 Clash 模式。</string>
+    <string name="root_page_title">Root 能力</string>
+    <string name="root_section_title">Root（实验性）</string>
+    <string name="root_status_title">Root / Shizuku 状态</string>
+    <string name="root_status_probe">点击检测 Root 与 Shizuku rish</string>
+    <string name="root_status_root">Root (su, uid 0) 可用</string>
+    <string name="root_status_rish">Shizuku rish 可用（仅支持全局 HTTP 代理）</string>
+    <string name="root_status_none">未检测到 Root (su) 或 Shizuku rish</string>
+    <string name="root_status_checking">检测中…</string>
+    <string name="root_global_proxy_title">全局 HTTP 代理</string>
+    <string name="root_global_proxy_sum">通过 root 或 Shizuku rish 将系统 global http_proxy 指向 mixed 入站，停止连接时自动恢复。需开启 mixed 入站且未启用入站认证。</string>
+    <string name="root_auto_redirect_title">TUN auto_redirect（root）</string>
+    <string name="root_auto_redirect_sum">实验性：通过 uid 0 独立 helper 使用 iptables/nfqueue 重定向 VPN 流量，替代 TUN 路由。需 VPN 模式 + 真正 root (su)。</string>
+    <string name="root_ebpf_title">独立 eBPF 模式（root）</string>
+    <string name="root_ebpf_sum">实验性：普通内核保持本地 mixed 入站，另由 uid 0 helper 运行内核 eBPF 入站。需要 root、内核 eBPF/cgroup v2 与 SELinux 支持；会覆盖 VPN/TUN 模式。</string>
+    <string name="root_restore_proxy_title">恢复全局 HTTP 代理</string>
+    <string name="root_restore_proxy_sum">若本应用设置过系统 http_proxy，恢复为之前的值。</string>
+    <string name="root_restore_proxy_done">已恢复系统 HTTP 代理</string>
+    <string name="root_restore_proxy_none">没有需要恢复的系统 HTTP 代理</string>
+    <string name="root_note">Root 能力为实验性功能，默认关闭。auto_redirect 与 eBPF 需要真正 root (su) 与兼容内核；rish/Shizuku 仅支持全局 HTTP 代理。切换开关会停止当前连接，重新连接后生效。</string>
+    <string name="root_needs_restart">已停止连接，请重新连接以应用 Root 设置</string>
+    <string name="root_rish_path_sum">可选 rish 脚本路径（root_rish_path），默认自动探测 /data/local/tmp/rish</string>
 </resources>

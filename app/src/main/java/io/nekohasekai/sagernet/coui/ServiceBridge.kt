@@ -24,10 +24,16 @@ import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
+import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import io.nekohasekai.sagernet.outbound.json.JsonInput
+import io.nekohasekai.sagernet.outbound.json.JsonObject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 
 /**
  * The service state the Compose UI reads: one [SagerConnection] for the whole app (the old
@@ -77,12 +83,20 @@ object ServiceBridge : SagerConnection.Callback {
         // Traffic totals are persisted every second by :bg; they must not invalidate every list in the app.
         // Test results are observed through TestSessionClient.state instead.
         override suspend fun onUpdated(data: List<TrafficData>) {}
-        override suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean) = bump()
+        // noTraffic posts announce a selection change (the View ProfileListAdapter ignores them for data):
+        // bumping dataVersion here unmounts and resets the profile lists on every node tap.
+        override suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean) {
+            if (noTraffic) bumpSelection() else bump()
+        }
         override suspend fun onRemoved(groupId: Long, profileId: Long) = bump()
     }
 
     private fun bump() {
         _dataVersion.value = _dataVersion.value + 1
+    }
+
+    private fun bumpSelection() {
+        _selectionVersion.value = _selectionVersion.value + 1
     }
 
     fun install() {
@@ -162,6 +176,13 @@ object ServiceBridge : SagerConnection.Callback {
         connection.connect(app, this)
     }
 
+    /** Rebinds after a service class change (VPN <-> proxy / root eBPF) so callbacks follow the new component. */
+    fun rebind() {
+        if (!connected) return
+        connection.disconnect(app)
+        connection.connect(app, this)
+    }
+
     override fun cbSpeedUpdate(stats: SpeedDisplayData) {
         _speed.value = stats
     }
@@ -169,6 +190,103 @@ object ServiceBridge : SagerConnection.Callback {
     override suspend fun cbTrafficUpdate(data: TrafficDataBatch) {
         ProfileManager.postUpdate(data.items)
     }
+
+    /**
+     * The :bg service switched the profile (a notification/tile/shortcut switch): mirror its selection in this
+     * process so the profile pages and notification host pick it up without waiting for a restart.
+     */
+    override fun cbSelectorUpdate(id: Long) {
+        val old = DataStore.selectedProxy
+        DataStore.selectedProxy = id
+        DataStore.currentProfile = id
+        _selectionVersion.value = _selectionVersion.value + 1
+        runOnDefaultDispatcher {
+            ProfileManager.postUpdate(old, true)
+            ProfileManager.postUpdate(id, true)
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ outbound groups / Clash API
+
+    data class CoreOutboundItem(
+        val tag: String,
+        val type: String,
+        val urlTestTime: Long,
+        val urlTestDelay: Int,
+    )
+
+    data class CoreOutboundGroup(
+        val tag: String,
+        val type: String,
+        val selectable: Boolean,
+        val selected: String,
+        val isExpand: Boolean,
+        val items: List<CoreOutboundItem>,
+    )
+
+    data class CoreGroupsResult(val groups: List<CoreOutboundGroup>, val error: String)
+
+    data class ClashModeState(val mode: String, val modes: List<String>, val error: String)
+
+    private suspend fun <T> withCoreService(default: T, block: (ISagerNetService) -> T): T =
+        withContext(Dispatchers.IO) {
+            val service = connection.service ?: return@withContext default
+            try {
+                block(service)
+            } catch (e: Exception) {
+                Logs.w(e)
+                default
+            }
+        }
+
+    suspend fun outboundGroups(): CoreGroupsResult = withCoreService(CoreGroupsResult(emptyList(), "not connected")) { service ->
+        val root = JsonInput.parseObjectOrNull(runCatching { service.outboundGroups() }.getOrElse { return@withCoreService CoreGroupsResult(emptyList(), it.readableMessage) })
+            ?: return@withCoreService CoreGroupsResult(emptyList(), "invalid response")
+        val groups = root.array("groups").mapNotNull { value ->
+            val obj = value as? JsonObject ?: return@mapNotNull null
+            CoreOutboundGroup(
+                tag = obj.string("tag"),
+                type = obj.string("type"),
+                selectable = obj.bool("selectable"),
+                selected = obj.string("selected"),
+                isExpand = obj.bool("is_expand"),
+                items = obj.array("items").mapNotNull { itemValue ->
+                    val item = itemValue as? JsonObject ?: return@mapNotNull null
+                    CoreOutboundItem(
+                        tag = item.string("tag"),
+                        type = item.string("type"),
+                        urlTestTime = item.integer("url_test_time"),
+                        urlTestDelay = item.int("url_test_delay"),
+                    )
+                },
+            )
+        }
+        CoreGroupsResult(groups, root.string("error"))
+    }
+
+    suspend fun selectCoreOutbound(groupTag: String, outboundTag: String): String =
+        withCoreService("not connected") { service -> service.selectOutbound(groupTag, outboundTag).orEmpty() }
+
+    suspend fun urlTestCoreGroup(groupTag: String): String =
+        withCoreService("not connected") { service -> service.urlTestGroup(groupTag).orEmpty() }
+
+    suspend fun clashModeState(): ClashModeState =
+        withCoreService(ClashModeState("", emptyList(), "not connected")) { service ->
+            val root = JsonInput.parseObjectOrNull(service.clashModeState())
+                ?: return@withCoreService ClashModeState("", emptyList(), "invalid response")
+            ClashModeState(
+                mode = root.string("mode"),
+                modes = root.array("modes").strings(),
+                error = root.string("error"),
+            )
+        }
+
+    suspend fun setCoreClashMode(mode: String): String =
+        withCoreService("not connected") { service -> service.setClashMode(mode).orEmpty() }
+
+    /** Bytes of [tag] since the previous read; direction is "uplink" or "downlink". */
+    suspend fun coreOutboundStats(tag: String, direction: String): Long =
+        withCoreService(0L) { service -> service.queryOutboundStats(tag, direction) }
 }
 
 /** The service state as Compose state. */

@@ -1,3 +1,11 @@
+#### 2.1.1-coui.21
+
+* Kernel interface coverage in COUI: outbound-group selector/URL-test management and Clash mode switching, core/service/IP/compound tests in the test panel, service-check definitions, and the route-path tester, backed by new AIDL/ServiceBridge methods and new COUI pages
+* Browser and connectivity fixes: local DNS now prefers Android's bound-network resolver (honouring Private DNS) and falls back to the network's listed DNS servers, with a null-underlying-network guard that no longer blocks queries; the dashboard re-reads the API port after connect/retry; IPv6-disabled VPN mode drops AAAA answers and IPv6 route/exclude prefixes consistently; the system HTTP proxy uses the mixed inbound's real listen address and excludes concrete LAN proxy addresses from the tun; custom tun configs with both allowed and disallowed packages no longer crash; the tun DNS mode maps the core default
+* Node list stability: selecting a profile no longer bumps the data version or replaces the list with a loading item, so the profiles list keeps its scroll position
+* Root capabilities (experimental, off by default in Settings → Root capabilities): global HTTP proxy via root `su` or Shizuku `rish` with previous-value restoration; TUN `auto_redirect` through an independent uid 0 `app_process` helper (Unix-socket FD protocol, judge-flow and route-address-set updates); independent root eBPF mode with `with_ebpf` core build, proxy-only normal core plus uid 0 eBPF helper forwarding via SOCKS to the mixed inbound, proxied DoH DNS, and app/root UID exclusions to avoid loops; root status probe and R8 keep rules for the helper entry
+* Build: VERSION_CODE moves to 117; ThroneCore is built with `with_ebpf` and the AAR rebuilt
+
 #### 2.1.1-coui.20
 
 * Full audit hardening of runtime, backup/restore, security and settings: proxy service bind cleanup and null-binding recovery, foreground-service type handling, KillSwitch allowlist fix; restore now waits for the service to stop and reliably restarts it after timeout/cancel, rejects oversized or malformed backup containers, validates the SQLite header, and keeps results reachable outside the Backup page

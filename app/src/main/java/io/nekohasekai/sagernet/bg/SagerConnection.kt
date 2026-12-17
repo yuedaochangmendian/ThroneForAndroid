@@ -24,9 +24,11 @@ class SagerConnection(
 
     companion object {
         val serviceClass
-            get() = when (DataStore.serviceMode) {
-                Key.MODE_PROXY -> ProxyService::class
-                Key.MODE_VPN -> VpnService::class
+            get() = when {
+                // Root eBPF mode keeps the normal core proxy-only and runs the eBPF inbound in a root helper.
+                DataStore.rootEbpf -> ProxyService::class
+                DataStore.serviceMode == Key.MODE_PROXY -> ProxyService::class
+                DataStore.serviceMode == Key.MODE_VPN -> VpnService::class
                 else -> throw UnknownError()
             }.java
 

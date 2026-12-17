@@ -95,6 +95,7 @@ fun SettingsTabPage(
         stringResource(R.string.settings_presets) to SettingsTarget.Presets,
         stringResource(R.string.grp_settings_subscription) to SettingsTarget.Subscriptions,
         stringResource(R.string.settings_core) to SettingsTarget.Core,
+        stringResource(R.string.root_page_title) to SettingsTarget.Root,
     )
     val generalItems = listOf(
         stringResource(R.string.settings_general) to SettingsTarget.General,

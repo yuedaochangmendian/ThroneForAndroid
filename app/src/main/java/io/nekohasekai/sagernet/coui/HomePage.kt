@@ -49,6 +49,7 @@ fun HomeTabPage(
     onTools: (ToolTarget) -> Unit,
     onStartRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenTestPanel: () -> Unit = {},
     vpnDenied: Boolean = false,
     onDismissVpnDenied: () -> Unit = {},
     bottomInset: Dp = 0.dp,
@@ -142,7 +143,10 @@ fun HomeTabPage(
                         notice()
                         PreferenceCategory(title = stringResource(R.string.live_graphs))
                         HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) }, active = active)
-                        HomeStartCard(onStartRequest = onStartRequest)
+                        HomeStartCard(
+                            onStartRequest = onStartRequest,
+                            onOpenTestPanel = onOpenTestPanel,
+                        )
                         feedback()
                         Spacer(Modifier.height(bottomInset + 24.dp))
                     }
@@ -169,7 +173,9 @@ fun HomeTabPage(
                 item(key = "cat_graphs") { PreferenceCategory(title = stringResource(R.string.live_graphs)) }
                 item(key = "graphs") { HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) }, active = active) }
                 item(key = "tools") { HomeToolsGrid(onTools = onTools) }
-                item(key = "start") { HomeStartCard(onStartRequest = onStartRequest) }
+                item(key = "start") {
+                    HomeStartCard(onStartRequest = onStartRequest, onOpenTestPanel = onOpenTestPanel)
+                }
                 item(key = "complete") { feedback() }
                 item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
             }
@@ -193,9 +199,9 @@ private fun formatScaled(value: Long, suffix: String = ""): String {
     }
 }
 
-enum class ToolTarget { Graphs, Logs, Dashboard, Diagnostics, Update }
+enum class ToolTarget { Graphs, Logs, Dashboard, Diagnostics, Update, CoreGroups }
 
 enum class SettingsTarget {
     General, Appearance, Inbound, Tun, Routing, Dns, DnsAdvanced, Presets, Testing,
-    Subscriptions, Core, Warp, Backup, WebDav, About, Update,
+    Subscriptions, Core, Warp, Backup, WebDav, About, Update, Root,
 }

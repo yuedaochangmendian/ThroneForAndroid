@@ -70,7 +70,7 @@ class VpnRequestActivity : AppCompatActivity() {
             context: Context,
             input: Void?,
         ): SynchronousResult<Boolean>? {
-            if (DataStore.serviceMode == Key.MODE_VPN) VpnService.prepare(context)?.let { intent ->
+            if (DataStore.serviceMode == Key.MODE_VPN && !DataStore.rootEbpf) VpnService.prepare(context)?.let { intent ->
                 cachedIntent = intent
                 return null
             }

@@ -185,6 +185,17 @@ object SettingsRegistry {
     /** Android: a blocking VPN in the gaps of VPN mode (bg/KillSwitch), not the desktop's firewall guard. */
     @JvmField val KILL_SWITCH = bool("kill_switch", false)
 
+    // ------------------------------------------------------------------------------------------------ root (experimental, off by default)
+
+    /** Apply the mixed inbound as Android's global HTTP proxy through root or Shizuku rish. */
+    @JvmField val ROOT_GLOBAL_PROXY = bool("root_global_proxy", false)
+    /** VPN TUN auto_redirect through the root helper (uid 0, iptables + nfqueue). */
+    @JvmField val ROOT_AUTO_REDIRECT = bool("root_auto_redirect", false)
+    /** Independent root-only eBPF mode: normal core stays proxy-only, a uid 0 helper runs the eBPF inbound. */
+    @JvmField val ROOT_EBPF = bool("root_ebpf", false)
+    /** Optional explicit path to Shizuku's rish script; empty tries the common locations. */
+    @JvmField val ROOT_RISH_PATH = string("root_rish_path", "")
+
     // ------------------------------------------------------------------------------------------------ routing
 
     @JvmField val CURRENT_ROUTE_ID = long("current_route_id", 1L) { it > 0 }

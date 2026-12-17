@@ -16,18 +16,22 @@ import (
 )
 
 type SetupOptions struct {
-	BasePath    string
-	WorkingPath string
-	TempPath    string
-	LogMaxLines int32
-	Debug       bool
+	BasePath         string
+	WorkingPath      string
+	TempPath         string
+	ApkPath          string
+	NativeLibraryDir string
+	LogMaxLines      int32
+	Debug            bool
 }
 
 var (
-	sBasePath    string
-	sWorkingPath string
-	sTempPath    string
-	sDebug       bool
+	sBasePath         string
+	sWorkingPath      string
+	sTempPath         string
+	sApkPath          string
+	sNativeLibraryDir string
+	sDebug            bool
 )
 
 func Setup(options *SetupOptions) error {
@@ -37,6 +41,8 @@ func Setup(options *SetupOptions) error {
 	sBasePath = options.BasePath
 	sWorkingPath = options.WorkingPath
 	sTempPath = options.TempPath
+	sApkPath = options.ApkPath
+	sNativeLibraryDir = options.NativeLibraryDir
 	sDebug = options.Debug
 	pump.setLimit(int(options.LogMaxLines))
 	for _, dir := range []string{sBasePath, sWorkingPath, sTempPath} {

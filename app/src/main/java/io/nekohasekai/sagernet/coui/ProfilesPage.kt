@@ -33,10 +33,13 @@ import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
+import io.github.suqi8.coui.kmp.icon.extended.More
+import io.github.suqi8.coui.kmp.icon.extended.Stopwatch
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.bg.test.ServiceCatalog
 import io.nekohasekai.sagernet.bg.test.TestSpec
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
@@ -47,11 +50,28 @@ import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import io.nekohasekai.sagernet.ui.profiles.ProfileTests
+import io.nekohasekai.sagernet.ui.test.CompoundPlan
 import io.nekohasekai.sagernet.ui.test.RowPhase
+import io.nekohasekai.sagernet.ui.test.ServiceResults
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private class ServicePrompt(
+    val message: String,
+    val confirmText: Int,
+    val cancelText: Int?,
+    val openServices: Boolean = false,
+    val action: (() -> Unit)? = null,
+)
+
+private class CompoundRequest(
+    val groupId: Long,
+    val profileIds: List<Long>?,
+    val count: Int,
+)
 
 /**
  * The profiles page: group chip tabs over the member list, the running profile marked, tap to switch,
@@ -71,6 +91,8 @@ fun ProfilesPage(
     onBack: (() -> Unit)? = null,
     bottomInset: Dp = 0.dp,
     onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
+    onOpenTestPanel: () -> Unit = {},
+    onOpenServiceChecks: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -93,6 +115,10 @@ fun ProfilesPage(
     var addMenu by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var retryKey by remember { mutableIntStateOf(0) }
+    var rowMenuProfile by remember { mutableStateOf<ProxyEntity?>(null) }
+    var servicePrompt by remember { mutableStateOf<ServicePrompt?>(null) }
+    var compoundRequest by remember { mutableStateOf<CompoundRequest?>(null) }
+    var serviceResultTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     LaunchedEffect(dataVersion, selectionVersion, retryKey) {
         val loaded = withContext(Dispatchers.IO) {
@@ -121,7 +147,10 @@ fun ProfilesPage(
             profilesLoaded = true
             return@LaunchedEffect
         }
-        profilesLoaded = false
+        // Keep the existing rows mounted while reloading the same group: swapping the list for a
+        // loading item shortens the LazyColumn and resets its scroll position to the top.
+        val sameGroup = profilesGroupId == gid
+        if (!sameGroup) profilesLoaded = false
         val loaded = withContext(Dispatchers.IO) {
             runCatching { SagerDatabase.proxyDao.getByGroup(gid) }
         }
@@ -132,10 +161,11 @@ fun ProfilesPage(
                 profilesLoaded = true
                 if (loadError != null) loadError = null
             }.onFailure { e ->
-                if (profilesGroupId != gid) {
+                if (!sameGroup) {
                     profiles = emptyList()
                     profilesGroupId = gid
                 }
+                profilesLoaded = true
                 loadError = e.readableMessage
             }
         }
@@ -168,6 +198,93 @@ fun ProfilesPage(
         if (updated != profiles) profiles = updated
     }
 
+    fun showBusy() {
+        Toast.makeText(context, R.string.profiles_test_busy, Toast.LENGTH_SHORT).show()
+    }
+
+    fun startProfilesTest(
+        kind: Int,
+        ids: List<Long>,
+        groupId: Long,
+        plan: CompoundPlan? = null,
+        shownKind: Int? = null,
+    ) {
+        if (ids.isEmpty()) return
+        val started = TestSessionClient.startProfiles(kind, ids, groupId, plan)
+        if (!started) {
+            showBusy()
+            return
+        }
+        if (shownKind != null) ProfileTests.showTestedColumn(shownKind, groupId)
+        onOpenTestPanel()
+    }
+
+    fun startGroupTest(kind: Int, gid: Long) {
+        val started = TestSessionClient.startGroup(kind, gid)
+        if (!started) {
+            showBusy()
+            return
+        }
+        ProfileTests.showTestedColumn(kind, gid)
+        onOpenTestPanel()
+    }
+
+    fun confirmServiceTest(count: Int, start: () -> Boolean, onStarted: () -> Unit) {
+        val nothingSelected = ServiceCatalog.saved()?.enabled(ServiceResults.disabled)?.isEmpty() == true
+        when {
+            nothingSelected -> servicePrompt = ServicePrompt(
+                message = context.getString(R.string.service_check_none_selected),
+                confirmText = R.string.service_check_services,
+                cancelText = android.R.string.cancel,
+                openServices = true,
+            )
+
+            count > TestSpec.SERVICE_MAX_PROFILES -> servicePrompt = ServicePrompt(
+                message = context.getString(R.string.service_check_too_many, TestSpec.SERVICE_MAX_PROFILES),
+                confirmText = android.R.string.ok,
+                cancelText = null,
+            )
+
+            count > TestSpec.SERVICE_CONFIRM_ABOVE -> servicePrompt = ServicePrompt(
+                message = context.getString(R.string.service_check_confirm, count),
+                confirmText = R.string.profiles_test_start,
+                cancelText = android.R.string.cancel,
+                action = { if (start()) onStarted() else showBusy() },
+            )
+
+            else -> if (start()) onStarted() else showBusy()
+        }
+    }
+
+    fun openGroupServiceTest(gid: Long) {
+        scope.launch {
+            val count = withContext(Dispatchers.IO) {
+                runCatching { ProfileManager.memberIds(gid).size }.getOrDefault(0)
+            }
+            confirmServiceTest(count, { TestSessionClient.startGroup(TestSpec.KIND_SERVICE, gid) }) {
+                onOpenTestPanel()
+            }
+        }
+    }
+
+    fun openGroupCompound(gid: Long) {
+        scope.launch {
+            val count = withContext(Dispatchers.IO) {
+                runCatching { ProfileManager.memberIds(gid).size }.getOrDefault(0)
+            }
+            compoundRequest = CompoundRequest(gid, null, count)
+        }
+    }
+
+    fun openProfileServiceTest(profile: ProxyEntity) {
+        confirmServiceTest(1, {
+            TestSessionClient.startProfiles(TestSpec.KIND_SERVICE, listOf(profile.id), profile.groupId)
+        }) {
+            ProfileTests.showTestedColumn(TestSpec.KIND_SERVICE, profile.groupId)
+            onOpenTestPanel()
+        }
+    }
+
     val groupIndex = if (groups.isEmpty()) 0 else groups.indexOfFirst { it.id == selectedGroupId }.let { if (it < 0) 0 else it }
     val group = groups.getOrNull(groupIndex)
     // The pull gesture tests the group; the spinner follows the session, not the fire-and-forget call.
@@ -192,12 +309,20 @@ fun ProfilesPage(
         onRefresh = {
             val g = group
             if (g != null && TestSessionClient.startGroup(TestSpec.KIND_URL, g.id)) {
+                ProfileTests.showTestedColumn(TestSpec.KIND_URL, g.id)
                 refreshing = true
+                onOpenTestPanel()
             } else if (g != null) {
-                Toast.makeText(context, R.string.profiles_test_busy, Toast.LENGTH_SHORT).show()
+                showBusy()
             }
         },
         actions = {
+            IconButton(onClick = { onOpenTestPanel() }) {
+                Icon(
+                    imageVector = COUIIcons.Stopwatch,
+                    contentDescription = stringResource(R.string.profiles_test),
+                )
+            }
             IconButton(onClick = { addMenu = true }) {
                 Icon(imageVector = COUIIcons.Add, contentDescription = stringResource(R.string.add_profile))
             }
@@ -224,11 +349,11 @@ fun ProfilesPage(
                     }
                 }
                 if (group != null) {
-                    add(stringResource(R.string.grp_test_all), null) {
-                        if (!TestSessionClient.startGroup(TestSpec.KIND_URL, group.id)) {
-                            Toast.makeText(context, R.string.profiles_test_busy, Toast.LENGTH_SHORT).show()
-                        }
-                    }
+                    val gid = group.id
+                    add(stringResource(R.string.grp_test_all), null) { startGroupTest(TestSpec.KIND_URL, gid) }
+                    add(stringResource(R.string.profiles_test_ip), null) { startGroupTest(TestSpec.KIND_IP, gid) }
+                    add(stringResource(R.string.service_check), null) { openGroupServiceTest(gid) }
+                    add(stringResource(R.string.compound_test), null) { openGroupCompound(gid) }
                 }
                 CouiChoiceDialog(
                     show = true,
@@ -256,6 +381,99 @@ fun ProfilesPage(
                         runOnDefaultDispatcher { ProfileManager.deleteProfile(target.groupId, target.id) }
                     },
                     onDismiss = { deleteTarget = null },
+                )
+            }
+            val menuProfile = rowMenuProfile
+            if (menuProfile != null) {
+                val menuItems = ArrayList<String>()
+                val menuActions = ArrayList<() -> Unit>()
+                fun addMenu(label: String, action: () -> Unit) {
+                    menuItems.add(label)
+                    menuActions.add(action)
+                }
+                addMenu(stringResource(R.string.profiles_test_url)) {
+                    startProfilesTest(TestSpec.KIND_URL, listOf(menuProfile.id), menuProfile.groupId)
+                }
+                addMenu(stringResource(R.string.profiles_test_ip)) {
+                    startProfilesTest(TestSpec.KIND_IP, listOf(menuProfile.id), menuProfile.groupId)
+                }
+                addMenu(stringResource(R.string.service_check)) { openProfileServiceTest(menuProfile) }
+                addMenu(stringResource(R.string.compound_test)) {
+                    compoundRequest = CompoundRequest(menuProfile.groupId, listOf(menuProfile.id), 1)
+                }
+                if (menuProfile.serviceChecks.isNotEmpty()) {
+                    addMenu(stringResource(R.string.service_check_results)) {
+                        serviceResultTarget = menuProfile.displayName() to menuProfile.serviceChecks
+                    }
+                }
+                addMenu(stringResource(R.string.edit)) { onEdit(menuProfile) }
+                addMenu(stringResource(R.string.delete)) { deleteTarget = menuProfile }
+                CouiChoiceDialog(
+                    show = true,
+                    title = menuProfile.displayName(),
+                    items = menuItems,
+                    onPick = { index ->
+                        rowMenuProfile = null
+                        menuActions.getOrNull(index)?.invoke()
+                    },
+                    onDismiss = { rowMenuProfile = null },
+                )
+            }
+            val prompt = servicePrompt
+            if (prompt != null) {
+                CouiConfirmDialog(
+                    show = true,
+                    title = stringResource(R.string.service_check),
+                    summary = prompt.message,
+                    confirmText = stringResource(prompt.confirmText),
+                    cancelText = prompt.cancelText?.let { stringResource(it) },
+                    onConfirm = {
+                        servicePrompt = null
+                        if (prompt.openServices) onOpenServiceChecks() else prompt.action?.invoke()
+                    },
+                    onDismiss = { servicePrompt = null },
+                )
+            }
+            val compound = compoundRequest
+            if (compound != null) {
+                CompoundTestPlanDialog(
+                    onDismiss = { compoundRequest = null },
+                    onStart = { plan ->
+                        compoundRequest = null
+                        if (plan.services && !plan.url && compound.count > TestSpec.SERVICE_MAX_PROFILES) {
+                            servicePrompt = ServicePrompt(
+                                message = context.getString(
+                                    R.string.service_check_too_many, TestSpec.SERVICE_MAX_PROFILES,
+                                ),
+                                confirmText = android.R.string.ok,
+                                cancelText = null,
+                            )
+                        } else {
+                            val shownKind = if (plan.url) TestSpec.KIND_URL else TestSpec.KIND_SERVICE
+                            if (compound.profileIds == null) {
+                                val started = TestSessionClient.startGroup(TestSpec.KIND_COMPOUND, compound.groupId, plan)
+                                if (started) {
+                                    ProfileTests.showTestedColumn(shownKind, compound.groupId)
+                                    onOpenTestPanel()
+                                } else {
+                                    showBusy()
+                                }
+                            } else {
+                                startProfilesTest(
+                                    TestSpec.KIND_COMPOUND, compound.profileIds, compound.groupId, plan, shownKind,
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+            val resultTarget = serviceResultTarget
+            if (resultTarget != null) {
+                ServiceCheckResultsDialog(
+                    profileName = resultTarget.first,
+                    document = resultTarget.second,
+                    onDismiss = { serviceResultTarget = null },
+                    onOpenServices = { onOpenServiceChecks() },
                 )
             }
         },
@@ -354,6 +572,7 @@ fun ProfilesPage(
                                         if (profile.id != selectedId) ServiceBridge.switchProfile(profile.id)
                                     },
                                     onEdit = { onEdit(profile) },
+                                    onMore = { rowMenuProfile = profile },
                                 )
                             }
                         }

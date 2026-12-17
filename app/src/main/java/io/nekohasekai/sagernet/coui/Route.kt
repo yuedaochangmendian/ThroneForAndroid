@@ -36,6 +36,9 @@ sealed interface Route : NavKey {
     @Serializable data object Diagnostics : Route
     @Serializable data object Update : Route
     @Serializable data object TestPanel : Route
+    @Serializable data object CoreGroups : Route
+    @Serializable data object ServiceChecks : Route
+    @Serializable data class RouteTester(val routeId: Long = 0L, val useDraft: Boolean = false) : Route
 
     // 设置
     @Serializable data object General : Route
@@ -50,6 +53,7 @@ sealed interface Route : NavKey {
     @Serializable data object Subscriptions : Route
     @Serializable data object Core : Route
     @Serializable data object Warp : Route
+    @Serializable data object Root : Route
     @Serializable data object Backup : Route
     @Serializable data object WebDav : Route
     @Serializable data object About : Route
