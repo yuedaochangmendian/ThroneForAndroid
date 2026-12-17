@@ -1,3 +1,10 @@
+#### 2.1.1-coui.26
+
+* Home connection card: removed the More button beside the start/stop control; the start/stop control now uses the COUI FloatingActionButton; tapping the card runs a URL latency test in place without navigating to the test panel, and the latency summary is tinted by range (green under 100 ms, orange 100–299 ms, red from 300 ms or failed) using the same palette as node rows
+* Routing profiles: each profile row now has a delete action with a confirmation dialog and last-profile protection (removed profiles now actually delete); route path lookup stays only in the top-right app bar and is no longer duplicated on each route card; errors and refresh results are shown via COUI snackbar with CouiCircleAction top-bar buttons
+* COUI polish: home list uses the COUI fling behavior, tool-grid corners use the COUI round-corner token, and shared latency-colour logic lives in one helper
+* Build: VERSION_CODE moves to 122
+
 #### 2.1.1-coui.25
 
 * Repository and app structure standardized: legacy `moe.matsuri.nb4a` sources moved to `io.nekohasekai.sagernet.matsuri`; the Compose `coui` package is split into entry/navigation, `ui/`, `page/` and `state/`; XML preference class names, ProGuard rules and cross-package imports updated; repository layout and source-based naming documented in README, docs index and OpenSpec governance

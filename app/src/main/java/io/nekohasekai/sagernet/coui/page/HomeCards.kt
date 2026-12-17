@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.coui.page
 
 import android.widget.Toast
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,13 +9,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -27,10 +24,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.suqi8.coui.kmp.basic.BasicComponentDefaults
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListPosition
+import io.github.suqi8.coui.kmp.basic.FloatingActionButton
 import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.MarqueeText
 import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Text
@@ -38,20 +36,19 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.GridView
 import io.github.suqi8.coui.kmp.icon.extended.Info
 import io.github.suqi8.coui.kmp.icon.extended.Layers
-import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.icon.extended.Notes
 import io.github.suqi8.coui.kmp.icon.extended.Pause
 import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.preference.StatusSwitchingPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.theme.COUIRoundCorner
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.test.TestSpec
-import io.nekohasekai.sagernet.coui.state.noServiceChecksEnabled
 import io.nekohasekai.sagernet.coui.state.rememberDataVersion
 import io.nekohasekai.sagernet.coui.state.rememberSelectionVersion
 import io.nekohasekai.sagernet.coui.state.rememberServiceState
 import io.nekohasekai.sagernet.coui.state.ServiceBridge
-import io.nekohasekai.sagernet.coui.ui.CouiChoiceDialog
+import io.nekohasekai.sagernet.coui.ui.latencyColorFor
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -84,9 +81,10 @@ fun HomeGraphCard(onOpen: () -> Unit, modifier: Modifier = Modifier, active: Boo
  * The home connection card: the official [StatusSwitchingPreference] connection row — the state as
  * the row title, the selected profile and latency as its summary, the start/stop control on the
  * right (a filled circular Play/Pause, the COUI rotating indicator while connecting or stopping).
- * Tapping anywhere but the button starts a URL test — of the running connection when the service is
- * up, otherwise of the selected profile. It is a plain list item at the bottom of the home page,
- * not a floating capsule.
+ * Tapping the row starts a URL test — of the running connection when the service is up, otherwise
+ * of the selected profile — without leaving the home page; the latency summary is tinted by range
+ * like the profile rows. It is a plain list item at the bottom of the home page, not a floating
+ * capsule.
  *
  * The latency shown here is re-read from the profile row whenever [TestSessionClient] reports a
  * result: :bg persists results to `ProxyEntity.latency` without bumping the Compose data version.
@@ -95,15 +93,12 @@ fun HomeGraphCard(onOpen: () -> Unit, modifier: Modifier = Modifier, active: Boo
 fun HomeStartCard(
     onStartRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenTestPanel: () -> Unit = {},
-    onOpenServiceChecks: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val state = rememberServiceState()
     val dataVersion = rememberDataVersion()
     val selectionVersion = rememberSelectionVersion()
     val testState by TestSessionClient.state.collectAsStateWithLifecycle()
-    var actionMenu by remember { mutableStateOf(false) }
 
     // A session publishes only through its own StateFlow (the database write does not bump
     // ServiceBridge.dataVersion), so results are picked up by re-reading on every transition.
@@ -124,9 +119,7 @@ fun HomeStartCard(
             // The running connection is measured through its own proxy outbound, the same path the
             // notification's test uses: a probe box would dial the node from scratch (cold DNS + TLS
             // under the whole budget) and report timeouts the live tunnel does not have.
-            state.canStop -> if (TestSessionClient.startCurrent(TestSpec.KIND_URL)) {
-                onOpenTestPanel()
-            } else {
+            state.canStop -> if (!TestSessionClient.startCurrent(TestSpec.KIND_URL)) {
                 Toast.makeText(context, R.string.test_panel_failure_busy, Toast.LENGTH_SHORT).show()
             }
 
@@ -135,9 +128,7 @@ fun HomeStartCard(
             else -> {
                 val groupId = runCatching { ProfileManager.getProfile(selectedId)?.groupId ?: 0L }
                     .getOrDefault(0L)
-                if (TestSessionClient.startProfiles(TestSpec.KIND_URL, listOf(selectedId), groupId)) {
-                    onOpenTestPanel()
-                } else {
+                if (!TestSessionClient.startProfiles(TestSpec.KIND_URL, listOf(selectedId), groupId)) {
                     Toast.makeText(context, R.string.test_panel_failure_busy, Toast.LENGTH_SHORT).show()
                 }
             }
@@ -152,6 +143,7 @@ fun HomeStartCard(
     val shownLatency = currentRow?.latency ?: profile?.latency ?: 0
     val shownError = currentRow?.error?.takeIf { it.isNotEmpty() } ?: profile?.testError
     val latency = latencyText(shownLatency, shownError, testState.running)
+    val latencyColor = if (testState.running) colors.labelSecondary else latencyColorFor(shownLatency, colors)
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -169,6 +161,7 @@ fun HomeStartCard(
                 modifier = Modifier.weight(1f),
                 title = serviceStateLabel(state),
                 summary = latency,
+                summaryColor = BasicComponentDefaults.summaryColor(color = latencyColor),
                 switching = switching,
                 cardListPosition = CardListPosition.Full,
                 onClick = onTap,
@@ -186,64 +179,27 @@ fun HomeStartCard(
                     null
                 },
             )
-            IconButton(
-                onClick = { actionMenu = true },
-                enabled = state == BaseService.State.Connected,
-            ) {
-                Icon(
-                    imageVector = COUIIcons.More,
-                    contentDescription = null,
-                )
-            }
-            Surface(
+            FloatingActionButton(
                 onClick = { if (state.canStop) ServiceBridge.stop() else onStartRequest() },
                 modifier = Modifier.size(56.dp),
-                shape = CircleShape,
-                color = if (state.canStop) colors.error else colors.primary,
+                material = false,
+                containerColor = if (state.canStop) colors.error else colors.primary,
                 contentColor = if (state.canStop) colors.onError else colors.onPrimary,
+                shadowElevation = 0.dp,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (state.canStop) COUIIcons.Pause else COUIIcons.Play,
-                        contentDescription = stringResource(
-                            if (state.canStop) R.string.disconnect else R.string.connect,
-                        ),
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
+                Icon(
+                    imageVector = if (state.canStop) COUIIcons.Pause else COUIIcons.Play,
+                    contentDescription = stringResource(
+                        if (state.canStop) R.string.disconnect else R.string.connect,
+                    ),
+                    modifier = Modifier.size(26.dp),
+                )
             }
-        }
-        if (actionMenu) {
-            CouiChoiceDialog(
-                show = true,
-                title = serviceStateLabel(state),
-                items = listOf(
-                    stringResource(R.string.service_check_current),
-                    stringResource(R.string.reset_connections),
-                ),
-                onPick = { index ->
-                    actionMenu = false
-                    when (index) {
-                        0 -> when {
-                            noServiceChecksEnabled() -> {
-                                Toast.makeText(context, R.string.service_check_none_selected, Toast.LENGTH_SHORT)
-                                    .show()
-                                onOpenServiceChecks()
-                            }
-                            TestSessionClient.startCurrent(TestSpec.KIND_SERVICE) -> onOpenTestPanel()
-                            else -> Toast.makeText(context, R.string.test_panel_failure_busy, Toast.LENGTH_SHORT)
-                                .show()
-                        }
-                        1 -> ServiceBridge.resetConnections()
-                    }
-                },
-                onDismiss = { actionMenu = false },
-            )
         }
     }
 }
 
-/** The tools card: the logs / dashboard / diagnostics entries in one row of three. */
+/** The tools card: the logs / dashboard / diagnostics / core-groups entries in one row of four. */
 @Composable
 fun HomeToolsGrid(onTools: (ToolTarget) -> Unit, modifier: Modifier = Modifier) {
     val cells = listOf(
@@ -269,7 +225,7 @@ private fun ToolCellItem(cell: ToolCell, modifier: Modifier = Modifier, onClick:
     Surface(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(COUIRoundCorner.L),
         color = Color.Transparent,
         contentColor = colors.labelPrimary,
     ) {

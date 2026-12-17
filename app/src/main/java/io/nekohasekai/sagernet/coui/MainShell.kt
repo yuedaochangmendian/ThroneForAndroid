@@ -164,8 +164,6 @@ fun MainShell(
                         ShellTab.Home -> HomeTabPage(
                             onTools = onTools,
                             onStartRequest = onStartRequest,
-                            onOpenTestPanel = onOpenTestPanel,
-                            onOpenServiceChecks = onOpenServiceChecks,
                             vpnDenied = vpnDenied,
                             onDismissVpnDenied = onDismissVpnDenied,
                             bottomInset = bottomInset,

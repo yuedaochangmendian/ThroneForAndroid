@@ -31,6 +31,7 @@ import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Info
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.coui.state.rememberServiceState
 import io.nekohasekai.sagernet.coui.state.ServiceBridge
@@ -45,7 +46,7 @@ import kotlinx.coroutines.delay
 /**
  * The 首页 tab: the live-graph card (a fixed-height preview that opens the graphs page), the tools
  * row and the connection card at the bottom. The connection card carries the start/stop button and
- * the latency test, as a plain list item rather than a floating capsule. A finished connection
+ * runs a URL-test latency check when tapped without leaving the page. A finished connection
  * transition plays the COUI complete-state animation; a denied VPN permission keeps a retryable
  * notice above the cards. On wide windows the official list-detail layout puts the connection
  * column beside the tools.
@@ -55,8 +56,6 @@ fun HomeTabPage(
     onTools: (ToolTarget) -> Unit,
     onStartRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenTestPanel: () -> Unit = {},
-    onOpenServiceChecks: () -> Unit = {},
     vpnDenied: Boolean = false,
     onDismissVpnDenied: () -> Unit = {},
     bottomInset: Dp = 0.dp,
@@ -150,11 +149,7 @@ fun HomeTabPage(
                         notice()
                         PreferenceCategory(title = stringResource(R.string.live_graphs))
                         HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) }, active = active)
-                        HomeStartCard(
-                            onStartRequest = onStartRequest,
-                            onOpenTestPanel = onOpenTestPanel,
-                            onOpenServiceChecks = onOpenServiceChecks,
-                        )
+                        HomeStartCard(onStartRequest = onStartRequest)
                         feedback()
                         Spacer(Modifier.height(bottomInset + 24.dp))
                     }
@@ -176,17 +171,14 @@ fun HomeTabPage(
             LazyColumn(
                 modifier = Modifier.couiPageScroll(scope),
                 contentPadding = scope.contentPadding,
+                flingBehavior = rememberCOUIFlingBehavior(),
             ) {
                 item(key = "vpn_denied") { notice() }
                 item(key = "cat_graphs") { PreferenceCategory(title = stringResource(R.string.live_graphs)) }
                 item(key = "graphs") { HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) }, active = active) }
                 item(key = "tools") { HomeToolsGrid(onTools = onTools) }
                 item(key = "start") {
-                    HomeStartCard(
-                        onStartRequest = onStartRequest,
-                        onOpenTestPanel = onOpenTestPanel,
-                        onOpenServiceChecks = onOpenServiceChecks,
-                    )
+                    HomeStartCard(onStartRequest = onStartRequest)
                 }
                 item(key = "complete") { feedback() }
                 item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }

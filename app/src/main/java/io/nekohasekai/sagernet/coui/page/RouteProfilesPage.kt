@@ -1,8 +1,8 @@
 package io.nekohasekai.sagernet.coui.page
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,9 +18,10 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.FloatingActionButton
 import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
+import io.github.suqi8.coui.kmp.icon.extended.Delete
 import io.github.suqi8.coui.kmp.icon.extended.Edit
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
 import io.github.suqi8.coui.kmp.icon.extended.Stopwatch
@@ -31,6 +32,7 @@ import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.coui.state.rememberDataVersion
 import io.nekohasekai.sagernet.coui.state.rememberServiceState
 import io.nekohasekai.sagernet.coui.state.ServiceBridge
+import io.nekohasekai.sagernet.coui.ui.CouiCircleAction
 import io.nekohasekai.sagernet.coui.ui.CouiConfirmDialog
 import io.nekohasekai.sagernet.coui.ui.CouiPage
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
@@ -64,18 +66,28 @@ fun RouteProfilesPage(
     val scope = rememberCoroutineScope()
     val profiles = remember(dataVersion, draftsRevision) { RouteManager.usable() }
     val currentId = remember(dataVersion, draftsRevision) { DataStore.currentRouteId }
+    val snackbarHostState = remember { SnackbarHostState() }
     var deleteTarget by remember { mutableStateOf<RouteProfile?>(null) }
     var busy by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(error) {
+        val message = error ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        error = null
+    }
 
     CouiPage(
         title = stringResource(R.string.menu_route),
         modifier = modifier,
         onBack = onBack,
         wide = isWideWindow(),
+        snackbarHostState = snackbarHostState,
         actions = {
-            IconButton(
+            CouiCircleAction(
+                icon = COUIIcons.Refresh,
+                contentDescription = stringResource(R.string.route_rule_sets_title),
                 enabled = !refreshing,
                 onClick = {
                     if (!refreshing) {
@@ -89,13 +101,11 @@ fun RouteProfilesPage(
                                     val result = withContext(Dispatchers.IO) { ServiceBridge.updateRuleSets() }
                                     val message = result.error
                                     if (message.isEmpty()) {
-                                        Toast.makeText(
-                                            context,
+                                        snackbarHostState.showSnackbar(
                                             context.resources.getQuantityString(
                                                 R.plurals.route_rule_sets_refreshed, result.updated, result.updated,
-                                            ),
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
+                                            )
+                                        )
                                     } else {
                                         error = if (message == "not connected" || message == "not running") {
                                             notRunning
@@ -115,18 +125,12 @@ fun RouteProfilesPage(
                         }
                     }
                 },
-            ) {
-                Icon(
-                    imageVector = COUIIcons.Refresh,
-                    contentDescription = stringResource(R.string.route_rule_sets_title),
-                )
-            }
-            IconButton(onClick = { onRouteTester(0L) }) {
-                Icon(
-                    imageVector = COUIIcons.Stopwatch,
-                    contentDescription = stringResource(R.string.route_tester),
-                )
-            }
+            )
+            CouiCircleAction(
+                icon = COUIIcons.Stopwatch,
+                contentDescription = stringResource(R.string.route_tester),
+                onClick = { onRouteTester(0L) },
+            )
         },
         floatingActionButton = {
             FloatingActionButton(onClick = { onEdit(0L) }) {
@@ -134,24 +138,12 @@ fun RouteProfilesPage(
             }
         },
         overlays = {
-            val msg = error
-            if (msg != null) {
-                CouiConfirmDialog(
-                    show = true,
-                    title = stringResource(R.string.route_profile_title),
-                    summary = msg,
-                    confirmText = stringResource(android.R.string.ok),
-                    cancelText = stringResource(android.R.string.cancel),
-                    onConfirm = { error = null },
-                    onDismiss = { error = null },
-                )
-            }
             val target = deleteTarget
             if (target != null) {
                 CouiConfirmDialog(
                     show = true,
                     title = stringResource(R.string.delete),
-                    summary = target.name,
+                    summary = target.name.ifBlank { "#${target.id}" },
                     confirmText = stringResource(R.string.delete),
                     cancelText = stringResource(android.R.string.cancel),
                     destructive = true,
@@ -161,8 +153,9 @@ fun RouteProfilesPage(
                             busy = true
                             scope.launch {
                                 try {
-                                    withContext(Dispatchers.IO) { RouteManager.delete(target.id) }
+                                    val deleted = withContext(Dispatchers.IO) { RouteManager.delete(target.id) }
                                     busy = false
+                                    if (!deleted) error = context.getString(R.string.route_delete_last)
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -205,21 +198,21 @@ fun RouteProfilesPage(
                                     }
                                 },
                                 summary = pluralStringResource(R.plurals.route_item_rules, profile.rules.size, profile.rules.size),
-                                // The radio switches the active profile; this opens the editor. Without it the
-                                // current profile's row did nothing and its rules could not be edited.
+                                // The radio switches the active profile; delete and edit live on the row so the
+                                // route list needs no hidden gestures.
                                 endActions = {
-                                    IconButton(onClick = { onRouteTester(profile.id) }) {
-                                        Icon(
-                                            imageVector = COUIIcons.Stopwatch,
-                                            contentDescription = stringResource(R.string.route_tester),
-                                        )
-                                    }
-                                    IconButton(onClick = { onEdit(profile.id) }) {
-                                        Icon(
-                                            imageVector = COUIIcons.Edit,
-                                            contentDescription = stringResource(R.string.edit),
-                                        )
-                                    }
+                                    CouiCircleAction(
+                                        icon = COUIIcons.Delete,
+                                        contentDescription = stringResource(R.string.delete),
+                                        enabled = profiles.size > 1 && !busy,
+                                        onClick = { deleteTarget = profile },
+                                    )
+                                    CouiCircleAction(
+                                        icon = COUIIcons.Edit,
+                                        contentDescription = stringResource(R.string.edit),
+                                        enabled = !busy,
+                                        onClick = { onEdit(profile.id) },
+                                    )
                                 },
                             )
                         }
