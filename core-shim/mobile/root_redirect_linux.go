@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
@@ -150,6 +151,8 @@ const (
 	judgeFlowRequestHeaderSize = 50
 	judgeFlowResponseSize      = 9
 	judgeFlowMaxPacketSize     = 65535
+	judgeFlowMaxInflight       = 256
+	judgeFlowResponseTimeout   = 4 * time.Second
 
 	judgeFlowFlagSourceIPv4      = 1 << 0
 	judgeFlowFlagDestinationIPv4 = 1 << 1
@@ -159,10 +162,15 @@ type judgeFlowServer struct {
 	conn        net.Conn
 	handler     tun.AutoRedirectHandler
 	writeAccess sync.Mutex
+	inflight    chan struct{}
 }
 
 func newJudgeFlowServer(conn net.Conn, handler tun.AutoRedirectHandler) *judgeFlowServer {
-	server := &judgeFlowServer{conn: conn, handler: handler}
+	server := &judgeFlowServer{
+		conn:     conn,
+		handler:  handler,
+		inflight: make(chan struct{}, judgeFlowMaxInflight),
+	}
 	go server.loopRead()
 	return server
 }
@@ -208,19 +216,35 @@ func (s *judgeFlowServer) loopRead() {
 				return
 			}
 		}
-		go s.handleRequest(requestID, network, source, destination, firstPacket)
+		select {
+		case s.inflight <- struct{}{}:
+			go func() {
+				defer func() { <-s.inflight }()
+				s.handleRequest(requestID, network, source, destination, firstPacket)
+			}()
+		default:
+			// Too many concurrent queries: fail open with Accept rather than spawning unbounded goroutines.
+			if writeErr := s.writeResponse(requestID, tun.ActionAccept); writeErr != nil {
+				_ = s.conn.Close()
+				return
+			}
+		}
 	}
+}
+
+func (s *judgeFlowServer) writeResponse(requestID uint64, action tun.FlowAction) error {
+	var response [judgeFlowResponseSize]byte
+	binary.BigEndian.PutUint64(response[0:8], requestID)
+	response[8] = uint8(action)
+	s.writeAccess.Lock()
+	_, err := s.conn.Write(response[:])
+	s.writeAccess.Unlock()
+	return err
 }
 
 func (s *judgeFlowServer) handleRequest(requestID uint64, network uint8, source netip.AddrPort, destination netip.AddrPort, firstPacket []byte) {
 	verdict := s.handler.JudgeFlow(network, source, destination, firstPacket)
-	var response [judgeFlowResponseSize]byte
-	binary.BigEndian.PutUint64(response[0:8], requestID)
-	response[8] = uint8(verdict.Action)
-	s.writeAccess.Lock()
-	_, err := s.conn.Write(response[:])
-	s.writeAccess.Unlock()
-	if err != nil {
+	if err := s.writeResponse(requestID, verdict.Action); err != nil {
 		_ = s.conn.Close()
 	}
 }
@@ -346,11 +370,34 @@ func (c *judgeFlowClient) JudgeFlow(network uint8, source netip.AddrPort, destin
 		return 0, err
 	}
 
-	action, ok := <-responseChan
-	if !ok {
-		return 0, c.closeError()
+	timer := time.NewTimer(judgeFlowResponseTimeout)
+	defer timer.Stop()
+	select {
+	case action, ok := <-responseChan:
+		if !ok {
+			return 0, c.closeError()
+		}
+		return action, nil
+	case <-timer.C:
+		c.pendingAccess.Lock()
+		_, stillPending := c.pending[requestID]
+		if stillPending {
+			delete(c.pending, requestID)
+		}
+		c.pendingAccess.Unlock()
+		if !stillPending {
+			// The reader already removed the entry; its buffered send cannot block, so consume it if present.
+			select {
+			case action, ok := <-responseChan:
+				if ok {
+					return action, nil
+				}
+				return 0, c.closeError()
+			default:
+			}
+		}
+		return 0, E.New("judge flow response timed out")
 	}
-	return action, nil
 }
 
 // ------------------------------------------------------------------------------------------------ helper process
@@ -395,8 +442,33 @@ func (p *rootHelperProcess) drain(pipe io.ReadCloser) {
 	scanner := bufio.NewScanner(pipe)
 	scanner.Buffer(make([]byte, 4096), 256*1024)
 	for scanner.Scan() {
-		p.addLine(scanner.Text())
+		line := scanner.Text()
+		p.addLine(line)
+		if trimmed := strings.TrimSpace(line); trimmed != "" {
+			// The app's :bg process installs the log sink; the helper itself has none.
+			pump.push(LogLevelInfo, "auto-redirect: "+trimmed)
+		}
 	}
+}
+
+// killGroup terminates the helper's own process group (su + app_process) so no root child is
+// left running; falls back to killing the direct child when the group is gone or unsupported.
+func (p *rootHelperProcess) killGroup() {
+	if p.cmd == nil || p.cmd.Process == nil {
+		return
+	}
+	select {
+	case <-p.exited:
+		return
+	default:
+	}
+	pid := p.cmd.Process.Pid
+	if pid > 0 {
+		if err := syscall.Kill(-pid, syscall.SIGKILL); err == nil {
+			return
+		}
+	}
+	_ = p.cmd.Process.Kill()
 }
 
 func (p *rootHelperProcess) stop(timeout time.Duration) {
@@ -412,9 +484,7 @@ func (p *rootHelperProcess) stop(timeout time.Duration) {
 		case <-p.exited:
 			return
 		case <-timer.C:
-			if p.cmd.Process != nil {
-				_ = p.cmd.Process.Kill()
-			}
+			p.killGroup()
 		}
 		select {
 		case <-p.exited:
@@ -457,9 +527,11 @@ func rootHelperCommand(mode, arg string) (string, error) {
 	if _, err := os.Stat(libPath); err != nil {
 		return "", E.Cause(err, "root helper native library not found: ", libPath)
 	}
+	// Env assignments must precede `exec` (exec is a shell builtin, not an env wrapper); they
+	// are inherited by app_process and `exec` removes the su shell so killing su cannot orphan it.
 	return "LD_LIBRARY_PATH=" + shellQuote(sNativeLibraryDir) +
 		" CLASSPATH=" + shellQuote(sApkPath) +
-		" /system/bin/app_process /system/bin io.nekohasekai.sagernet.root.RootHelper " +
+		" exec /system/bin/app_process /system/bin io.nekohasekai.sagernet.root.RootHelper " +
 		shellQuote(libPath) + " " + shellQuote(mode) + " " + shellQuote(arg), nil
 }
 
@@ -472,7 +544,10 @@ func launchRootHelper(mode, arg string) (*rootHelperProcess, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Place the helper in its own process group so stop() can kill the whole group without
+	// touching unrelated processes.
 	cmd := exec.Command(suPath, "-c", command)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, E.Cause(err, "root helper stdout pipe")
@@ -523,6 +598,9 @@ func createPlatformAutoRedirect(options adapter.AutoRedirectOptions) (adapter.Au
 		_ = os.Remove(sockPath)
 	}
 	defer cleanupListener()
+	// The helper runs as uid 0 while the app's filesDir is 0700 (owned by the app uid), so the
+	// socket is made world-accessible to let the privileged helper connect to it (same model as
+	// other local VPN helpers). Only this short-lived socket lives here; it is removed on close.
 	_ = os.Chmod(sockPath, 0o666)
 
 	process, err := launchRootHelper("auto_redirect", sockPath)
@@ -966,13 +1044,13 @@ func runAutoRedirectHelper(socketPath string) error {
 		return E.Cause(err, "start auto-redirect network monitor")
 	}
 	autoRedirect, err = tun.NewAutoRedirect(tun.AutoRedirectOptions{
-		TunOptions:       tunOptions,
-		Context:          context.Background(),
-		Handler:          &rootAutoRedirectHandler{judgeClient: judgeClient, logger: autoRedirectLogger},
-		Logger:           autoRedirectLogger,
-		NetworkMonitor:   networkMonitor,
-		InterfaceFinder:  control.NewDefaultInterfaceFinder(),
-		TableName:        tableName,
+		TunOptions:      tunOptions,
+		Context:         context.Background(),
+		Handler:         &rootAutoRedirectHandler{judgeClient: judgeClient, logger: autoRedirectLogger},
+		Logger:          autoRedirectLogger,
+		NetworkMonitor:  networkMonitor,
+		InterfaceFinder: control.NewDefaultInterfaceFinder(),
+		TableName:       tableName,
 		CustomRedirectPort: func() int {
 			return int(redirectPort)
 		},

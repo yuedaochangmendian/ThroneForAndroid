@@ -25,6 +25,12 @@ object RootShell {
     @Volatile
     private var cached: Availability? = null
 
+    @Volatile
+    private var noneCachedAtNanos: Long = 0L
+
+    /** A negative probe result is re-tried after this short window instead of on every call. */
+    private const val NONE_CACHE_TTL_NANOS = 8_000_000_000L
+
     private val suCandidates = listOf(
         "/system/bin/su",
         "/system/xbin/su",
@@ -82,7 +88,13 @@ object RootShell {
     /** Probes root first, then rish; successful backends are cached until [invalidate]. */
     @Synchronized
     fun probe(force: Boolean = false): Availability {
-        if (!force) cached?.let { if (it.kind != Kind.NONE) return it }
+        if (!force) {
+            val current = cached
+            if (current != null) {
+                if (current.kind != Kind.NONE) return current
+                if (System.nanoTime() - noneCachedAtNanos < NONE_CACHE_TTL_NANOS) return current
+            }
+        }
         val su = findSu()
         if (su != null) {
             val result = run(listOf(su, "-c", "id"), 20_000)
@@ -102,6 +114,7 @@ object RootShell {
         }
         val none = Availability(Kind.NONE)
         cached = none
+        noneCachedAtNanos = System.nanoTime()
         return none
     }
 
@@ -122,6 +135,7 @@ object RootShell {
 
     fun invalidate() {
         cached = null
+        noneCachedAtNanos = 0L
     }
 
     private fun run(args: List<String>, timeoutMs: Long): RootExecResult {
@@ -148,27 +162,42 @@ object RootShell {
             start()
         }
         val timedOut = AtomicBoolean(false)
-        val watchdog = Thread {
-            try {
-                TimeUnit.MILLISECONDS.sleep(timeoutMs)
-                if (process.isAlive) {
-                    timedOut.set(true)
-                    process.destroy()
-                }
+        val boundedTimeout = timeoutMs.coerceAtLeast(1L)
+        var code = -1
+        try {
+            val finished = try {
+                process.waitFor(boundedTimeout, TimeUnit.MILLISECONDS)
             } catch (_: InterruptedException) {
-            } catch (_: Throwable) {
+                Thread.currentThread().interrupt()
+                false
             }
-        }.apply {
-            isDaemon = true
-            start()
+            if (finished) {
+                code = runCatching { process.exitValue() }.getOrDefault(-1)
+            } else {
+                timedOut.set(true)
+                runCatching { process.destroy() }
+                val graceful = try {
+                    process.waitFor(500, TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    false
+                }
+                if (!graceful) {
+                    // su / rish prompts or a helper that ignores SIGTERM must not hang the caller.
+                    runCatching { process.destroyForcibly() }
+                    try {
+                        process.waitFor(1_000, TimeUnit.MILLISECONDS)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                }
+                code = runCatching { if (process.isAlive) -1 else process.exitValue() }.getOrDefault(-1)
+            }
+        } finally {
+            runCatching { process.inputStream.close() }
+            runCatching { process.outputStream.close() }
+            runCatching { process.errorStream.close() }
         }
-        val code = try {
-            process.waitFor()
-        } catch (e: InterruptedException) {
-            process.destroy()
-            -1
-        }
-        watchdog.interrupt()
         reader.join(500)
         val text = synchronized(output) { output.toString().trim() }
         Logs.d("RootShell ${args.joinToString(" ")} -> $code $text")

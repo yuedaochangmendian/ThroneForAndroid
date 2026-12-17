@@ -1,3 +1,10 @@
+#### 2.1.1-coui.23
+
+* Kernel interface coverage in COUI: Route profiles now have a running-core remote rule-set refresh action (`updateRuleSets`); the home connection card has a More menu to run a service check on the live connection (with stored results) and to reset upstream connections; profiles/groups can clear traffic statistics and test results (group and per-node menus); the chain editor can test each hop against the unsaved hop list with progress, per-hop verdicts and the group landing proxy; live graphs now render direct traffic plus core CPU, RAM and connection-count histories alongside proxy traffic
+* Experimental root stability: shell commands have bounded timeouts with forcible termination and an 8-second negative probe cache; judge-flow RPCs time out and are bounded in flight; root helpers are placed in their own process group and killed as a group, with `exec` replacing the su shell; stale global HTTP proxy state is cleaned up independently of eBPF mode; `ebpf.json` is owner-only and removed on every path; proxy state writes roll back on failure and use a cross-process file lock; the eBPF helper exit is supervised; RootPage gates switches on the probed backend and serializes probes; auto_redirect helper output is forwarded to the app log
+* Independent eBPF mode now mirrors the Apps VPN mode include/exclude package lists into the eBPF UID policy and uses `respect_policy` DNS so bypassed/direct apps keep direct network and DNS instead of being captured through the proxy
+* Build: VERSION_CODE moves to 119; ThroneCore rebuilt with the updated root helper process/log handling for arm64-v8a and x86_64 verification builds
+
 #### 2.1.1-coui.22
 
 * Fixed TUN startup failing with `android: no VpnService` when VPN, proxy-only and root service classes overlap: a single `vpnModeActive` check derives the mode from the running service in `:bg`, and stopping one service instance only clears references it owns, so an older ProxyService stop can no longer erase the active VpnService channel; root eBPF mode now fails explicitly if Android starts VpnService (Always-on VPN) instead of silently falling back to TUN

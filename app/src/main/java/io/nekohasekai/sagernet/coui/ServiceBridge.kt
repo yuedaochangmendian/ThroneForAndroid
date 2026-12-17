@@ -146,6 +146,29 @@ object ServiceBridge : SagerConnection.Callback {
         )
     }
 
+    data class RuleSetRefreshResult(val updated: Int, val error: String)
+
+    /** Updates every remote rule-set of the running instance; [RuleSetRefreshResult.error] is empty on success. */
+    suspend fun updateRuleSets(): RuleSetRefreshResult =
+        withCoreService(RuleSetRefreshResult(0, "not connected")) { service ->
+            val raw = runCatching { service.updateRuleSets() }.getOrElse {
+                return@withCoreService RuleSetRefreshResult(0, it.readableMessage)
+            }
+            val root = JsonInput.parseObjectOrNull(raw)
+                ?: return@withCoreService RuleSetRefreshResult(0, "invalid response")
+            RuleSetRefreshResult(root.int("updated"), root.string("error"))
+        }
+
+    /** Resets the running core's traffic counters for [profileIds]; the rows are cleared through ProfileManager. */
+    suspend fun resetTraffic(profileIds: LongArray) {
+        withCoreService(Unit) { service -> service.resetTraffic(profileIds) }
+    }
+
+    /** Asks the running service to reset its outbound connections (the service itself toasts the result). */
+    fun resetConnections() {
+        app.sendBroadcast(Intent(Action.RESET_UPSTREAM_CONNECTIONS).setPackage(app.packageName))
+    }
+
     override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {
         DataStore.serviceState = state
         _state.value = state

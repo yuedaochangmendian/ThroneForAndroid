@@ -45,12 +45,14 @@ import io.nekohasekai.sagernet.database.GroupSortMethod
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.nameList
 import io.nekohasekai.sagernet.ui.test.RankedResult
 import io.nekohasekai.sagernet.ui.test.TestFailure
 import io.nekohasekai.sagernet.ui.test.TestFormat
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
 import io.nekohasekai.sagernet.ui.test.TestUiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -73,6 +75,7 @@ private class RemovePrompt(
 fun TestPanelPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenServiceChecks: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -87,6 +90,8 @@ fun TestPanelPage(
     }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var removePrompt by remember { mutableStateOf<RemovePrompt?>(null) }
+    var serviceResult by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var serviceResultsOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.running, state.session, state.done) {
         now = System.currentTimeMillis()
@@ -94,6 +99,30 @@ fun TestPanelPage(
             delay(1000)
             now = System.currentTimeMillis()
         }
+    }
+
+    LaunchedEffect(state.session, state.kind, state.finished, state.testCurrent) {
+        val wanted = state.finished && state.testCurrent && state.kind == TestSpec.KIND_SERVICE
+        if (!wanted) {
+            serviceResult = null
+            serviceResultsOpen = false
+            return@LaunchedEffect
+        }
+        val loaded = try {
+            withContext(Dispatchers.IO) {
+                val targetId = state.rows.keys.firstOrNull { it > 0L } ?: ProfileManager.runningProfileId()
+                val profile = if (targetId > 0L) ProfileManager.getProfile(targetId) else null
+                val document = profile?.serviceChecks.orEmpty()
+                if (document.isEmpty()) null else profile?.displayName().orEmpty() to document
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logs.w(e)
+            null
+        }
+        serviceResult = loaded
+        if (loaded == null) serviceResultsOpen = false
     }
 
     fun displayName(result: RankedResult): String =
@@ -226,6 +255,18 @@ fun TestPanelPage(
                     onDismiss = { removePrompt = null },
                 )
             }
+            val result = serviceResult
+            if (serviceResultsOpen && result != null) {
+                ServiceCheckResultsDialog(
+                    profileName = result.first,
+                    document = result.second,
+                    onDismiss = { serviceResultsOpen = false },
+                    onOpenServices = {
+                        serviceResultsOpen = false
+                        onOpenServiceChecks()
+                    },
+                )
+            }
         },
     ) {
         if (!active) {
@@ -330,6 +371,18 @@ fun TestPanelPage(
                             BasicComponent(
                                 title = context.getString(R.string.test_panel_action_remove, removable),
                                 onClick = { askRemoveUnavailable(state) },
+                            )
+                        }
+                    }
+                    val storedResult = serviceResult
+                    if (state.finished && state.testCurrent && state.kind == TestSpec.KIND_SERVICE &&
+                        storedResult != null
+                    ) {
+                        item(key = "action-service-results") {
+                            BasicComponent(
+                                title = stringResource(R.string.service_check_results),
+                                summary = storedResult.first.ifEmpty { null },
+                                onClick = { serviceResultsOpen = true },
                             )
                         }
                     }

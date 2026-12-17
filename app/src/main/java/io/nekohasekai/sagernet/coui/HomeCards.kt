@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.MarqueeText
 import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Text
@@ -36,6 +38,7 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.GridView
 import io.github.suqi8.coui.kmp.icon.extended.Info
 import io.github.suqi8.coui.kmp.icon.extended.Layers
+import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.icon.extended.Notes
 import io.github.suqi8.coui.kmp.icon.extended.Pause
 import io.github.suqi8.coui.kmp.icon.extended.Play
@@ -87,12 +90,14 @@ fun HomeStartCard(
     onStartRequest: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenTestPanel: () -> Unit = {},
+    onOpenServiceChecks: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val state = rememberServiceState()
     val dataVersion = rememberDataVersion()
     val selectionVersion = rememberSelectionVersion()
     val testState by TestSessionClient.state.collectAsStateWithLifecycle()
+    var actionMenu by remember { mutableStateOf(false) }
 
     // A session publishes only through its own StateFlow (the database write does not bump
     // ServiceBridge.dataVersion), so results are picked up by re-reading on every transition.
@@ -175,6 +180,15 @@ fun HomeStartCard(
                     null
                 },
             )
+            IconButton(
+                onClick = { actionMenu = true },
+                enabled = state == BaseService.State.Connected,
+            ) {
+                Icon(
+                    imageVector = COUIIcons.More,
+                    contentDescription = null,
+                )
+            }
             Surface(
                 onClick = { if (state.canStop) ServiceBridge.stop() else onStartRequest() },
                 modifier = Modifier.size(56.dp),
@@ -192,6 +206,33 @@ fun HomeStartCard(
                     )
                 }
             }
+        }
+        if (actionMenu) {
+            CouiChoiceDialog(
+                show = true,
+                title = serviceStateLabel(state),
+                items = listOf(
+                    stringResource(R.string.service_check_current),
+                    stringResource(R.string.reset_connections),
+                ),
+                onPick = { index ->
+                    actionMenu = false
+                    when (index) {
+                        0 -> when {
+                            noServiceChecksEnabled() -> {
+                                Toast.makeText(context, R.string.service_check_none_selected, Toast.LENGTH_SHORT)
+                                    .show()
+                                onOpenServiceChecks()
+                            }
+                            TestSessionClient.startCurrent(TestSpec.KIND_SERVICE) -> onOpenTestPanel()
+                            else -> Toast.makeText(context, R.string.test_panel_failure_busy, Toast.LENGTH_SHORT)
+                                .show()
+                        }
+                        1 -> ServiceBridge.resetConnections()
+                    }
+                },
+                onDismiss = { actionMenu = false },
+            )
         }
     }
 }

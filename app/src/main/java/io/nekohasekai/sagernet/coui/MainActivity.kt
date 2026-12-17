@@ -639,7 +639,12 @@ class MainActivity : FragmentActivity() {
                 entry<Route.Update> { UpdatePage(onBack = { nav.pop() }) }
                 entry<Route.CoreGroups> { CoreGroupsPage(onBack = { nav.pop() }) }
                 entry<Route.ServiceChecks> { ServiceChecksPage(onBack = { nav.pop() }) }
-                entry<Route.TestPanel> { TestPanelPage(onBack = { nav.pop() }) }
+                entry<Route.TestPanel> {
+                    TestPanelPage(
+                        onBack = { nav.pop() },
+                        onOpenServiceChecks = { nav.push(Route.ServiceChecks) },
+                    )
+                }
                 entry<Route.RouteTester> { route ->
                     RouteTesterPage(
                         routeId = route.routeId,

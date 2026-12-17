@@ -39,7 +39,6 @@ import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.bg.test.ServiceCatalog
 import io.nekohasekai.sagernet.bg.test.TestSpec
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
@@ -48,13 +47,14 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.group.SubscriptionClient
+import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.profiles.ProfileTests
 import io.nekohasekai.sagernet.ui.test.CompoundPlan
 import io.nekohasekai.sagernet.ui.test.RowPhase
-import io.nekohasekai.sagernet.ui.test.ServiceResults
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,6 +71,14 @@ private class CompoundRequest(
     val groupId: Long,
     val profileIds: List<Long>?,
     val count: Int,
+)
+
+private enum class ClearKind { TRAFFIC, TEST_RESULTS }
+
+private class ClearRequest(
+    val kind: ClearKind,
+    val ids: List<Long>,
+    val name: String,
 )
 
 /**
@@ -119,6 +127,7 @@ fun ProfilesPage(
     var servicePrompt by remember { mutableStateOf<ServicePrompt?>(null) }
     var compoundRequest by remember { mutableStateOf<CompoundRequest?>(null) }
     var serviceResultTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var clearRequest by remember { mutableStateOf<ClearRequest?>(null) }
 
     LaunchedEffect(dataVersion, selectionVersion, retryKey) {
         val loaded = withContext(Dispatchers.IO) {
@@ -202,6 +211,47 @@ fun ProfilesPage(
         Toast.makeText(context, R.string.profiles_test_busy, Toast.LENGTH_SHORT).show()
     }
 
+    fun clearTraffic(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        val array = ids.toLongArray()
+        scope.launch {
+            try {
+                ServiceBridge.resetTraffic(array)
+                withContext(Dispatchers.IO) { ProfileManager.resetTraffic(array) }
+                retryKey++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logs.w(e)
+                Toast.makeText(context, e.readableMessage, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun clearTestResults(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { ProfileManager.clearTestResults(ids) }
+                retryKey++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logs.w(e)
+                Toast.makeText(context, e.readableMessage, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun askClearGroup(groupId: Long, name: String, kind: ClearKind) {
+        scope.launch {
+            val ids = withContext(Dispatchers.IO) {
+                runCatching { ProfileManager.memberIds(groupId) }.getOrDefault(emptyList())
+            }
+            if (ids.isNotEmpty()) clearRequest = ClearRequest(kind, ids, name)
+        }
+    }
+
     fun startProfilesTest(
         kind: Int,
         ids: List<Long>,
@@ -230,7 +280,7 @@ fun ProfilesPage(
     }
 
     fun confirmServiceTest(count: Int, start: () -> Boolean, onStarted: () -> Unit) {
-        val nothingSelected = ServiceCatalog.saved()?.enabled(ServiceResults.disabled)?.isEmpty() == true
+        val nothingSelected = noServiceChecksEnabled()
         when {
             nothingSelected -> servicePrompt = ServicePrompt(
                 message = context.getString(R.string.service_check_none_selected),
@@ -350,10 +400,17 @@ fun ProfilesPage(
                 }
                 if (group != null) {
                     val gid = group.id
+                    val gname = group.displayName()
                     add(stringResource(R.string.grp_test_all), null) { startGroupTest(TestSpec.KIND_URL, gid) }
                     add(stringResource(R.string.profiles_test_ip), null) { startGroupTest(TestSpec.KIND_IP, gid) }
                     add(stringResource(R.string.service_check), null) { openGroupServiceTest(gid) }
                     add(stringResource(R.string.compound_test), null) { openGroupCompound(gid) }
+                    add(stringResource(R.string.clear_traffic_statistics), null) {
+                        askClearGroup(gid, gname, ClearKind.TRAFFIC)
+                    }
+                    add(stringResource(R.string.connection_test_clear_results), null) {
+                        askClearGroup(gid, gname, ClearKind.TEST_RESULTS)
+                    }
                 }
                 CouiChoiceDialog(
                     show = true,
@@ -405,6 +462,12 @@ fun ProfilesPage(
                     addMenu(stringResource(R.string.service_check_results)) {
                         serviceResultTarget = menuProfile.displayName() to menuProfile.serviceChecks
                     }
+                }
+                addMenu(stringResource(R.string.clear_traffic_statistics)) {
+                    clearRequest = ClearRequest(ClearKind.TRAFFIC, listOf(menuProfile.id), menuProfile.displayName())
+                }
+                addMenu(stringResource(R.string.connection_test_clear_results)) {
+                    clearRequest = ClearRequest(ClearKind.TEST_RESULTS, listOf(menuProfile.id), menuProfile.displayName())
                 }
                 addMenu(stringResource(R.string.edit)) { onEdit(menuProfile) }
                 addMenu(stringResource(R.string.delete)) { deleteTarget = menuProfile }
@@ -474,6 +537,25 @@ fun ProfilesPage(
                     document = resultTarget.second,
                     onDismiss = { serviceResultTarget = null },
                     onOpenServices = { onOpenServiceChecks() },
+                )
+            }
+            val clear = clearRequest
+            if (clear != null) {
+                val traffic = clear.kind == ClearKind.TRAFFIC
+                CouiConfirmDialog(
+                    show = true,
+                    title = stringResource(
+                        if (traffic) R.string.confirm_clear_traffic else R.string.confirm_clear_test_results,
+                    ),
+                    summary = clear.name,
+                    confirmText = stringResource(R.string.confirm_clear),
+                    cancelText = stringResource(android.R.string.cancel),
+                    destructive = true,
+                    onConfirm = {
+                        clearRequest = null
+                        if (traffic) clearTraffic(clear.ids) else clearTestResults(clear.ids)
+                    },
+                    onDismiss = { clearRequest = null },
                 )
             }
         },

@@ -50,6 +50,7 @@ fun HomeTabPage(
     onStartRequest: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenTestPanel: () -> Unit = {},
+    onOpenServiceChecks: () -> Unit = {},
     vpnDenied: Boolean = false,
     onDismissVpnDenied: () -> Unit = {},
     bottomInset: Dp = 0.dp,
@@ -146,6 +147,7 @@ fun HomeTabPage(
                         HomeStartCard(
                             onStartRequest = onStartRequest,
                             onOpenTestPanel = onOpenTestPanel,
+                            onOpenServiceChecks = onOpenServiceChecks,
                         )
                         feedback()
                         Spacer(Modifier.height(bottomInset + 24.dp))
@@ -174,7 +176,11 @@ fun HomeTabPage(
                 item(key = "graphs") { HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) }, active = active) }
                 item(key = "tools") { HomeToolsGrid(onTools = onTools) }
                 item(key = "start") {
-                    HomeStartCard(onStartRequest = onStartRequest, onOpenTestPanel = onOpenTestPanel)
+                    HomeStartCard(
+                        onStartRequest = onStartRequest,
+                        onOpenTestPanel = onOpenTestPanel,
+                        onOpenServiceChecks = onOpenServiceChecks,
+                    )
                 }
                 item(key = "complete") { feedback() }
                 item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }

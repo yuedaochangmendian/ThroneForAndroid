@@ -77,6 +77,7 @@ private class ProtocolLoaded(
     val rawText: String,
     val dirty: Boolean,
     val pendingFailedText: String?,
+    val groupId: Long,
 )
 
 private sealed interface ProtocolLoadOutcome {
@@ -125,7 +126,9 @@ fun ProtocolEditorPage(
     var textRow by remember { mutableStateOf<SettingRow?>(null) }
     var jsonRow by remember { mutableStateOf<SettingRow?>(null) }
     var chainEditor by remember { mutableStateOf(false) }
+    var chainTestIds by remember { mutableStateOf<List<Long>?>(null) }
     var chainSummary by remember { mutableStateOf("") }
+    var editingGroupId by remember { mutableStateOf(0L) }
     var rawJsonSynced by remember { mutableStateOf("") }
     // A pending raw JSON text that failed to parse: kept so reopening the JSON editor shows the user's text again.
     var pendingRawText by remember { mutableStateOf<String?>(null) }
@@ -403,7 +406,8 @@ fun ProtocolEditorPage(
                 val e = if (profileId > 0) ProfileManager.getProfile(profileId) else null
                 if (profileId > 0 && e == null) return@withContext ProtocolLoadOutcome.Missing
                 DataStore.editingId = profileId
-                DataStore.editingGroup = e?.groupId ?: GroupRepo.currentId()
+                val resolvedGroupId = e?.groupId ?: GroupRepo.currentId()
+                DataStore.editingGroup = resolvedGroupId
                 val base = e?.outbound ?: ProtocolBindings.create(type)
                     ?: return@withContext ProtocolLoadOutcome.Failed(
                         context.getString(R.string.validation_import_unsupported_type, type),
@@ -452,7 +456,7 @@ fun ProtocolEditorPage(
                     DataStore.dirty = pending?.dirty == true
                 }
                 ProtocolLoadOutcome.Ready(
-                    ProtocolLoaded(e, chosen, rawText, pending?.dirty == true, pendingFailed),
+                    ProtocolLoaded(e, chosen, rawText, pending?.dirty == true, pendingFailed, resolvedGroupId),
                 )
             }
             if (disposed.get()) return@LaunchedEffect
@@ -469,6 +473,7 @@ fun ProtocolEditorPage(
                     val data = outcome.data
                     entity = data.entity
                     outbound = data.outbound
+                    editingGroupId = data.groupId
                     if (data.outbound.invalid) {
                         // Unparsable stored JSON: there are no rows to edit and no outbound any action could save.
                         // The JSON editor is the way out, offered by the dialog below.
@@ -811,7 +816,7 @@ fun ProtocolEditorPage(
                 ChainHopsDialog(
                     title = stringResource(R.string.validation_chain_hops),
                     profileId = profileId,
-                    groupId = DataStore.editingGroup,
+                    groupId = editingGroupId,
                     initialIds = ids,
                     onDismiss = { chainEditor = false },
                     onSave = { selected ->
@@ -820,6 +825,13 @@ fun ProtocolEditorPage(
                         chainEditor = false
                         revision++
                     },
+                )
+            }
+            chainTestIds?.let { ids ->
+                ChainStepTestDialog(
+                    hopIds = ids,
+                    groupId = editingGroupId,
+                    onDismiss = { chainTestIds = null },
                 )
             }
         },
@@ -871,6 +883,25 @@ fun ProtocolEditorPage(
                                         onMenu = { if (!saving && !busy && !openingJson && !applyingRaw) menuRow = row },
                                         onText = { if (!saving && !busy && !openingJson && !applyingRaw) textRow = row },
                                     )
+                                }
+                                if (type == "chain" && row.key == "chainProxyIds") {
+                                    item(key = "chain-test-$si-$ri") {
+                                        val idle = !saving && !busy && !openingJson && !applyingRaw
+                                        BasicComponent(
+                                            title = stringResource(R.string.chain_test_hops),
+                                            summary = stringResource(R.string.chain_test_hops_sum),
+                                            enabled = idle,
+                                            onClick = {
+                                                if (idle) {
+                                                    chainTestIds = store.getString("chainProxyIds").orEmpty()
+                                                        .split(",")
+                                                        .map { it.trim() }
+                                                        .filter { it.isNotEmpty() }
+                                                        .mapNotNull { it.toLongOrNull() }
+                                                }
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -41,8 +41,9 @@ object RootRuntime {
             }
             val host = mixedHost(DataStore.inboundAddress.ifBlank { SettingsRegistry.LOOPBACK_ADDRESS })
             RootProxyManager.enable(host, DataStore.inboundSocksPort).getOrThrow()
-        } else if (!rootEbpf) {
-            // Clean up a proxy left by an earlier crash/disabled toggle (no-op unless our state exists).
+        } else {
+            // Clean up a proxy left by an earlier crash/disabled toggle. Always safe: no-op unless
+            // our state exists, and root eBPF mode must not keep a stale global proxy around.
             RootProxyManager.restoreQuietly()
         }
     }

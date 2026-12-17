@@ -1,7 +1,11 @@
 package io.nekohasekai.sagernet.root
 
+import android.content.pm.PackageManager
+import android.os.Process
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.SettingsMapper
+import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.outbound.config.DnsServers
 import io.nekohasekai.sagernet.validation.Validation
 import org.json.JSONArray
@@ -44,20 +48,48 @@ object RootEbpfConfig {
         // Exclude this app's UID: its normal core dials the proxy servers itself and would otherwise be
         // captured by the root helper's eBPF inbound and forwarded back to its own mixed inbound forever.
         // UID 0 keeps the root helper's own helper sockets outside interception as well.
-        val appUid = android.os.Process.myUid()
+        // Mirror the per-app setting here: apps excluded from the VPN (or not in an allow-list) must
+        // also bypass the eBPF local UID policy instead of being forced through the proxy.
+        val appUid = Process.myUid()
+        val excludeUids = linkedSetOf(appUid, 0)
+        val includeUids = linkedSetOf<Int>()
+        val perAppListed = settings.perAppEnabled && settings.perAppPackages.isNotEmpty()
+        if (perAppListed) {
+            val resolved = settings.perAppPackages.mapNotNull(::resolvePackageUid).toSet()
+            if (settings.perAppBypass) {
+                excludeUids.addAll(resolved)
+            } else {
+                includeUids.addAll(resolved)
+            }
+        }
+        val local = JSONObject()
+            .put("enabled", true)
+            .put("data_plane", "cgroup")
+            // respect_policy applies the UID filter before DNS hijacking: dns_mode=hijack would
+            // still capture port 53 from bypassed/direct apps, breaking their local DNS. For
+            // intercepted apps port 53 is still hijacked by the helper's DNS module.
+            .put("dns_mode", "respect_policy")
+            .put("bypass_private_address", true)
+        if (perAppListed && !settings.perAppBypass) {
+            val includeArray = JSONArray()
+            if (includeUids.isEmpty()) {
+                // The selected packages are gone: configure an include list that matches no
+                // interceptable UID (appUid is excluded) so nothing is captured by accident.
+                includeArray.put(appUid)
+                Logs.w("root-ebpf: per-app include packages resolved to no UID; intercepting no apps")
+            } else {
+                includeUids.forEach { includeArray.put(it) }
+            }
+            local.put("include_uid", includeArray)
+        }
+        val excludeArray = JSONArray()
+        excludeUids.forEach { excludeArray.put(it) }
+        local.put("exclude_uid", excludeArray)
         val ebpfInbound = JSONObject()
             .put("type", "ebpf")
             .put("tag", "ebpf-in")
             .put("network", JSONArray().put("tcp").put("udp"))
-            .put(
-                "local",
-                JSONObject()
-                    .put("enabled", true)
-                    .put("data_plane", "cgroup")
-                    .put("dns_mode", "hijack")
-                    .put("bypass_private_address", true)
-                    .put("exclude_uid", JSONArray().put(appUid).put(0))
-            )
+            .put("local", local)
         config.put("inbounds", JSONArray().put(ebpfInbound))
 
         val proxyOutbound = JSONObject()
@@ -88,6 +120,14 @@ object RootEbpfConfig {
         route.put("default_domain_resolver", JSONObject().put("server", "dns-direct"))
         config.put("route", route)
         return config.toString()
+    }
+
+    private fun resolvePackageUid(packageName: String): Int? = try {
+        app.packageManager.getApplicationInfo(packageName, 0).uid
+    } catch (_: PackageManager.NameNotFoundException) {
+        null
+    } catch (_: Throwable) {
+        null
     }
 
     private fun buildProxyDnsServer(remoteText: String): JSONObject {
@@ -135,8 +175,13 @@ object RootEbpfConfig {
                 ?.takeUnless { it.isLoopbackAddress || it.isLinkLocalAddress || it.isAnyLocalAddress }
         }
         val chosen = parsed.firstOrNull { it is Inet4Address } ?: parsed.firstOrNull()
-        return chosen?.hostAddress?.substringBefore('%')?.takeIf { it.isNotBlank() } ?: "223.5.5.5"
+        val address = chosen?.hostAddress?.substringBefore('%')?.takeIf { it.isNotBlank() }
+        if (address == null) {
+            // Keep a fixed, reachable fallback for the helper's direct DNS path: the helper runs
+            // outside the app's ConnectivityManager visibility and cannot resolve network DNS then.
+            Logs.w("root-ebpf: no usable network DNS server found, falling back to 223.5.5.5")
+            return "223.5.5.5"
+        }
+        return address
     }
-
-    private fun String.removeZone(): String = substringBefore('%')
 }

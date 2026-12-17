@@ -27,8 +27,10 @@ import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.root.RootProxyManager
 import io.nekohasekai.sagernet.root.RootShell
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 
 /** Experimental root capabilities: global HTTP proxy (su/rish), TUN auto_redirect and eBPF (uid 0). */
 @Composable
@@ -40,13 +42,18 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var rootEbpf by remember { mutableStateOf(DataStore.rootEbpf) }
     var availability by remember { mutableStateOf<RootShell.Availability?>(null) }
     var checking by remember { mutableStateOf(true) }
+    var probeJob by remember { mutableStateOf<Job?>(null) }
+    val probeToken = remember { AtomicLong(0) }
 
     fun probe(force: Boolean, announce: Boolean = false) {
         if (checking && !force) return
+        val token = probeToken.incrementAndGet()
+        probeJob?.cancel()
         checking = true
-        scope.launch {
+        probeJob = scope.launch {
             val result = runCatching { withContext(Dispatchers.IO) { RootShell.probe(force) } }
                 .getOrElse { RootShell.Availability(RootShell.Kind.NONE, detail = it.readableMessage) }
+            if (token != probeToken.get()) return@launch
             availability = result
             checking = false
             if (announce) {
@@ -58,6 +65,25 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    /** Gates enabling a root switch on the probed backend; never writes DataStore when unavailable. */
+    fun hasAccess(needRoot: Boolean): Boolean {
+        val kind = availability?.kind ?: RootShell.Kind.NONE
+        val ok = if (needRoot) {
+            kind == RootShell.Kind.ROOT
+        } else {
+            kind == RootShell.Kind.ROOT || kind == RootShell.Kind.RISH
+        }
+        if (!ok) {
+            val message = if (kind == RootShell.Kind.RISH) {
+                context.getString(R.string.root_status_rish)
+            } else {
+                context.getString(R.string.root_status_none)
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+        return ok
     }
 
     // A setting change only takes effect on the next connection start; stop a running one so the
@@ -107,16 +133,18 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             title = stringResource(R.string.root_global_proxy_title),
                             summary = stringResource(R.string.root_global_proxy_sum),
                             onCheckedChange = { enabled ->
-                                rootGlobalProxy = enabled
-                                DataStore.rootGlobalProxy = enabled
-                                if (enabled) {
-                                    probe(force = false)
-                                } else if (!DataStore.serviceState.canStop) {
-                                    scope.launch {
-                                        withContext(Dispatchers.IO) { RootProxyManager.restoreQuietly() }
+                                if (!enabled || hasAccess(needRoot = false)) {
+                                    rootGlobalProxy = enabled
+                                    DataStore.rootGlobalProxy = enabled
+                                    if (enabled) {
+                                        probe(force = false)
+                                    } else if (!DataStore.serviceState.canStop) {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) { RootProxyManager.restoreQuietly() }
+                                        }
                                     }
+                                    stopForRestart()
                                 }
-                                stopForRestart()
                             },
                         )
                     }
@@ -126,17 +154,19 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             title = stringResource(R.string.root_auto_redirect_title),
                             summary = stringResource(R.string.root_auto_redirect_sum),
                             onCheckedChange = { enabled ->
-                                rootAutoRedirect = enabled
-                                DataStore.rootAutoRedirect = enabled
-                                if (enabled) {
-                                    // TUN auto_redirect only exists in VPN service mode.
-                                    DataStore.serviceMode = Key.MODE_VPN
-                                    if (rootEbpf) {
-                                        rootEbpf = false
-                                        DataStore.rootEbpf = false
+                                if (!enabled || hasAccess(needRoot = true)) {
+                                    rootAutoRedirect = enabled
+                                    DataStore.rootAutoRedirect = enabled
+                                    if (enabled) {
+                                        // TUN auto_redirect only exists in VPN service mode.
+                                        DataStore.serviceMode = Key.MODE_VPN
+                                        if (rootEbpf) {
+                                            rootEbpf = false
+                                            DataStore.rootEbpf = false
+                                        }
                                     }
+                                    stopForRestart()
                                 }
-                                stopForRestart()
                             },
                         )
                     }
@@ -146,13 +176,15 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             title = stringResource(R.string.root_ebpf_title),
                             summary = stringResource(R.string.root_ebpf_sum),
                             onCheckedChange = { enabled ->
-                                rootEbpf = enabled
-                                DataStore.rootEbpf = enabled
-                                if (enabled && rootAutoRedirect) {
-                                    rootAutoRedirect = false
-                                    DataStore.rootAutoRedirect = false
+                                if (!enabled || hasAccess(needRoot = true)) {
+                                    rootEbpf = enabled
+                                    DataStore.rootEbpf = enabled
+                                    if (enabled && rootAutoRedirect) {
+                                        rootAutoRedirect = false
+                                        DataStore.rootAutoRedirect = false
+                                    }
+                                    stopForRestart()
                                 }
-                                stopForRestart()
                             },
                         )
                     }

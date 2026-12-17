@@ -156,6 +156,7 @@ fun MainShell(
                             onTools = onTools,
                             onStartRequest = onStartRequest,
                             onOpenTestPanel = onOpenTestPanel,
+                            onOpenServiceChecks = onOpenServiceChecks,
                             vpnDenied = vpnDenied,
                             onDismissVpnDenied = onDismissVpnDenied,
                             bottomInset = bottomInset,

@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.coui
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -8,11 +9,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.ktx.Logs
@@ -26,6 +29,7 @@ import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
 import io.github.suqi8.coui.kmp.icon.extended.Edit
+import io.github.suqi8.coui.kmp.icon.extended.Refresh
 import io.github.suqi8.coui.kmp.icon.extended.Stopwatch
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
@@ -49,11 +53,14 @@ fun RouteProfilesPage(
 ) {
     val dataVersion = rememberDataVersion()
     val draftsRevision by RouteDrafts.revision.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val serviceState = rememberServiceState()
     val scope = rememberCoroutineScope()
     val profiles = remember(dataVersion, draftsRevision) { RouteManager.usable() }
     val currentId = remember(dataVersion, draftsRevision) { DataStore.currentRouteId }
     var deleteTarget by remember { mutableStateOf<RouteProfile?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     CouiPage(
@@ -62,6 +69,52 @@ fun RouteProfilesPage(
         onBack = onBack,
         wide = isWideWindow(),
         actions = {
+            IconButton(
+                enabled = !refreshing,
+                onClick = {
+                    if (!refreshing) {
+                        val notRunning = context.getString(R.string.route_rule_sets_not_running)
+                        if (serviceState != BaseService.State.Connected) {
+                            error = notRunning
+                        } else {
+                            refreshing = true
+                            scope.launch {
+                                try {
+                                    val result = withContext(Dispatchers.IO) { ServiceBridge.updateRuleSets() }
+                                    val message = result.error
+                                    if (message.isEmpty()) {
+                                        Toast.makeText(
+                                            context,
+                                            context.resources.getQuantityString(
+                                                R.plurals.route_rule_sets_refreshed, result.updated, result.updated,
+                                            ),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    } else {
+                                        error = if (message == "not connected" || message == "not running") {
+                                            notRunning
+                                        } else {
+                                            message
+                                        }
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Logs.w(e)
+                                    error = e.message ?: e.toString()
+                                } finally {
+                                    refreshing = false
+                                }
+                            }
+                        }
+                    }
+                },
+            ) {
+                Icon(
+                    imageVector = COUIIcons.Refresh,
+                    contentDescription = stringResource(R.string.route_rule_sets_title),
+                )
+            }
             IconButton(onClick = { onRouteTester(0L) }) {
                 Icon(
                     imageVector = COUIIcons.Stopwatch,
