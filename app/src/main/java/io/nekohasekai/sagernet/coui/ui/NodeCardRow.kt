@@ -22,7 +22,7 @@ import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyEntity
-import io.nekohasekai.sagernet.legacy.Protocols
+import io.nekohasekai.sagernet.matsuri.Protocols
 
 /**
  * A node row: the profile name on the first line and the protocol with its latency on the second.

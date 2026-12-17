@@ -37,8 +37,8 @@ import io.throneproj.mobile.Instance
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import io.nekohasekai.sagernet.legacy.Protocols
-import io.nekohasekai.sagernet.legacy.utils.Util
+import io.nekohasekai.sagernet.matsuri.Protocols
+import io.nekohasekai.sagernet.matsuri.utils.Util
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors

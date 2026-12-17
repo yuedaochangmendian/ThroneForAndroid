@@ -22,7 +22,7 @@ import io.nekohasekai.sagernet.validation.CommonChecks
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.vtr
-import io.nekohasekai.sagernet.legacy.proxy.PreferenceBindingManager
+import io.nekohasekai.sagernet.matsuri.proxy.PreferenceBindingManager
 
 /**
  * The Compose protocol editors' binding table: the same [PreferenceBindingManager] definitions the upstream

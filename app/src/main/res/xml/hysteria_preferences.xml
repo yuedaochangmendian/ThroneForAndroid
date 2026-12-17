@@ -6,7 +6,7 @@
         app:title="@string/profile_name"
         app:useSimpleSummaryProvider="true" />
 
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_update_24"
             app:key="protocol_version"
             app:title="@string/protocol_version"
@@ -43,7 +43,7 @@
             app:key="hop_interval_max"
             app:title="@string/hysteria_hop_interval_max"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_compare_arrows_24"
             app:key="auth_type"
             app:title="@string/hysteria_auth_type"
@@ -61,7 +61,7 @@
             app:key="password"
             app:title="@string/password"
             app:dialogLayout="@layout/layout_password_dialog" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_texture_24"
             app:key="obfs_type"
             app:title="@string/hysteria_obfs_type"
@@ -98,7 +98,7 @@
             app:title="@string/hysteria_max_packet_size"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_speed_24"
             app:key="bbr_profile"
             app:title="@string/hysteria_bbr_profile"
@@ -140,7 +140,7 @@
             app:title="@string/hysteria_realm_stun_servers"
             app:dialogMessage="@string/one_per_line"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_domain_24"
             app:key="realm_ip_version"
             app:title="@string/hysteria_realm_ip_version"
@@ -205,7 +205,7 @@
             app:title="@string/certificate_public_key_sha256"
             app:dialogMessage="@string/one_per_line"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_shuffle_24"
             app:key="tls.fragment"
             app:title="@string/tls_fragment"
@@ -222,7 +222,7 @@
             app:icon="@drawable/ic_baseline_shuffle_24"
             app:key="tls.record_fragment"
             app:title="@string/tls_record_fragment" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_tune_24"
             app:key="tls.tls_tricks"
             app:title="@string/tls_tricks"
@@ -289,7 +289,7 @@
             app:title="@string/quic_initial_packet_size"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_multiple_stop_24"
             app:key="quic.disable_path_mtu_discovery"
             app:title="@string/hysteria_disable_mtu_discovery"

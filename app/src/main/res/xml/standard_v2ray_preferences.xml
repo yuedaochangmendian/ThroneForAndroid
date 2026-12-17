@@ -34,7 +34,7 @@
             app:title="@string/alter_id"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_notification_enhanced_encryption"
             app:key="security"
             app:title="@string/encryption"
@@ -42,7 +42,7 @@
             app:entryValues="@array/vmess_security_entry"
             app:defaultValue="auto"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_stream_24"
             app:key="flow"
             app:title="@string/xtls_flow"
@@ -50,7 +50,7 @@
             app:entryValues="@array/vless_flow_value"
             app:defaultValue=""
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/baseline_widgets_24"
             app:key="packet_encoding"
             app:title="@string/packet_encoding"
@@ -58,7 +58,7 @@
             app:entryValues="@array/packet_encoding_value"
             app:defaultValue="xudp"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_compare_arrows_24"
             app:key="network"
             app:title="@string/outbound_network"
@@ -79,7 +79,7 @@
     <PreferenceCategory
         app:key="transportCategory"
         app:title="@string/transport_settings">
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_compare_arrows_24"
             app:key="transport.type"
             app:title="@string/network"
@@ -186,7 +186,7 @@
             app:title="@string/certificate_public_key_sha256"
             app:dialogMessage="@string/one_per_line"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_shuffle_24"
             app:key="tls.fragment"
             app:title="@string/tls_fragment"
@@ -203,7 +203,7 @@
             app:icon="@drawable/ic_baseline_shuffle_24"
             app:key="tls.record_fragment"
             app:title="@string/tls_record_fragment" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_tune_24"
             app:key="tls.tls_tricks"
             app:title="@string/tls_tricks"
@@ -216,7 +216,7 @@
     <PreferenceCategory
         app:key="tlsCamouflageCategory"
         app:title="@string/tls_camouflage_settings">
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_fingerprint_24"
             app:key="tls.utls.fingerPrint"
             app:title="@string/utls_fingerprint"
@@ -270,7 +270,7 @@
     <PreferenceCategory
         app:key="muxCategory"
         app:title="@string/mux_preference">
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_compare_arrows_24"
             app:key="multiplex.enabled"
             app:title="@string/enable_mux"
@@ -278,14 +278,14 @@
             app:entryValues="@array/int_array_4"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_layers_24"
             app:key="multiplex.protocol"
             app:title="@string/mux_type"
             app:entries="@array/mux_protocol_preset"
             app:entryValues="@array/mux_protocol_preset"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_tune_24"
             app:key="multiplex.mode"
             app:title="@string/mux_mode"

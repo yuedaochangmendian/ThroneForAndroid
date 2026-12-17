@@ -32,9 +32,9 @@ import io.nekohasekai.sagernet.coui.ui.isWideWindow
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.readableMessage
-import io.nekohasekai.sagernet.legacy.utils.CoreLog
-import io.nekohasekai.sagernet.legacy.utils.LogExport
-import io.nekohasekai.sagernet.legacy.utils.SendLog
+import io.nekohasekai.sagernet.matsuri.utils.CoreLog
+import io.nekohasekai.sagernet.matsuri.utils.LogExport
+import io.nekohasekai.sagernet.matsuri.utils.SendLog
 import io.nekohasekai.sagernet.R
 import java.io.RandomAccessFile
 import kotlinx.coroutines.delay

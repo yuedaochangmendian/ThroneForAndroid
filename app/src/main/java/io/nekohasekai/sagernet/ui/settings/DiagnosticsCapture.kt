@@ -24,7 +24,7 @@ import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.update.UpdateChecker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import io.nekohasekai.sagernet.legacy.utils.LogExport
+import io.nekohasekai.sagernet.matsuri.utils.LogExport
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date

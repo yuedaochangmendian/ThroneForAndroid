@@ -9,8 +9,8 @@ import io.throneproj.mobile.Instance
 import io.throneproj.mobile.LogSink
 import io.throneproj.mobile.Mobile
 import io.throneproj.mobile.SetupOptions
-import io.nekohasekai.sagernet.legacy.NativeInterface
-import io.nekohasekai.sagernet.legacy.utils.CoreLog
+import io.nekohasekai.sagernet.matsuri.NativeInterface
+import io.nekohasekai.sagernet.matsuri.utils.CoreLog
 import java.io.File
 
 // Loaded only in the :bg process: everything here pulls the ThroneCore AAR (libthrone.so) in.

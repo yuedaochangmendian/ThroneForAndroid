@@ -18,7 +18,7 @@
             app:key="serverPort"
             app:title="@string/server_port"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_update_24"
             app:key="version"
             app:title="@string/protocol_version"
@@ -79,7 +79,7 @@
             app:title="@string/certificate_public_key_sha256"
             app:dialogMessage="@string/one_per_line"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_shuffle_24"
             app:key="tls.fragment"
             app:title="@string/tls_fragment"
@@ -96,7 +96,7 @@
             app:icon="@drawable/ic_baseline_shuffle_24"
             app:key="tls.record_fragment"
             app:title="@string/tls_record_fragment" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_tune_24"
             app:key="tls.tls_tricks"
             app:title="@string/tls_tricks"
@@ -109,7 +109,7 @@
     <PreferenceCategory
         app:key="tlsCamouflageCategory"
         app:title="@string/tls_camouflage_settings">
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_fingerprint_24"
             app:key="tls.utls.fingerPrint"
             app:title="@string/utls_fingerprint"

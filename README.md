@@ -50,8 +50,10 @@ actions, with light/dark themes that follow the system. The legacy View screens 
   - `coui/ui/`: shared components, theme, dialogs and list rows;
   - `coui/page/`: navigable pages and page-level dialogs;
   - `coui/state/`: service bridge, UI state, settings and restore coordinators;
-  - `ui/` and `legacy/`: legacy View compatibility layer (previously under `moe.matsuri.nb4a`, now under
-    `io.nekohasekai.sagernet.legacy`);
+  - `matsuri/` and `ui/`: compatibility sources and legacy View layer; `matsuri/` carries the code
+    migrated from the upstream `moe.matsuri.nb4a` namespace;
+  - components adapted from compose-coui-ui/ColorOS use the `Coui` prefix (for example
+    `CouiHomeOutline` in `coui/ui/CouiNavIcons.kt`);
   - `bg/`, `database/`, `outbound/`, `route/`, `root/`, `group/`, `scan/`, `update/`, `utils/`, `ktx/`,
     `validation/`, `widget/`, `appwidget/`, `aidl/`: their named responsibilities.
 - `core-shim/`: Go core overlay and root-helper sources applied over the MiChongs/sing-box fork at CI build time.

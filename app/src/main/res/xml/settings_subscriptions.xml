@@ -17,12 +17,12 @@
         <SwitchPreference
             app:key="sub_respect_server_interval"
             app:title="@string/sub_respect_server_interval_title" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/sub_tls_version_entries"
             app:entryValues="@array/int_array_3"
             app:key="sub_tls_version"
             app:title="@string/sub_tls_version_title" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/sub_http_version_entries"
             app:entryValues="@array/int_array_2"
             app:key="sub_http_version"
@@ -57,7 +57,7 @@
             app:key="net_insecure"
             app:summary="@string/net_insecure_sum"
             app:title="@string/net_insecure" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:defaultValue="1.2"
             app:entries="@array/app_tls_version"
             app:entryValues="@array/app_tls_version"

@@ -1,7 +1,7 @@
 -repackageclasses ''
 -allowaccessmodification
 
--keep class io.nekohasekai.sagernet.legacy.** { *;}
+-keep class io.nekohasekai.sagernet.matsuri.** { *;}
 # OutboundFactory instantiates the profile types reflectively by class name
 -keep class io.nekohasekai.sagernet.outbound.types.** { *; }
 # PreferenceBinding reads and writes the public @JvmField members by name

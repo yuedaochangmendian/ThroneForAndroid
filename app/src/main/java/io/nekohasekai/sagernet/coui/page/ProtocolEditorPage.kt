@@ -67,7 +67,7 @@ import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SettingsMapper
 import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.ktx.Logs
-import io.nekohasekai.sagernet.legacy.proxy.PreferenceBindingManager
+import io.nekohasekai.sagernet.matsuri.proxy.PreferenceBindingManager
 import io.nekohasekai.sagernet.outbound.common.MUX_CUSTOM
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.Outbound

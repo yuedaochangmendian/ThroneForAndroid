@@ -8,7 +8,7 @@
 
     <PreferenceCategory
         app:title="@string/proxy_cat">
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_nfc_24"
             app:key="version"
             app:title="@string/protocol_version"

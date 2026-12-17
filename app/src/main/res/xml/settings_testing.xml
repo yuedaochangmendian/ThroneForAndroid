@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
     <PreferenceCategory app:title="@string/cag_url_test">
-        <io.nekohasekai.sagernet.legacy.ui.UrlTestPreference
+        <io.nekohasekai.sagernet.matsuri.ui.UrlTestPreference
             app:icon="@drawable/ic_baseline_cast_connected_24"
             app:key="test_url"
             app:title="@string/connection_test_url"
@@ -18,7 +18,7 @@
             app:key="exit_country_lookup"
             app:summary="@string/exit_country_lookup_sum"
             app:title="@string/exit_country_lookup" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:dependency="exit_country_lookup"
             app:entries="@array/exit_lookup_provider_entries"
             app:entryValues="@array/exit_lookup_provider_values"

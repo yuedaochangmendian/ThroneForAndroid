@@ -44,8 +44,8 @@ import io.nekohasekai.sagernet.widget.StringLinesPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.nekohasekai.sagernet.legacy.proxy.PreferenceBindingManager
-import io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+import io.nekohasekai.sagernet.matsuri.proxy.PreferenceBindingManager
+import io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
 
 /**
  * One route rule: the well-known fields on top, everything else in a collapsed "Advanced" group. The rule comes in

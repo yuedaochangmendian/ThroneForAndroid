@@ -7,28 +7,28 @@
             app:key="name"
             app:title="@string/route_rule_name"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/route_rule_action_values"
             app:entryValues="@array/route_rule_action_values"
             app:icon="@drawable/ic_baseline_legend_toggle_24"
             app:key="action"
             app:title="@string/route_rule_action"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/route_rule_outbound_entries"
             app:entryValues="@array/route_rule_outbound_values"
             app:icon="@drawable/ic_baseline_compare_arrows_24"
             app:key="outbound_id"
             app:title="@string/route_rule_outbound"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/route_rule_reject_method_entries"
             app:entryValues="@array/route_rule_reject_method_values"
             app:icon="@drawable/ic_baseline_block_24"
             app:key="reject_method"
             app:title="@string/route_rule_reject_method"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/domain_strategy_entries"
             app:entryValues="@array/domain_strategy_values"
             app:icon="@drawable/baseline_wrap_text_24"
@@ -116,19 +116,19 @@
             app:dialogMessage="@string/route_rule_port_range_hint"
             app:key="source_port_range"
             app:title="@string/route_rule_source_port_range" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/route_rule_network_entries"
             app:entryValues="@array/route_rule_network_values"
             app:key="network"
             app:title="@string/route_rule_network"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/route_rule_protocol_entries"
             app:entryValues="@array/route_rule_protocol_values"
             app:key="protocol"
             app:title="@string/route_rule_protocol"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/route_rule_ip_version_entries"
             app:entryValues="@array/route_rule_ip_version_values"
             app:key="ip_version"
@@ -150,7 +150,7 @@
             app:key="override_port"
             app:title="@string/route_rule_override_port"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:defaultValue="0"
             app:entries="@array/route_rule_tls_fragment_entries"
             app:entryValues="@array/int_array_4"

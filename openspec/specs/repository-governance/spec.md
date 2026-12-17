@@ -28,7 +28,7 @@
 
 ### Requirement: App 模块与包结构规范
 
-App MUST 保持单模块 `:app`，源码位于 `app/src/main/java/` 且统一使用 `io.nekohasekai.sagernet` 根命名空间，不得新增第二个根命名空间。Compose UI 的 `coui/` MUST 按职责分层：`coui/` 根部仅放入口与导航（`MainActivity`、`MainShell`、`Route`）；`coui/ui/` 放共享组件、主题、对话框与通用列表行；`coui/page/` 放可导航页面及页面级对话框；`coui/state/` 放跨页面状态、服务桥接、设置读写与后台协调器，不得新增页面 composable。传统 View/Fragment 兼容代码保留在 `ui/` 与 `legacy/`（`legacy/` 承载原 `moe.matsuri.nb4a` 命名空间的兼容代码），新页面 MUST NOT 加入遗留 View 层。业务层按职责置于 `bg/`、`database/`、`outbound/`、`route/`、`root/`、`group/`、`scan/`、`update/`、`utils/`、`ktx/`、`validation/`、`widget/`、`appwidget/`、`aidl/`。资源 MUST 使用 `app/src/main/res/` 标准目录，`values` 仅保留 `en` 与 `zh-rCN` 两套；`assets` 仅源资产入库，CI 生成的目录不入库。
+App MUST 保持单模块 `:app`，源码位于 `app/src/main/java/` 且统一使用 `io.nekohasekai.sagernet` 根命名空间，不得新增第二个根命名空间。Compose UI 的 `coui/` MUST 按职责分层：`coui/` 根部仅放入口与导航（`MainActivity`、`MainShell`、`Route`）；`coui/ui/` 放共享组件、主题、对话框与通用列表行；`coui/page/` 放可导航页面及页面级对话框；`coui/state/` 放跨页面状态、服务桥接、设置读写与后台协调器，不得新增页面 composable。传统 View/Fragment 兼容代码保留在 `ui/` 与 `matsuri/`（`matsuri/` 承载原 `moe.matsuri.nb4a` 命名空间的兼容代码），新页面 MUST NOT 加入遗留 View 层。业务层按职责置于 `bg/`、`database/`、`outbound/`、`route/`、`root/`、`group/`、`scan/`、`update/`、`utils/`、`ktx/`、`validation/`、`widget/`、`appwidget/`、`aidl/`。包的命名 MUST 对应其来源：继承自 SagerNet/Throne 的层保持根命名空间，COUI 组件位于 `coui/`，从 compose-coui-ui/ColorOS 移植的图标与组件 MUST 使用 `Coui` 前缀（如 `CouiHomeOutline`）。资源 MUST 使用 `app/src/main/res/` 标准目录，`values` 仅保留 `en` 与 `zh-rCN` 两套；`assets` 仅源资产入库，CI 生成的目录不入库。
 
 #### Scenario: 新增 COUI 页面或组件
 

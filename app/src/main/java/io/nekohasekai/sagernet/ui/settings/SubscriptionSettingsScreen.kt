@@ -11,7 +11,7 @@ import io.nekohasekai.sagernet.group.DeviceDetails
 import io.nekohasekai.sagernet.group.RequestIdentity
 import io.nekohasekai.sagernet.group.SubscriptionScheduler
 import io.nekohasekai.sagernet.ktx.USER_AGENT
-import io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+import io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
 import kotlin.math.abs
 
 /**

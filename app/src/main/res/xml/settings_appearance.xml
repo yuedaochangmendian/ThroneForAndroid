@@ -8,11 +8,11 @@
             app:key="useSystemTheme"
             app:summary="@string/use_system_theme_summary"
             app:title="@string/use_system_theme" />
-        <io.nekohasekai.sagernet.legacy.ui.ColorPickerPreference
+        <io.nekohasekai.sagernet.matsuri.ui.ColorPickerPreference
             android:title="@string/theme"
             app:icon="@drawable/ic_baseline_color_lens_24"
             app:key="appTheme" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:defaultValue="0"
             app:entries="@array/night_mode"
             app:entryValues="@array/int_array_4"
@@ -26,7 +26,7 @@
             app:key="amoledTheme"
             app:summary="@string/amoled_theme_summary"
             app:title="@string/amoled_theme" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:defaultValue=""
             app:entries="@array/language_entries"
             app:entryValues="@array/language_values"

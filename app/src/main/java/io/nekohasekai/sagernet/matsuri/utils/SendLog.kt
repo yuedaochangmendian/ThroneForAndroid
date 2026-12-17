@@ -1,4 +1,4 @@
-package io.nekohasekai.sagernet.legacy.utils
+package io.nekohasekai.sagernet.matsuri.utils
 
 import android.app.Activity
 import android.content.ClipData

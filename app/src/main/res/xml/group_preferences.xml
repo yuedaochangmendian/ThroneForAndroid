@@ -9,7 +9,7 @@
             app:title="@string/grp_name"
             app:useSimpleSummaryProvider="true" />
 
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:defaultValue="0"
             app:entries="@array/group_types"
             app:entryValues="@array/int_array_2"
@@ -30,7 +30,7 @@
             app:persistent="false"
             app:title="@string/grp_landing_proxy" />
 
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:defaultValue="-1"
             app:icon="@drawable/ic_maps_directions"
             app:key="groupRouteId"
@@ -88,19 +88,19 @@
             app:key="groupSubUserAgent"
             app:title="@string/grp_user_agent" />
 
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:defaultValue="0"
             app:entryValues="@array/int_array_4"
             app:key="groupSubTlsVersion"
             app:title="@string/grp_tls_version" />
 
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:defaultValue="0"
             app:entryValues="@array/int_array_3"
             app:key="groupSubHttpVersion"
             app:title="@string/grp_http_version" />
 
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:defaultValue="0"
             app:entryValues="@array/int_array_3"
             app:icon="@drawable/ic_baseline_fingerprint_24"
@@ -134,7 +134,7 @@
             app:key="groupSubUpdateInterval"
             app:title="@string/grp_update_interval" />
 
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:defaultValue="0"
             app:entryValues="@array/int_array_3"
             app:key="groupSubServerInterval"

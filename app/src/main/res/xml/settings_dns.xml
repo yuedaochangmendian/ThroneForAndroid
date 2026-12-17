@@ -32,7 +32,7 @@
             app:key="core_box_underlying_dns"
             app:title="@string/underlying_dns"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/dns_final_out_entries"
             app:entryValues="@array/dns_final_out_values"
             app:key="dns_final_out"
@@ -82,7 +82,7 @@
             app:key="use_dns_object"
             app:summary="@string/use_dns_object_sum"
             app:title="@string/use_dns_object" />
-        <io.nekohasekai.sagernet.legacy.ui.EditConfigPreference
+        <io.nekohasekai.sagernet.matsuri.ui.EditConfigPreference
             app:icon="@drawable/ic_baseline_layers_24"
             app:jsonAllowEmpty="true"
             app:jsonSchema="#/$defs/DNS"

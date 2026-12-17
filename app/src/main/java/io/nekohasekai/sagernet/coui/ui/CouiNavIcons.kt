@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
  * ColorOS `ic_location_resident` contour (Apache-2.0, compose-coui-ui contributors) with the 1.4dp
  * outline weight of the other extended icons, so the bar can pair outline with filled like ColorOS 17.
  */
-internal val NavHomeOutline: ImageVector by lazy {
+internal val CouiHomeOutline: ImageVector by lazy {
     ImageVector.Builder(
         name = "HomeOutline",
         defaultWidth = 24.dp,

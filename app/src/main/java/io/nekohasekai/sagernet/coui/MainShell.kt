@@ -41,7 +41,7 @@ import io.nekohasekai.sagernet.coui.page.SettingsTarget
 import io.nekohasekai.sagernet.coui.page.SubscriptionsPage
 import io.nekohasekai.sagernet.coui.page.ToolTarget
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
-import io.nekohasekai.sagernet.coui.ui.NavHomeOutline
+import io.nekohasekai.sagernet.coui.ui.CouiHomeOutline
 import io.nekohasekai.sagernet.coui.ui.rememberMaterialBackdropProvider
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.group.SubscriptionClient
@@ -58,7 +58,7 @@ enum class ShellTab(val labelRes: Int) {
 }
 
 private fun tabIcon(tab: ShellTab): ImageVector = when (tab) {
-    ShellTab.Home -> NavHomeOutline
+    ShellTab.Home -> CouiHomeOutline
     ShellTab.Profiles -> COUIIcons.GridView
     ShellTab.Subscriptions -> COUIIcons.Folder
     ShellTab.Settings -> COUIIcons.Settings

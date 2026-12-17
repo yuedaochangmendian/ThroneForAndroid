@@ -35,8 +35,8 @@ import io.nekohasekai.sagernet.utils.AppLocale
 import io.nekohasekai.sagernet.utils.BatteryOptimizations
 import io.nekohasekai.sagernet.utils.OemBackground
 import io.nekohasekai.sagernet.utils.Theme
-import io.nekohasekai.sagernet.legacy.ui.ColorPickerPreference
-import io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+import io.nekohasekai.sagernet.matsuri.ui.ColorPickerPreference
+import io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
 
 /** Service mode, auto connect (remember_enable) and the connection behaviour switches. */
 class GeneralSettingsFragment : SettingsScreenFragment(R.xml.settings_general) {

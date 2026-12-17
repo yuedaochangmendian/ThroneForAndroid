@@ -54,7 +54,7 @@ import io.nekohasekai.sagernet.widget.ListListener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+import io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
 
 /**
  * Edit Group (dialog_edit_group + dialog_edit_group_advanced): Common, Subscription and the collapsed Advanced

@@ -1,4 +1,4 @@
-package io.nekohasekai.sagernet.legacy
+package io.nekohasekai.sagernet.matsuri
 
 import androidx.room.Database
 import androidx.room.Room

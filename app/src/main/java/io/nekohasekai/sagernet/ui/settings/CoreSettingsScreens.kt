@@ -33,9 +33,9 @@ import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.vtr
 import io.nekohasekai.sagernet.widget.ExitIp
-import io.nekohasekai.sagernet.legacy.ui.LongClickListPreference
-import io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
-import io.nekohasekai.sagernet.legacy.ui.UrlTestPreference
+import io.nekohasekai.sagernet.matsuri.ui.LongClickListPreference
+import io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
+import io.nekohasekai.sagernet.matsuri.ui.UrlTestPreference
 import kotlin.math.abs
 
 /**
@@ -258,14 +258,14 @@ class CoreSettingsFragment : SettingsScreenFragment(R.xml.settings_core) {
             val view = EditText(context).apply {
                 inputType = EditorInfo.TYPE_CLASS_NUMBER
                 var size = DataStore.logBufSize
-                if (size == 0) size = io.nekohasekai.sagernet.legacy.utils.CoreLog.DEFAULT_SIZE_KB
+                if (size == 0) size = io.nekohasekai.sagernet.matsuri.utils.CoreLog.DEFAULT_SIZE_KB
                 setText(size.toString())
             }
             MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.log_buffer_size)
                 .setView(view)
                 .setPositiveButton(android.R.string.ok) { _, _ ->
                     DataStore.logBufSize = view.text.toString().toIntOrNull()?.takeIf { it > 0 }
-                        ?.coerceIn(io.nekohasekai.sagernet.legacy.utils.CoreLog.MIN_SIZE_KB, io.nekohasekai.sagernet.legacy.utils.CoreLog.MAX_SIZE_KB) ?: 50
+                        ?.coerceIn(io.nekohasekai.sagernet.matsuri.utils.CoreLog.MIN_SIZE_KB, io.nekohasekai.sagernet.matsuri.utils.CoreLog.MAX_SIZE_KB) ?: 50
                     needRestart()
                 }
                 .setNegativeButton(android.R.string.cancel, null)

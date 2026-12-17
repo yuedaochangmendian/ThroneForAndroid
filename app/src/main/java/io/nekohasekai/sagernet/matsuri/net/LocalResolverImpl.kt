@@ -1,4 +1,4 @@
-package io.nekohasekai.sagernet.legacy.net
+package io.nekohasekai.sagernet.matsuri.net
 
 import android.net.DnsResolver
 import android.os.Build

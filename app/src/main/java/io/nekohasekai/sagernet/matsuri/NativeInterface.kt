@@ -1,4 +1,4 @@
-package io.nekohasekai.sagernet.legacy
+package io.nekohasekai.sagernet.matsuri
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -29,7 +29,7 @@ import io.throneproj.mobile.StringIterator
 import io.throneproj.mobile.TunOptions
 import io.throneproj.mobile.WIFIState
 import kotlinx.coroutines.runBlocking
-import io.nekohasekai.sagernet.legacy.net.LocalResolverImpl
+import io.nekohasekai.sagernet.matsuri.net.LocalResolverImpl
 import java.net.Inet6Address
 import java.net.InetSocketAddress
 import java.net.InterfaceAddress

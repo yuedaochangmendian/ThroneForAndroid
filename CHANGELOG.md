@@ -1,3 +1,10 @@
+#### 2.1.1-coui.25
+
+* Repository and app structure standardized: legacy `moe.matsuri.nb4a` sources moved to `io.nekohasekai.sagernet.matsuri`; the Compose `coui` package is split into entry/navigation, `ui/`, `page/` and `state/`; XML preference class names, ProGuard rules and cross-package imports updated; repository layout and source-based naming documented in README, docs index and OpenSpec governance
+* App identity: renamed to **ColorBox**; launcher icon replaced with the Lucide `disc-3` glyph tinted with COUI's default primary blue (`#0080FF`), with updated adaptive background, foreground, monochrome and legacy launcher assets across all densities
+* Source-based component naming: `NavIcons.kt` / `NavHomeOutline` renamed to `CouiNavIcons.kt` / `CouiHomeOutline` to reflect its compose-coui-ui/ColorOS origin
+* Build: VERSION_CODE moves to 121; no proxy/routing behaviour changes in this release
+
 #### 2.1.1-coui.24
 
 * Root eBPF overhaul: DNS from intercepted apps is now forwarded to the app core's local `dns-in` listener, so the full DNS policy applies (route-profile DNS, direct/remote servers, predefined hosts, FakeIP, adblock and IPv6 handling) with no silent `8.8.8.8` fallback; `vpn_ipv6` maps to `local.ipv6`, `disable_private_range_bypass` maps to `bypass_private_address`, removed private ranges become `bypass_exclude`, and custom ranges outside the built-in eBPF private table are reported; package lists resolve to UIDs across Android users and log shared-UID packages; an unexpected helper exit now stops the service with the exit code/output instead of leaving it Connected; eBPF mode refuses active route rules that depend on app/process, inbound or source identity with an explicit startup error, and root capabilities refuse custom full configs

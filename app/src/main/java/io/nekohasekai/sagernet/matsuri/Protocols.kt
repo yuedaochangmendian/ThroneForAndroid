@@ -1,4 +1,4 @@
-package io.nekohasekai.sagernet.legacy
+package io.nekohasekai.sagernet.matsuri
 
 import android.content.Context
 import io.nekohasekai.sagernet.R

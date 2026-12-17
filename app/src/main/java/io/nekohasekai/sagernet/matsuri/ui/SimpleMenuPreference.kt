@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package io.nekohasekai.sagernet.legacy.ui
+package io.nekohasekai.sagernet.matsuri.ui
 
 import android.content.Context
 import android.graphics.Color

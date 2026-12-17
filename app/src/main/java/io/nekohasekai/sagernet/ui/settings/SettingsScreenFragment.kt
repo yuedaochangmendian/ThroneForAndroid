@@ -17,7 +17,7 @@ import io.nekohasekai.sagernet.ktx.FixedLinearLayoutManager
 import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.ui.ValidationForm
 import io.nekohasekai.sagernet.validation.Rule
-import io.nekohasekai.sagernet.legacy.ui.EditConfigPreference
+import io.nekohasekai.sagernet.matsuri.ui.EditConfigPreference
 
 /**
  * One settings sub-screen bound to the configuration store. Sub-classes wire their preferences in [bind]; values

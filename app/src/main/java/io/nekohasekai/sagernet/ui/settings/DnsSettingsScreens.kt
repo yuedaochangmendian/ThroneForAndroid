@@ -21,7 +21,7 @@ import io.nekohasekai.sagernet.validation.vtr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.nekohasekai.sagernet.legacy.ui.EditConfigPreference
+import io.nekohasekai.sagernet.matsuri.ui.EditConfigPreference
 
 /** Routing Settings › DNS: the simple settings, predefined answers and the custom DNS object. */
 class DnsSettingsFragment : SettingsScreenFragment(R.xml.settings_dns) {

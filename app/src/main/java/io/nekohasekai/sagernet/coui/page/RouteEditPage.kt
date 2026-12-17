@@ -63,7 +63,7 @@ import io.nekohasekai.sagernet.coui.ui.StoreSettingRow
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.ktx.Logs
-import io.nekohasekai.sagernet.legacy.proxy.PreferenceBindingManager
+import io.nekohasekai.sagernet.matsuri.proxy.PreferenceBindingManager
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.route.OutboundIds
 import io.nekohasekai.sagernet.route.RouteProfile

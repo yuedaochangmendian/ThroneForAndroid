@@ -36,8 +36,8 @@ import io.nekohasekai.sagernet.utils.*
 import kotlinx.coroutines.DEBUG_PROPERTY_NAME
 import kotlinx.coroutines.DEBUG_PROPERTY_VALUE_ON
 import java.io.File
-import io.nekohasekai.sagernet.legacy.utils.JavaUtil
-import io.nekohasekai.sagernet.legacy.utils.cleanWebview
+import io.nekohasekai.sagernet.matsuri.utils.JavaUtil
+import io.nekohasekai.sagernet.matsuri.utils.cleanWebview
 import androidx.work.Configuration as WorkConfiguration
 
 class SagerNet : Application(),

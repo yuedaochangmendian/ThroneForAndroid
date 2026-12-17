@@ -6,7 +6,7 @@
         app:title="@string/profile_name"
         app:useSimpleSummaryProvider="true" />
 
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_import_contacts_24"
             app:key="subtype"
             app:title="@string/custom_config_type"
@@ -16,7 +16,7 @@
             app:useSimpleSummaryProvider="true" />
 
     <!-- the schema follows the subtype (CustomSettingsActivity) -->
-    <io.nekohasekai.sagernet.legacy.ui.EditConfigPreference
+    <io.nekohasekai.sagernet.matsuri.ui.EditConfigPreference
         app:icon="@drawable/ic_baseline_layers_24"
         app:jsonRequireObject="true"
         app:key="serverConfig"

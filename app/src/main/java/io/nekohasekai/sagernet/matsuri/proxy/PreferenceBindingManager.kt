@@ -1,4 +1,4 @@
-package io.nekohasekai.sagernet.legacy.proxy
+package io.nekohasekai.sagernet.matsuri.proxy
 
 import androidx.preference.PreferenceFragmentCompat
 

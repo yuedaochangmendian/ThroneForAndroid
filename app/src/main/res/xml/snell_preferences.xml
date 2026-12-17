@@ -18,7 +18,7 @@
             app:key="serverPort"
             app:title="@string/server_port"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_update_24"
             app:key="version"
             app:title="@string/snell_version"
@@ -36,7 +36,7 @@
             app:key="userkey"
             app:title="@string/snell_userkey"
             app:dialogLayout="@layout/layout_password_dialog" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_compare_arrows_24"
             app:key="network"
             app:title="@string/snell_network"
@@ -44,7 +44,7 @@
             app:entryValues="@array/snell_network_value"
             app:defaultValue=""
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_add_road_24"
             app:key="obfs_mode"
             app:title="@string/snell_obfs_mode"
@@ -57,7 +57,7 @@
             app:key="obfs_host"
             app:title="@string/snell_obfs_host"
             app:useSimpleSummaryProvider="true" />
-        <io.nekohasekai.sagernet.legacy.ui.SimpleMenuPreference
+        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_layers_24"
             app:key="mode"
             app:title="@string/snell_mode"
