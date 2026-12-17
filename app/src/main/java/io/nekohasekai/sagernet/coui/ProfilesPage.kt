@@ -216,8 +216,11 @@ fun ProfilesPage(
         val array = ids.toLongArray()
         scope.launch {
             try {
-                ServiceBridge.resetTraffic(array)
-                withContext(Dispatchers.IO) { ProfileManager.resetTraffic(array) }
+                val failure = ServiceBridge.resetTraffic(array)
+                when {
+                    failure == null -> withContext(Dispatchers.IO) { ProfileManager.resetTraffic(array) }
+                    failure.isNotEmpty() -> error(failure)
+                }
                 retryKey++
             } catch (e: CancellationException) {
                 throw e

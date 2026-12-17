@@ -9,7 +9,8 @@ interface ISagerNetService {
 
   void registerCallback(in ISagerNetServiceCallback cb, int id);
   oneway void unregisterCallback(in ISagerNetServiceCallback cb);
-  oneway void resetTraffic(in long[] profileIds);
+  // Clears the live counters and stored traffic for profileIds; "" on success, error text otherwise.
+  String resetTraffic(in long[] profileIds);
 
   // The running instance's URL test in ms, or -2 for a stored connect-only result.
   int urlTest();

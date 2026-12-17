@@ -244,12 +244,15 @@ internal object GroupActions {
             host.listFor(group.id)?.adapter?.clearTraffic()
             host.launchIo {
                 val ids = ProfileManager.memberIds(group.id).toLongArray()
-                try {
-                    service?.resetTraffic(ids)
+                val handled = try {
+                    val error = service?.resetTraffic(ids).orEmpty()
+                    if (error.isNotEmpty()) Logs.w("resetTraffic: $error")
+                    service != null && error.isEmpty()
                 } catch (e: Exception) {
                     Logs.w(e)
+                    false
                 }
-                ProfileManager.resetTraffic(ids)
+                if (!handled) ProfileManager.resetTraffic(ids)
             }
         }
     }

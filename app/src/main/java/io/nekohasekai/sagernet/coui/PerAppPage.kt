@@ -3,6 +3,8 @@
 package io.nekohasekai.sagernet.coui
 
 import android.content.pm.ApplicationInfo
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -90,14 +92,24 @@ private object PerAppPrefsWriter {
     private class Task(val block: () -> Unit, val done: CompletableDeferred<Unit>? = null)
 
     private val tasks = Channel<Task>(Channel.UNLIMITED)
+    private val main = Handler(Looper.getMainLooper())
+    private val reload = Runnable { SettingsBehavior.reloadIfRunning() }
 
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             for (task in tasks) {
-                runCatching { task.block() }.onFailure { Logs.w(it) }
+                val written = runCatching { task.block() }
+                written.onFailure { Logs.w(it) }
+                if (written.isSuccess) scheduleReload()
                 task.done?.complete(Unit)
             }
         }
+    }
+
+    /** Coalesce rapid toggles into one service reload once the writes settle (500 ms). */
+    private fun scheduleReload() {
+        main.removeCallbacks(reload)
+        main.postDelayed(reload, 500L)
     }
 
     fun submit(block: () -> Unit) {

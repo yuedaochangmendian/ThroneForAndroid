@@ -59,7 +59,11 @@ func (w *platformInterfaceWrapper) UsePlatformInterface() bool {
 }
 
 func (w *platformInterfaceWrapper) OpenInterface(options *tun.Options, platformOptions option.TunPlatformOptions) (tun.Tun, error) {
-	if len(options.IncludeUID) > 0 || len(options.ExcludeUID) > 0 {
+	// VpnService applies per-app rules through package names; UID lists are meant for the root
+	// auto_redirect helper, which receives the same tun.Options through CreateAutoRedirect. Allow
+	// them on that path (AutoRedirectMarkMode is set for auto_redirect), keep rejecting them for a
+	// regular TUN where nothing could apply them.
+	if (len(options.IncludeUID) > 0 || len(options.ExcludeUID) > 0) && !options.AutoRedirectMarkMode {
 		return nil, E.New("platform: unsupported uid options")
 	}
 	if len(options.IncludeAndroidUser) > 0 {

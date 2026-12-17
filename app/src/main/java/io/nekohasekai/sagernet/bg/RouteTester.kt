@@ -121,6 +121,7 @@ object RouteTester {
         setNetwork(request.string("network"))
         setProtocol(request.string("protocol"))
         setPackageName(request.string("package_name"))
+        setInbound(request.string("inbound"))
     }
 
     private fun response(

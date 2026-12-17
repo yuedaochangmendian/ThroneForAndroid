@@ -57,6 +57,8 @@ type Request struct {
 	Port        int32
 	Network     string
 	Protocol    string
+	// Inbound overrides the tested connection's inbound tag when non-empty.
+	Inbound string
 }
 
 // Step and Result are TestRouteStep and TestRouteResponse, keyed like libcore.proto.
@@ -133,6 +135,9 @@ func Parse(in Request) (*Query, error) {
 		Network:     network,
 		Source:      M.Socksaddr{Addr: netip.AddrFrom4([4]byte{127, 0, 0, 1})},
 		Destination: destination,
+	}
+	if inbound := strings.TrimSpace(in.Inbound); inbound != "" {
+		metadata.Inbound = inbound
 	}
 	if process := strings.TrimSpace(in.Process); process != "" {
 		metadata.ProcessInfo = &adapter.ConnectionOwner{ProcessPaths: []string{process}}
@@ -430,9 +435,13 @@ func needsLiveConfig(rule option.Rule) bool {
 }
 
 func (env *Env) Test(ctx context.Context, query *Query) *Result {
-	result := &Result{Skipped: env.skipped, Inbound: env.inbound.tag}
 	metadata := query.Metadata
+	requestedInbound := metadata.Inbound
 	metadata.Inbound, metadata.InboundType = env.inbound.tag, env.inbound.kind
+	if requestedInbound != "" {
+		metadata.Inbound = requestedInbound
+	}
+	result := &Result{Skipped: env.skipped, Inbound: metadata.Inbound}
 	if !env.stripped {
 		if err := prepareMetadata(env.box, &metadata); err != nil {
 			result.Error = err.Error()

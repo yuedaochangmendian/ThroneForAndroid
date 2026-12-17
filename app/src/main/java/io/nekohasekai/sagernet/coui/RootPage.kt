@@ -25,7 +25,9 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.root.RootProxyManager
+import io.nekohasekai.sagernet.root.RootRuntime
 import io.nekohasekai.sagernet.root.RootShell
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -45,17 +47,57 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var probeJob by remember { mutableStateOf<Job?>(null) }
     val probeToken = remember { AtomicLong(0) }
 
+    // A setting change only takes effect on the next connection start; stop a running one so the
+    // next tap on connect applies it (the service class may switch between VPN and proxy).
+    fun stopForRestart() {
+        val running = DataStore.serviceState.canStop
+        if (running) {
+            ServiceBridge.stop()
+            Toast.makeText(context, R.string.root_needs_restart, Toast.LENGTH_SHORT).show()
+        }
+        // Rebinding picks up a service-class change (VPN <-> proxy <-> root eBPF) even when idle.
+        ServiceBridge.rebind()
+    }
+
     fun probe(force: Boolean, announce: Boolean = false) {
         if (checking && !force) return
         val token = probeToken.incrementAndGet()
         probeJob?.cancel()
         checking = true
         probeJob = scope.launch {
-            val result = runCatching { withContext(Dispatchers.IO) { RootShell.probe(force) } }
-                .getOrElse { RootShell.Availability(RootShell.Kind.NONE, detail = it.readableMessage) }
+            val result = try {
+                withContext(Dispatchers.IO) { RootShell.probe(force) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                RootShell.Availability(RootShell.Kind.NONE, detail = e.readableMessage)
+            }
             if (token != probeToken.get()) return@launch
             availability = result
             checking = false
+            // A root feature persisted from an earlier session must not stay enabled without the
+            // backend it needs: disable and stop the running root connection so the next start is clean.
+            var rolledBack = false
+            if (result.kind != RootShell.Kind.ROOT) {
+                if (DataStore.rootEbpf) {
+                    DataStore.rootEbpf = false
+                    rootEbpf = false
+                    rolledBack = true
+                }
+                if (DataStore.rootAutoRedirect) {
+                    DataStore.rootAutoRedirect = false
+                    rootAutoRedirect = false
+                    rolledBack = true
+                }
+            }
+            if (result.kind == RootShell.Kind.NONE && DataStore.rootGlobalProxy) {
+                DataStore.rootGlobalProxy = false
+                rootGlobalProxy = false
+                rolledBack = true
+            }
+            if (rolledBack) {
+                if (DataStore.serviceState.canStop) ServiceBridge.stop() else ServiceBridge.rebind()
+            }
             if (announce) {
                 val message = when (result.kind) {
                     RootShell.Kind.ROOT -> context.getString(R.string.root_status_root)
@@ -69,7 +111,11 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
     /** Gates enabling a root switch on the probed backend; never writes DataStore when unavailable. */
     fun hasAccess(needRoot: Boolean): Boolean {
-        val kind = availability?.kind ?: RootShell.Kind.NONE
+        if (checking || availability == null) {
+            Toast.makeText(context, R.string.root_status_checking, Toast.LENGTH_SHORT).show()
+            return false
+        }
+        val kind = availability!!.kind
         val ok = if (needRoot) {
             kind == RootShell.Kind.ROOT
         } else {
@@ -84,18 +130,6 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
         return ok
-    }
-
-    // A setting change only takes effect on the next connection start; stop a running one so the
-    // next tap on connect applies it (the service class may switch between VPN and proxy).
-    fun stopForRestart() {
-        val running = DataStore.serviceState.canStop
-        if (running) {
-            ServiceBridge.stop()
-            Toast.makeText(context, R.string.root_needs_restart, Toast.LENGTH_SHORT).show()
-        }
-        // Rebinding picks up a service-class change (VPN <-> proxy <-> root eBPF) even when idle.
-        ServiceBridge.rebind()
     }
 
     LaunchedEffect(Unit) { probe(force = true) }
@@ -133,17 +167,25 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             title = stringResource(R.string.root_global_proxy_title),
                             summary = stringResource(R.string.root_global_proxy_sum),
                             onCheckedChange = { enabled ->
-                                if (!enabled || hasAccess(needRoot = false)) {
-                                    rootGlobalProxy = enabled
-                                    DataStore.rootGlobalProxy = enabled
-                                    if (enabled) {
-                                        probe(force = false)
-                                    } else if (!DataStore.serviceState.canStop) {
+                                if (!enabled) {
+                                    rootGlobalProxy = false
+                                    DataStore.rootGlobalProxy = false
+                                    if (!DataStore.serviceState.canStop) {
                                         scope.launch {
                                             withContext(Dispatchers.IO) { RootProxyManager.restoreQuietly() }
                                         }
                                     }
                                     stopForRestart()
+                                } else if (hasAccess(needRoot = false)) {
+                                    val conflict = RootRuntime.globalProxyConflict()
+                                    if (conflict != null) {
+                                        Toast.makeText(context, conflict, Toast.LENGTH_LONG).show()
+                                    } else {
+                                        rootGlobalProxy = true
+                                        DataStore.rootGlobalProxy = true
+                                        probe(force = false)
+                                        stopForRestart()
+                                    }
                                 }
                             },
                         )

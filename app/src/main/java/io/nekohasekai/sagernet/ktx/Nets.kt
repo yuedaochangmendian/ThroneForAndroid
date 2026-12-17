@@ -10,6 +10,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SubTlsVersion
+import io.nekohasekai.sagernet.outbound.config.MixedInboundEndpoint
 import moe.matsuri.nb4a.utils.NGUtil
 import okhttp3.ConnectionSpec
 import okhttp3.Credentials
@@ -101,7 +102,12 @@ fun newHttpClient(
         if (DataStore.mixedInboundDisabled) {
             builder.viaTunnel()
         } else {
-            builder.proxy(Proxy(Proxy.Type.SOCKS, InetSocketAddress(LOCALHOST, DataStore.inboundSocksPort)))
+            builder.proxy(
+                Proxy(
+                    Proxy.Type.SOCKS,
+                    InetSocketAddress(MixedInboundEndpoint.clientHost(DataStore.inboundAddress), DataStore.inboundSocksPort),
+                ),
+            )
             if (DataStore.inboundAuth) SocksAuthenticator.install()
         }
     } else if (DataStore.killSwitch) {
@@ -200,7 +206,7 @@ fun httpGet(url: String, options: HttpGetOptions = HttpGetOptions()): HttpGetRes
         if (DataStore.mixedInboundDisabled) {
             builder.viaTunnel()
         } else {
-            val address = DataStore.inboundAddress.let { if (it == "::") LOCALHOST else it }
+            val address = MixedInboundEndpoint.clientHost(DataStore.inboundAddress)
             builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(address, DataStore.inboundSocksPort)))
             if (DataStore.inboundAuth) {
                 val credential = Credentials.basic(DataStore.inboundUser, DataStore.inboundPass)
@@ -312,7 +318,7 @@ fun appHttpClient(viaProxy: Boolean, timeoutSeconds: Long = 30): OkHttpClient {
     if (viaProxy && DataStore.mixedInboundDisabled) {
         builder.viaTunnel()
     } else if (viaProxy) {
-        val address = DataStore.inboundAddress.let { if (it == "::") LOCALHOST else it }
+        val address = MixedInboundEndpoint.clientHost(DataStore.inboundAddress)
         builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(address, DataStore.inboundSocksPort)))
         if (DataStore.inboundAuth) {
             val credential = Credentials.basic(DataStore.inboundUser, DataStore.inboundPass)

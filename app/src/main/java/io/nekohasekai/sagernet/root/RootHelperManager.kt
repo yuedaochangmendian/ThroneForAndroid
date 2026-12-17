@@ -21,7 +21,9 @@ object RootHelperManager {
     @Volatile
     private var process: Process? = null
 
-    fun startEbpfHelper() {
+    private var onUnexpectedExit: ((String) -> Unit)? = null
+
+    fun startEbpfHelper(onUnexpectedExit: ((String) -> Unit)? = null) {
         synchronized(lock) {
             stopLocked()
             val su = RootShell.requireRootSu()
@@ -88,7 +90,8 @@ object RootHelperManager {
                     )
                 }
                 process = started
-                startSupervisorLocked(started)
+                this.onUnexpectedExit = onUnexpectedExit
+                startSupervisorLocked(started, reader, output, onUnexpectedExit)
             } finally {
                 // The Go helper unlinks the config right after reading it; once ready (or on any
                 // failure path) remove it here too so mixed inbound credentials never linger.
@@ -104,6 +107,7 @@ object RootHelperManager {
     }
 
     private fun stopLocked() {
+        onUnexpectedExit = null
         val current = process ?: return
         process = null
         runCatching { current.outputStream.close() }
@@ -118,15 +122,39 @@ object RootHelperManager {
         if (current.isAlive) watchdogDestroy(current, 0)
     }
 
-    /** Watches a running helper so an unexpected exit clears the cached reference and is logged. */
-    private fun startSupervisorLocked(target: Process) {
+    /**
+     * Watches a running helper; an unexpected exit clears the cached reference, logs it and reports
+     * the exit code/output tail so the service can fail instead of staying Connected with no data path.
+     * An intentional stop clears [process] and [onUnexpectedExit] first, so it is not reported.
+     */
+    private fun startSupervisorLocked(
+        target: Process,
+        reader: Thread,
+        output: ArrayList<String>,
+        onExit: ((String) -> Unit)?,
+    ) {
         Thread {
             val exitCode = runCatching { target.waitFor() }.getOrNull()
+            // Let the log reader drain the remaining lines before reading the tail.
+            runCatching { reader.join(500) }
+            var callback: ((String) -> Unit)? = null
+            var tail = ""
             synchronized(lock) {
                 if (process === target) {
                     process = null
-                    Logs.w("root-ebpf: helper exited unexpectedly (code=$exitCode)")
+                    tail = synchronized(output) { output.takeLast(8).joinToString(" | ") }
+                    callback = onUnexpectedExit
+                    onUnexpectedExit = null
+                    Logs.w("root-ebpf: helper exited unexpectedly (code=$exitCode, output=$tail)")
                 }
+            }
+            if (callback != null) {
+                val detail = buildString {
+                    append("code=").append(exitCode)
+                    if (tail.isNotEmpty()) append(" ").append(tail)
+                }
+                runCatching { callback.invoke(detail) }
+                    .onFailure { Logs.w("root-ebpf exit handler: ${it.readableMessage}") }
             }
         }.apply {
             isDaemon = true

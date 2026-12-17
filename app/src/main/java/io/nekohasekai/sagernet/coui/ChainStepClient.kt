@@ -34,7 +34,18 @@ internal class ChainStepClient(
     private var cancelled = false
     private var finished = false
 
-    private val timeout = Runnable { if (service == null) finish(ChainStepOutcome.Unreachable) }
+    private val timeout = Runnable {
+        if (finished) return@Runnable
+        when {
+            service == null -> finish(ChainStepOutcome.Unreachable)
+            !started -> {
+                // The binder call is stuck after connect: report unreachable and remember to stop
+                // the test if the late answer turns out to have accepted it.
+                cancelled = true
+                finish(ChainStepOutcome.Unreachable)
+            }
+        }
+    }
 
     private val callback = object : IChainStepCallback.Stub() {
         override fun onDone(report: ChainStepReport?) {
@@ -61,9 +72,16 @@ internal class ChainStepClient(
         finished = true
         cancelled = true
         main.removeCallbacks(timeout)
-        val service = service
-        // With the start still in flight, its answer stops the test and releases the binding.
-        if (service == null) release() else if (started) stopAndRelease(service)
+        val current = service
+        when {
+            current == null -> release()
+            started -> stopAndRelease(current)
+            else -> {
+                // Release now so a hung start cannot pin the binding; the late start answer still
+                // carries the service reference and stops the test if it was accepted.
+                release()
+            }
+        }
     }
 
     private fun onConnected(service: ICoreService) {
@@ -78,11 +96,19 @@ internal class ChainStepClient(
                 null
             }
             onMainDispatcher {
-                when {
-                    cancelled -> if (accepted == true) stopAndRelease(service) else release()
-                    accepted == null -> finish(ChainStepOutcome.Unreachable)
-                    !accepted -> finish(ChainStepOutcome.Busy)
-                    else -> started = true
+                if (finished || cancelled) {
+                    // Cancelled, disconnected or timed out while the start was in flight. Never
+                    // leave an accepted exclusive test running in :bg without a way to stop it.
+                    if (accepted == true) stopAndRelease(service) else release()
+                    return@onMainDispatcher
+                }
+                when (accepted) {
+                    null -> finish(ChainStepOutcome.Unreachable)
+                    false -> finish(ChainStepOutcome.Busy)
+                    true -> {
+                        main.removeCallbacks(timeout)
+                        started = true
+                    }
                 }
             }
         }

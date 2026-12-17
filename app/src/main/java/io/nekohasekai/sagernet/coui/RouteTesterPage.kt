@@ -113,6 +113,7 @@ fun RouteTesterPage(
     var port by remember { mutableStateOf("443") }
     var network by remember { mutableStateOf("tcp") }
     var protocol by remember { mutableStateOf(PROTOCOL_AUTO) }
+    var inbound by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<RouteTestOutcome?>(null) }
@@ -223,6 +224,7 @@ fun RouteTesterPage(
             "port" to portValue,
             "network" to network,
             "protocol" to protocol,
+            "inbound" to inbound.trim(),
         )
     }
 
@@ -394,6 +396,17 @@ fun RouteTesterPage(
                         title = stringResource(R.string.route_tester_protocol),
                         summary = protocolLabel,
                         onClick = { protocolPick = true },
+                    )
+                    RouteTesterField(
+                        value = inbound,
+                        onValueChange = { inbound = it },
+                        label = stringResource(R.string.route_tester_inbound_field),
+                    )
+                    Text(
+                        text = stringResource(R.string.route_tester_inbound_field_hint),
+                        style = COUITheme.textStyles.caption,
+                        color = colors.labelSecondary,
+                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
                     )
                     val error = errorText
                     if (error != null) {

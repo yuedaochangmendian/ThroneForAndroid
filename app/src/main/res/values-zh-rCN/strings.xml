@@ -2052,6 +2052,8 @@
     <string name="route_tester_ip">IP 地址</string>
     <string name="route_tester_protocol">嗅探到的协议</string>
     <string name="route_tester_protocol_hint">嗅探规则在连接的首批数据包中发现的内容。</string>
+    <string name="route_tester_inbound_field">入站标签（可选）</string>
+    <string name="route_tester_inbound_field_hint">用于测试按入站匹配的规则，例如 mixed-in、tun-in、dns-in。</string>
     <string name="route_tester_protocol_auto">自动(按端口)</string>
     <string name="route_tester_protocol_none">无</string>
     <string name="route_tester_test">测试</string>
@@ -2499,18 +2501,26 @@
     <string name="root_status_none">未检测到 Root (su) 或 Shizuku rish</string>
     <string name="root_status_checking">检测中…</string>
     <string name="root_global_proxy_title">全局 HTTP 代理</string>
-    <string name="root_global_proxy_sum">通过 root 或 Shizuku rish 将系统 global http_proxy 指向 mixed 入站，停止连接时自动恢复。需开启 mixed 入站且未启用入站认证。</string>
+    <string name="root_global_proxy_sum">通过 root 或 Shizuku rish 将系统 global http_proxy 指向 mixed 入站，停止连接时自动恢复。需开启 mixed 入站、未启用入站认证、未启用分应用代理列表且 HTTP 代理绕过列表为空（系统全局设置无法按应用或域名区分）。</string>
+    <string name="root_global_proxy_requires_mixed">全局 HTTP 代理需要开启 mixed 入站。</string>
+    <string name="root_global_proxy_no_auth">全局 HTTP 代理不支持入站认证，请先关闭 mixed 入站认证。</string>
+    <string name="root_global_proxy_per_app_conflict">Android 全局 HTTP 代理对所有应用生效，无法遵循分应用代理列表。请先关闭分应用代理或清空应用列表。</string>
+    <string name="root_global_proxy_bypass_conflict">Android 全局 HTTP 代理不支持绕过列表。请先清空 HTTP 代理绕过列表再启用。</string>
     <string name="root_auto_redirect_title">TUN auto_redirect（root）</string>
     <string name="root_auto_redirect_sum">实验性：通过 uid 0 独立 helper 使用 iptables/nfqueue 重定向 VPN 流量，替代 TUN 路由。需 VPN 模式 + 真正 root (su)。</string>
     <string name="root_ebpf_title">独立 eBPF 模式（root）</string>
     <string name="root_ebpf_sum">实验性：普通内核保持本地 mixed 入站，另由 uid 0 helper 运行内核 eBPF 入站。需要 root、内核 eBPF/cgroup v2 与 SELinux 支持；会覆盖 VPN/TUN 模式。</string>
     <string name="root_ebpf_vpn_conflict">已启用独立 eBPF 模式，但系统启动了 VpnService（通常因开启了「始终开启的 VPN」）。请在系统设置中关闭 Throne 的始终开启 VPN 后重新连接。</string>
+    <string name="root_ebpf_unsupported_rules">独立 eBPF 模式无法正确匹配当前路由规则：%1$s。eBPF 流量经 SOCKS 进入 mixed 入站，会丢失按应用/进程、入站和来源地址/端口信息。请修改或禁用这些规则后重新连接。</string>
+    <string name="root_ebpf_helper_exited">eBPF root helper 意外退出，连接已停止。</string>
+    <string name="root_ebpf_helper_exited_detail">eBPF root helper 意外退出（%1$s），连接已停止。</string>
+    <string name="root_custom_config_unsupported">Root 功能（全局 HTTP 代理、TUN auto_redirect、独立 eBPF）需要由应用生成的配置，不支持自定义完整配置。</string>
     <string name="vpn_other_active_notice">检测到其他 VPN 正在运行；继续连接将请求替换它，若需保留请在系统弹窗中拒绝。</string>
     <string name="root_restore_proxy_title">恢复全局 HTTP 代理</string>
     <string name="root_restore_proxy_sum">若本应用设置过系统 http_proxy，恢复为之前的值。</string>
     <string name="root_restore_proxy_done">已恢复系统 HTTP 代理</string>
     <string name="root_restore_proxy_none">没有需要恢复的系统 HTTP 代理</string>
-    <string name="root_note">Root 能力为实验性功能，默认关闭。auto_redirect 与 eBPF 需要真正 root (su) 与兼容内核；rish/Shizuku 仅支持全局 HTTP 代理。切换开关会停止当前连接，重新连接后生效。</string>
+    <string name="root_note">Root 能力为实验性功能，默认关闭。auto_redirect 与 eBPF 需要真正 root (su) 与兼容内核；rish/Shizuku 仅支持全局 HTTP 代理。独立 eBPF 的 DNS 经内核 dns-in 监听走完整 DNS 策略，分应用列表按 UID 镜像，含应用/进程、入站或来源信息的规则会被拒绝。Root 功能不支持自定义完整配置。切换开关会停止当前连接，重新连接后生效。</string>
     <string name="root_needs_restart">已停止连接，请重新连接以应用 Root 设置</string>
     <string name="root_rish_path_sum">可选 rish 脚本路径（root_rish_path），默认自动探测 /data/local/tmp/rish</string>
 </resources>

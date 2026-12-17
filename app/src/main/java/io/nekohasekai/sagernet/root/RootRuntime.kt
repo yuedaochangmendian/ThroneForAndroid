@@ -1,12 +1,18 @@
 package io.nekohasekai.sagernet.root
 
+import android.os.Handler
+import android.os.Looper
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.database.SettingsMapper
+import io.nekohasekai.sagernet.database.RouteManager
+import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.readableMessage
+import io.nekohasekai.sagernet.outbound.config.GeneratorSettings
+import io.nekohasekai.sagernet.outbound.config.MixedInboundEndpoint
+import io.nekohasekai.sagernet.outbound.types.Custom
 
 /**
  * Lifecycle hook called in :bg after the core connected and before it closes. Applies the
@@ -15,30 +21,80 @@ import io.nekohasekai.sagernet.ktx.readableMessage
 object RootRuntime {
 
     /** The mixed inbound's host as a client on this device can reach it. */
-    fun mixedHost(address: String): String {
-        val listen = address.trim().removePrefix("[").removeSuffix("]")
-        if (listen.isEmpty() || listen == "0.0.0.0" || listen == "::" || listen == "localhost") return "127.0.0.1"
-        return listen
+    fun mixedHost(address: String): String = MixedInboundEndpoint.clientHost(address)
+
+    /** Non-null when the global HTTP proxy cannot be applied faithfully (reason for the user). */
+    fun globalProxyConflict(): String? {
+        if (DataStore.mixedInboundDisabled) {
+            return app.getString(R.string.root_global_proxy_requires_mixed)
+        }
+        if (DataStore.inboundAuth) {
+            return app.getString(R.string.root_global_proxy_no_auth)
+        }
+        // Android's global http_proxy is system-wide: it cannot honor the per-app include/exclude
+        // list or a VPN-proxy bypass list. Refuse instead of silently proxying apps that should bypass.
+        if (DataStore.proxyApps && GeneratorSettings.splitLines(DataStore.individual).isNotEmpty()) {
+            return app.getString(R.string.root_global_proxy_per_app_conflict)
+        }
+        if (GeneratorSettings.splitLines(DataStore.httpProxyBypass).isNotEmpty()) {
+            return app.getString(R.string.root_global_proxy_bypass_conflict)
+        }
+        return null
+    }
+
+    /** True when the running profile is a custom full config, which bypasses every generated inbound/policy. */
+    fun runningCustomFullConfig(): Boolean {
+        val id = DataStore.currentProfile.takeIf { it > 0L } ?: DataStore.selectedProxy
+        if (id <= 0L) return false
+        val profile = runCatching { SagerDatabase.proxyDao.getById(id) }.getOrNull() ?: return false
+        return (profile.outbound as? Custom)?.isFullConfig() == true
     }
 
     /** Called on Dispatchers.IO; throws with a readable message to fail the service start. */
     fun onServiceConnected() {
         val rootEbpf = DataStore.rootEbpf
+        val rootAutoRedirect = DataStore.rootAutoRedirect && DataStore.vpnModeActive
+        val rootGlobalProxy = DataStore.rootGlobalProxy
+        if ((rootEbpf || rootAutoRedirect || rootGlobalProxy) && runningCustomFullConfig()) {
+            throw IllegalStateException(app.getString(R.string.root_custom_config_unsupported))
+        }
         if (rootEbpf) {
             if (DataStore.vpnModeActive) {
                 // The system (always-on VPN) started VpnService despite root eBPF mode. Starting the
                 // helper would fight the TUN and silently change the selected mode, so fail explicitly.
                 throw IllegalStateException(app.getString(R.string.root_ebpf_vpn_conflict))
             }
-            RootHelperManager.startEbpfHelper()
+            // The helper forwards through SOCKS into mixed-in: package/process, inbound and source
+            // conditions of the active route profile can no longer be evaluated for the true app.
+            val route = DataStore.runningRouteId.takeIf { it > 0L }?.let { runCatching { RouteManager.get(it) }.getOrNull() }
+            val problems = RootEbpfCompatibility.problems(route)
+            if (problems.isNotEmpty()) {
+                val summary = problems.take(3).joinToString("; ") { problem ->
+                    "${problem.ruleLabel} (${problem.fields.joinToString(", ")})"
+                }
+                throw IllegalStateException(app.getString(R.string.root_ebpf_unsupported_rules, summary))
+            }
+            RootHelperManager.startEbpfHelper { detail ->
+                val message = if (detail.isBlank()) {
+                    app.getString(R.string.root_ebpf_helper_exited)
+                } else {
+                    app.getString(R.string.root_ebpf_helper_exited_detail, detail)
+                }
+                Logs.w("root-ebpf: $message")
+                // stopRunner touches the Service/notification: marshal from the watcher thread.
+                Handler(Looper.getMainLooper()).post {
+                    val service = DataStore.baseService
+                    if (service != null && DataStore.serviceState.canStop) {
+                        DataStore.serviceError = message
+                        service.stopRunner(false, message)
+                    } else if (service == null && DataStore.serviceState.started) {
+                        DataStore.serviceError = message
+                    }
+                }
+            }
         }
-        if (DataStore.rootGlobalProxy) {
-            if (DataStore.mixedInboundDisabled) {
-                throw IllegalStateException("全局 HTTP 代理需要开启 mixed 入站")
-            }
-            if (DataStore.inboundAuth) {
-                throw IllegalStateException("全局 HTTP 代理不支持入站认证，请关闭 mixed 入站认证")
-            }
+        if (rootGlobalProxy) {
+            globalProxyConflict()?.let { throw IllegalStateException(it) }
             val host = mixedHost(DataStore.inboundAddress.ifBlank { SettingsRegistry.LOOPBACK_ADDRESS })
             RootProxyManager.enable(host, DataStore.inboundSocksPort).getOrThrow()
         } else {

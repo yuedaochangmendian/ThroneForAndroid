@@ -21,6 +21,8 @@ type RouteTestRequest struct {
 	Network     string
 	Protocol    string
 	PackageName string
+	// Inbound is the inbound tag to test (e.g. mixed-in, tun-in, dns-in); empty uses the config's default.
+	Inbound string
 	// Only for the package-level TestRoute: the full config to start stripped.
 	Config string
 }
@@ -80,6 +82,7 @@ func runRouteTest(request *RouteTestRequest, start func(ctx context.Context) (*r
 		Port:        port,
 		Network:     request.Network,
 		Protocol:    request.Protocol,
+		Inbound:     request.Inbound,
 	})
 	if err != nil {
 		return routeTestJSON(&routetest.Result{Error: err.Error()})

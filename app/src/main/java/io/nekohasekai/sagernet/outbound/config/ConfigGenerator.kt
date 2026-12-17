@@ -622,7 +622,21 @@ class ConfigGenerator @JvmOverloads constructor(
         tun["dns_mode"] = "hijack"
         if (settings.perAppEnabled) {
             val packages = JsonValues.stringArray(settings.perAppPackages.map { it.trim() })
-            if (packages.isNotEmpty()) tun[if (settings.perAppBypass) "exclude_package" else "include_package"] = packages
+            if (packages.isNotEmpty()) {
+                val bypass = settings.perAppBypass
+                tun[if (bypass) "exclude_package" else "include_package"] = packages
+                if (settings.autoRedirect) {
+                    // The VpnService Builder applies the packages above; the uid 0 auto_redirect helper
+                    // matches UID ranges, resolved across users by SettingsMapper.
+                    val uids = (if (bypass) settings.autoRedirectExcludeUids else settings.autoRedirectIncludeUids)
+                        .distinct().sorted()
+                    if (uids.isNotEmpty()) {
+                        tun[if (bypass) "exclude_uid" else "include_uid"] = JsonArray().also { array ->
+                            uids.forEach { array.add(it) }
+                        }
+                    }
+                }
+            }
         }
         // ProxyInfo carries no credentials: apps would only get 407 from a mixed inbound with users.
         if (settings.mixedInboundEnabled && settings.httpProxyEnabled && !settings.mixedAuth) {
@@ -637,16 +651,9 @@ class ConfigGenerator @JvmOverloads constructor(
     }
 
     /** The mixed inbound's listen host as an address a client on this device can connect to. */
-    private fun httpProxyHost(): String {
-        val listen = settings.mixedListen.trim().removePrefix("[").removeSuffix("]")
-        if (listen.isEmpty() || listen == "0.0.0.0" || listen == "::" || listen == "localhost") return "127.0.0.1"
-        return listen
-    }
+    private fun httpProxyHost(): String = MixedInboundEndpoint.clientHost(settings.mixedListen)
 
-    private fun isLoopbackHost(host: String): Boolean {
-        val h = host.trim().removePrefix("[").removeSuffix("]")
-        return h.isEmpty() || h == "localhost" || h == "::1" || h.startsWith("127.")
-    }
+    private fun isLoopbackHost(host: String): Boolean = MixedInboundEndpoint.isLoopbackHost(host)
 
     /**
      * route_exclude_address (:1158-1178): loopback, broadcast and the bypassed private ranges while the bypass is on,

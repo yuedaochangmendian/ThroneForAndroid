@@ -65,6 +65,13 @@ data class GeneratorSettings(
     /** DataStore.individual split on newlines; the caller adds or removes its own package as it sees fit. */
     val perAppPackages: List<String> = emptyList(),
     /**
+     * [perAppPackages] resolved to UIDs for the root auto_redirect helper (`include_uid` / `exclude_uid` in
+     * the generated tun inbound). The platform VpnService still receives the package names; the uid 0
+     * helper only understands UIDs. SettingsMapper resolves them across Android users.
+     */
+    val autoRedirectIncludeUids: List<Int> = emptyList(),
+    val autoRedirectExcludeUids: List<Int> = emptyList(),
+    /**
      * DataStore.appendHttpProxy (Android-only, off by default): `platform.http_proxy` points the VPN's system HTTP
      * proxy (VpnService.openTun) at the mixed inbound, only while that inbound is on and has no [mixedAuth].
      */

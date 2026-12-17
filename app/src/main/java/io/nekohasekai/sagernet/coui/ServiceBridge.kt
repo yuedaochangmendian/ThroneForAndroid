@@ -159,9 +159,19 @@ object ServiceBridge : SagerConnection.Callback {
             RuleSetRefreshResult(root.int("updated"), root.string("error"))
         }
 
-    /** Resets the running core's traffic counters for [profileIds]; the rows are cleared through ProfileManager. */
-    suspend fun resetTraffic(profileIds: LongArray) {
-        withCoreService(Unit) { service -> service.resetTraffic(profileIds) }
+    /**
+     * Resets the running core's traffic counters and stored rows for [profileIds] through :bg.
+     * Returns null when :bg is not connected (the caller clears ProfileManager itself), "" on
+     * success, or an error message. Blocking binder call, run on IO.
+     */
+    suspend fun resetTraffic(profileIds: LongArray): String? = withContext(Dispatchers.IO) {
+        val service = connection.service ?: return@withContext null
+        try {
+            service.resetTraffic(profileIds).orEmpty()
+        } catch (e: Exception) {
+            Logs.w(e)
+            e.readableMessage
+        }
     }
 
     /** Asks the running service to reset its outbound connections (the service itself toasts the result). */

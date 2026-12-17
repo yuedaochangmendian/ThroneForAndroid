@@ -130,12 +130,15 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
         val ids = longArrayOf(profile.id)
         adapter.clearTraffic(profile.id)
         host.launchIo {
-            try {
-                service?.resetTraffic(ids)
+            val handled = try {
+                val error = service?.resetTraffic(ids).orEmpty()
+                if (error.isNotEmpty()) Logs.w("resetTraffic: $error")
+                service != null && error.isEmpty()
             } catch (e: Exception) {
                 Logs.w(e)
+                false
             }
-            ProfileManager.resetTraffic(ids)
+            if (!handled) ProfileManager.resetTraffic(ids)
         }
     }
 

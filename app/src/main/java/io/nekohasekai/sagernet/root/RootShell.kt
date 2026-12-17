@@ -194,11 +194,16 @@ object RootShell {
                 code = runCatching { if (process.isAlive) -1 else process.exitValue() }.getOrDefault(-1)
             }
         } finally {
-            runCatching { process.inputStream.close() }
             runCatching { process.outputStream.close() }
-            runCatching { process.errorStream.close() }
         }
+        // Let the reader drain the process's remaining output before closing its stream: closing
+        // inputStream first can discard the last lines (e.g. `settings get` output or errors).
         reader.join(500)
+        if (reader.isAlive) {
+            runCatching { process.inputStream.close() }
+            runCatching { process.errorStream.close() }
+            reader.join(200)
+        }
         val text = synchronized(output) { output.toString().trim() }
         Logs.d("RootShell ${args.joinToString(" ")} -> $code $text")
         return RootExecResult(code, text, timedOut.get())

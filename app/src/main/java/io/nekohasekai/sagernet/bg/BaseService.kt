@@ -22,6 +22,7 @@ import io.nekohasekai.sagernet.bg.proto.RuleSetDownloadFailedException
 import io.nekohasekai.sagernet.bg.proto.exitsThroughVpn
 import io.nekohasekai.sagernet.bg.proto.urlTestCurrent
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProfileOrder
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
@@ -238,10 +239,25 @@ class BaseService {
             }
         }
 
-        override fun resetTraffic(profileIds: LongArray) {
-            launch(Dispatchers.Default) {
-                data?.proxy?.looper?.resetTraffic(profileIds)
+        override fun resetTraffic(profileIds: LongArray): String = try {
+            val target = profileIds.filter { it > 0L }.toLongArray()
+            if (target.isEmpty()) {
+                ""
+            } else {
+                runBlocking {
+                    val looper = data?.proxy?.looper
+                    if (looper != null) {
+                        // The looper clears live counters and the stored rows in one serialized step.
+                        looper.resetTraffic(target)
+                    } else {
+                        ProfileManager.resetTraffic(target)
+                    }
+                }
+                ""
             }
+        } catch (e: Throwable) {
+            Logs.w(e)
+            e.readableMessage
         }
 
         override fun urlTest(): Int {

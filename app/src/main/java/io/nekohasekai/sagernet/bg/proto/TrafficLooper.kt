@@ -117,6 +117,9 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
 
         stateMutex.withLock {
             collect()
+            // Reset the stored rows first: if the database write fails, live counters stay untouched
+            // and the caller sees the error instead of a half-applied reset.
+            ProfileManager.resetTraffic(targetIds.toLongArray())
             val updates = linkedMapOf<Long, TrafficData>()
             profiles.values.forEach { item ->
                 if (item.id > 0L && item.id !in targetIds && item.changed) {
@@ -141,7 +144,6 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
                 }
                 updates[id] = TrafficData(id = id, rx = 0L, tx = 0L)
             }
-            ProfileManager.resetTraffic(targetIds.toLongArray())
             val batches = updates.values.chunked(TRAFFIC_BATCH_SIZE).map { TrafficDataBatch(ArrayList(it)) }
             data.binder.broadcast(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND) { callback ->
                 batches.forEach { callback.cbTrafficUpdate(it) }

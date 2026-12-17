@@ -246,12 +246,15 @@ class SelectionMode(private val host: ConfigurationFragment) {
             ids.forEach { adapter?.clearTraffic(it) }
             host.launchIo {
                 val array = ids.toLongArray()
-                try {
-                    service?.resetTraffic(array)
+                val handled = try {
+                    val error = service?.resetTraffic(array).orEmpty()
+                    if (error.isNotEmpty()) Logs.w("resetTraffic: $error")
+                    service != null && error.isEmpty()
                 } catch (e: Exception) {
                     Logs.w(e)
+                    false
                 }
-                ProfileManager.resetTraffic(array)
+                if (!handled) ProfileManager.resetTraffic(array)
             }
         }
     }

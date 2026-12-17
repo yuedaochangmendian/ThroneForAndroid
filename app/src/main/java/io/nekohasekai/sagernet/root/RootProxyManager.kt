@@ -15,13 +15,15 @@ import java.util.Properties
  *
  * Both the state file and the global setting are a cross-process transaction: enable/restore
  * hold a [RandomAccessFile] channel lock on `root-proxy-state.lock` in addition to the JVM
- * monitor so the main process and :bg never interleave a read-modify-write.
+ * monitor so the main process and :bg never interleave a read-modify-write. State is written
+ * BEFORE `settings put`, so a crash between the two never leaves an untracked system proxy.
  */
 object RootProxyManager {
 
     private const val KEY_APPLIED = "applied"
     private const val KEY_PREVIOUS = "previous"
     private const val KEY_APPLIED_VALUE = "value"
+    private const val KEY_LEFTOVER_VALUE = "leftover"
 
     private fun stateFile(): File = File(app.filesDir, "root-proxy-state.properties")
 
@@ -92,63 +94,60 @@ object RootProxyManager {
         runCatching { stateFile().delete() }
     }
 
-    private fun normalize(value: String?): String {
-        val text = value?.trim().orEmpty()
-        if (text.equals("null", ignoreCase = true) || text == ":0") return ""
-        return text
+    private fun restoreStateFile(prior: Properties) {
+        if (prior.isEmpty) {
+            clearState()
+        } else if (!saveState(prior)) {
+            Logs.w("root proxy: could not restore previous state file")
+        }
     }
 
-    private fun formatProxyValue(host: String, port: Int): String {
-        val cleaned = host.trim().removePrefix("[").removeSuffix("]")
-        return if (cleaned.contains(':')) "[$cleaned]:$port" else "$cleaned:$port"
-    }
-
-    /**
-     * @return success when the global proxy now points at [host]:[port]; failure with a user-readable reason.
-     */
+    /** @return success when the global proxy now points at [host]:[port]; failure with a user-readable reason. */
     @Synchronized
     fun enable(host: String, port: Int): Result<Unit> {
         if (port !in 1..65535) return Result.failure(IllegalArgumentException("mixed 入站端口无效"))
         return withStateLock {
-            val value = formatProxyValue(host, port)
-            val state = loadState()
+            val value = RootProxyState.formatProxyValue(host, port)
+            val priorState = loadState()
             val currentResult = RootShell.exec("settings get global http_proxy")
                 ?: return@withStateLock Result.failure(IllegalStateException("需要 root (su) 或 Shizuku rish 才能设置全局代理"))
-            if (currentResult.code != 0 || currentResult.timedOut) {
-                return@withStateLock Result.failure(IllegalStateException("读取系统 http_proxy 失败: ${currentResult.output.ifBlank { "exit ${currentResult.code}" }}"))
+            if (currentResult.timedOut || currentResult.code != 0) {
+                return@withStateLock Result.failure(
+                    IllegalStateException("读取系统 http_proxy 失败: ${currentResult.output.ifBlank { "exit ${currentResult.code}" }}"),
+                )
             }
-            val current = normalize(currentResult.output)
-            val alreadyApplied = state.getProperty(KEY_APPLIED) == "true"
-            val previousAppliedValue = state.getProperty(KEY_APPLIED_VALUE, "")
+            val current = RootProxyState.normalize(currentResult.output)
+            val alreadyApplied = priorState.getProperty(KEY_APPLIED) == "true"
+            val previousAppliedValue = RootProxyState.normalize(priorState.getProperty(KEY_APPLIED_VALUE))
             val previous = if (alreadyApplied && (current.isEmpty() || current == previousAppliedValue)) {
-                state.getProperty(KEY_PREVIOUS, "")
+                RootProxyState.normalize(priorState.getProperty(KEY_PREVIOUS, ""))
             } else {
                 current
             }
-            val result = RootShell.exec("settings put global http_proxy ${RootShell.shellQuote(value)}")
-                ?: return@withStateLock Result.failure(IllegalStateException("需要 root (su) 或 Shizuku rish 才能设置全局代理"))
-            if (result.code != 0 || result.timedOut) {
-                return@withStateLock Result.failure(IllegalStateException("设置全局 HTTP 代理失败: ${result.output.ifBlank { "exit ${result.code}" }}"))
+            // Carry a previously-applied value forward: if the process dies after this write-ahead
+            // state is saved but before the put lands, the setting still holds that old value and
+            // restore must recognize it as ours.
+            val leftover = if (alreadyApplied && current == previousAppliedValue && previousAppliedValue != value) {
+                previousAppliedValue
+            } else {
+                ""
             }
-            val updated = Properties()
-            updated.setProperty(KEY_APPLIED, "true")
-            updated.setProperty(KEY_APPLIED_VALUE, value)
-            updated.setProperty(KEY_PREVIOUS, previous)
-            if (!saveState(updated)) {
-                // Without persisted state we could never restore the user's original value, so
-                // undo the setting we just wrote (back to what this call observed).
-                val rollbackCommand = if (current.isEmpty()) {
-                    "settings put global http_proxy :0"
-                } else {
-                    "settings put global http_proxy ${RootShell.shellQuote(current)}"
-                }
-                val rollback = runCatching { RootShell.exec(rollbackCommand) }.getOrNull()
-                if (rollback == null || rollback.code != 0 || rollback.timedOut) {
-                    Logs.w("root proxy: state save failed and rollback failed (${rollback?.output?.ifBlank { "exit ${rollback.code}" } ?: "root/rish unavailable"})")
-                } else {
-                    Logs.w("root proxy: state save failed, rolled back http_proxy to ${current.ifEmpty { ":0" }}")
-                }
-                return@withStateLock Result.failure(IllegalStateException("保存全局代理状态失败，已恢复原设置"))
+            val desired = Properties()
+            desired.setProperty(KEY_APPLIED, "true")
+            desired.setProperty(KEY_APPLIED_VALUE, value)
+            desired.setProperty(KEY_PREVIOUS, previous)
+            if (leftover.isNotEmpty()) desired.setProperty(KEY_LEFTOVER_VALUE, leftover)
+            if (!saveState(desired)) {
+                // No system change was made yet; previous state is still valid.
+                return@withStateLock Result.failure(IllegalStateException("保存全局代理状态失败，已取消设置"))
+            }
+            val result = RootShell.exec("settings put global http_proxy ${RootShell.shellQuote(value)}")
+            if (result == null || result.timedOut || result.code != 0) {
+                // The put did not land (or failed): put the old state file back so later restores
+                // do not reason from a target value the system never received.
+                restoreStateFile(priorState)
+                val reason = result?.output?.ifBlank { "exit ${result.code}" } ?: "root/rish 不可用"
+                return@withStateLock Result.failure(IllegalStateException("设置全局 HTTP 代理失败: $reason"))
             }
             Logs.i("root proxy: applied http_proxy=$value (previous=${previous.ifEmpty { "<none>" }})")
             Result.success(Unit)
@@ -165,27 +164,39 @@ object RootProxyManager {
         return withStateLock {
             val state = loadState()
             if (state.getProperty(KEY_APPLIED) != "true") return@withStateLock Result.success(false)
-            val appliedValue = state.getProperty(KEY_APPLIED_VALUE, "")
-            val previous = normalize(state.getProperty(KEY_PREVIOUS, ""))
+            val appliedValue = RootProxyState.normalize(state.getProperty(KEY_APPLIED_VALUE, ""))
+            val previous = RootProxyState.normalize(state.getProperty(KEY_PREVIOUS, ""))
+            val leftover = RootProxyState.normalize(state.getProperty(KEY_LEFTOVER_VALUE, ""))
             val currentResult = RootShell.exec("settings get global http_proxy")
             if (currentResult == null) {
                 return@withStateLock Result.failure(IllegalStateException("恢复系统 http_proxy 失败：root/rish 不可用"))
             }
-            val current = normalize(currentResult.output)
-            // Only touch the setting while it is still ours (or unreadable): never clobber a later manual/other-app change.
-            if (currentResult.code != 0 || current.isEmpty() || current == appliedValue) {
-                val command = if (previous.isEmpty()) {
-                    "settings put global http_proxy :0"
-                } else {
-                    "settings put global http_proxy ${RootShell.shellQuote(previous)}"
+            if (currentResult.timedOut || currentResult.code != 0) {
+                val reason = currentResult.output.ifBlank { "exit ${currentResult.code}" }
+                return@withStateLock Result.failure(IllegalStateException("读取系统 http_proxy 失败: $reason"))
+            }
+            val current = currentResult.output
+            when (RootProxyState.restoreAction(current, appliedValue, previous, leftover)) {
+                RootProxyState.RestoreAction.RESTORE -> {
+                    val command = if (previous.isEmpty()) {
+                        "settings put global http_proxy :0"
+                    } else {
+                        "settings put global http_proxy ${RootShell.shellQuote(previous)}"
+                    }
+                    val result = RootShell.exec(command)
+                    if (result == null || result.code != 0 || result.timedOut) {
+                        val reason = result?.output?.ifBlank { "exit ${result.code}" } ?: "root/rish 不可用"
+                        return@withStateLock Result.failure(IllegalStateException("恢复系统 http_proxy 失败: $reason"))
+                    }
+                    Logs.i("root proxy: restored http_proxy=${previous.ifEmpty { ":0" }}")
                 }
-                val result = RootShell.exec(command)
-                if (result == null || result.code != 0 || result.timedOut) {
-                    val reason = result?.output?.ifBlank { "exit ${result.code}" } ?: "root/rish 不可用"
-                    return@withStateLock Result.failure(IllegalStateException("恢复系统 http_proxy 失败: $reason"))
+                RootProxyState.RestoreAction.CLEAR_UNCHANGED -> {
+                    // Write-ahead state without the put landing (or already restored): nothing to change.
+                    Logs.i("root proxy: system http_proxy already at previous value, clearing state")
                 }
-            } else {
-                Logs.w("root proxy: system http_proxy changed externally ($current), leaving it untouched")
+                RootProxyState.RestoreAction.LEAVE_EXTERNAL -> {
+                    Logs.w("root proxy: system http_proxy changed externally (${RootProxyState.normalize(current)}), leaving it untouched")
+                }
             }
             clearState()
             Result.success(true)

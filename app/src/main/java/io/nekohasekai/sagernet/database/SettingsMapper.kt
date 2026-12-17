@@ -45,6 +45,20 @@ object SettingsMapper {
         val vpnMode = DataStore.vpnModeActive
         val clashApi = DataStore.coreBoxClashApi
         val routeDns = dns ?: RouteDnsSettings.global()
+        val perAppPackages = GeneratorSettings.splitLines(DataStore.individual)
+        val autoRedirect = DataStore.rootAutoRedirect && vpnMode
+        var autoRedirectIncludeUids: List<Int> = emptyList()
+        var autoRedirectExcludeUids: List<Int> = emptyList()
+        if (autoRedirect && DataStore.proxyApps && perAppPackages.isNotEmpty()) {
+            val resolved = io.nekohasekai.sagernet.utils.AppUidResolver.resolve(perAppPackages).uids
+            if (DataStore.bypass) {
+                autoRedirectExcludeUids = resolved
+            } else {
+                // No selected package installed: mirror VpnService.openTun, which then allows only this
+                // app instead of capturing every app (no include list would mean all apps to the helper).
+                autoRedirectIncludeUids = resolved.ifEmpty { listOf(android.os.Process.myUid()) }
+            }
+        }
         return GeneratorSettings(
             logLevel = DataStore.logLevel,
             ntpEnabled = DataStore.enableNtp,
@@ -62,7 +76,7 @@ object SettingsMapper {
             mixedPassword = DataStore.inboundPass,
             customInboundJson = DataStore.customInbound,
             vpnMode = vpnMode,
-            autoRedirect = DataStore.rootAutoRedirect && vpnMode,
+            autoRedirect = autoRedirect,
             tunMtu = DataStore.vpnMtu,
             // strict_route is fixed on Android (decision D7).
             tunStrictRoute = true,
@@ -73,7 +87,9 @@ object SettingsMapper {
             privateRanges = DataStore.vpnPrivateRanges,
             perAppEnabled = DataStore.proxyApps,
             perAppBypass = DataStore.bypass,
-            perAppPackages = GeneratorSettings.splitLines(DataStore.individual),
+            perAppPackages = perAppPackages,
+            autoRedirectIncludeUids = autoRedirectIncludeUids,
+            autoRedirectExcludeUids = autoRedirectExcludeUids,
             httpProxyEnabled = DataStore.appendHttpProxy,
             httpProxyBypassDomains = GeneratorSettings.splitLines(DataStore.httpProxyBypass),
             remoteDns = routeDns.remoteDns,

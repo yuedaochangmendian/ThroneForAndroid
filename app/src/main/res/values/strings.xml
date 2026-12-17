@@ -2209,6 +2209,8 @@
     <string name="route_tester_ip">IP address</string>
     <string name="route_tester_protocol">Sniffed protocol</string>
     <string name="route_tester_protocol_hint">What a sniff rule finds in the connection\'s first packets.</string>
+    <string name="route_tester_inbound_field">Inbound tag (optional)</string>
+    <string name="route_tester_inbound_field_hint">For testing inbound rules, e.g. mixed-in, tun-in, dns-in.</string>
     <string name="route_tester_protocol_auto">Auto (by port)</string>
     <string name="route_tester_protocol_none">None</string>
     <string name="route_tester_test">Test</string>
@@ -2715,18 +2717,26 @@
     <string name="root_status_none">No root (su) or Shizuku rish detected</string>
     <string name="root_status_checking">Checking…</string>
     <string name="root_global_proxy_title">Global HTTP proxy</string>
-    <string name="root_global_proxy_sum">Set Android global http_proxy to the mixed inbound via root or Shizuku rish, restored when the connection stops. Requires mixed inbound enabled and no inbound auth.</string>
+    <string name="root_global_proxy_sum">Set Android global http_proxy to the mixed inbound via root or Shizuku rish, restored when the connection stops. Requires mixed inbound enabled, no inbound auth, no per-app proxy list and no HTTP proxy bypass list (the system setting is device-wide and cannot scope by app or domain).</string>
+    <string name="root_global_proxy_requires_mixed">The global HTTP proxy requires the mixed inbound to be enabled.</string>
+    <string name="root_global_proxy_no_auth">The global HTTP proxy does not support inbound authentication; turn off mixed inbound auth first.</string>
+    <string name="root_global_proxy_per_app_conflict">Android\'s global HTTP proxy applies to every app and cannot honor the per-app proxy list. Turn off Apps VPN mode or clear the app list first.</string>
+    <string name="root_global_proxy_bypass_conflict">Android\'s global HTTP proxy has no bypass list. Clear the HTTP proxy bypass list before enabling it.</string>
     <string name="root_auto_redirect_title">TUN auto_redirect (root)</string>
     <string name="root_auto_redirect_sum">Experimental: use the uid 0 helper to install iptables/nfqueue redirection for VPN mode instead of routing through the TUN. Requires VPN service mode and real root (su).</string>
     <string name="root_ebpf_title">Independent eBPF mode (root)</string>
     <string name="root_ebpf_sum">Experimental: keep the normal core as a local mixed inbound and run the kernel eBPF inbound in a uid 0 helper. Needs root, kernel eBPF/cgroup v2 support and SELinux allowance; overrides VPN/TUN mode.</string>
     <string name="root_ebpf_vpn_conflict">Independent eBPF mode is enabled, but Android started VpnService (usually because Always-on VPN is on). Turn off system Always-on VPN for Throne and reconnect.</string>
+    <string name="root_ebpf_unsupported_rules">Independent eBPF mode cannot evaluate these active route rules correctly: %1$s. eBPF traffic reaches the core through SOCKS as one helper connection, losing per-app/process, inbound and source address/port identity. Edit or disable those rules and reconnect.</string>
+    <string name="root_ebpf_helper_exited">The eBPF root helper exited unexpectedly; the connection was stopped.</string>
+    <string name="root_ebpf_helper_exited_detail">The eBPF root helper exited unexpectedly (%1$s); the connection was stopped.</string>
+    <string name="root_custom_config_unsupported">Root capabilities (global HTTP proxy, TUN auto_redirect, independent eBPF) need the app-generated configuration and are not supported with a custom full config.</string>
     <string name="vpn_other_active_notice">Another VPN is active. Continuing will ask to replace it; deny the system prompt to keep it.</string>
     <string name="root_restore_proxy_title">Restore global HTTP proxy</string>
     <string name="root_restore_proxy_sum">Restore the previous system http_proxy value if this app applied it.</string>
     <string name="root_restore_proxy_done">System HTTP proxy restored</string>
     <string name="root_restore_proxy_none">No app-applied system HTTP proxy to restore</string>
-    <string name="root_note">Root features are experimental and off by default. Auto-redirect and eBPF require real root (su) and a compatible kernel; rish/Shizuku only works for the global HTTP proxy. Changing these switches stops a running connection; reconnect to apply.</string>
+    <string name="root_note">Root features are experimental and off by default. Auto-redirect and eBPF require real root (su) and a compatible kernel; rish/Shizuku only works for the global HTTP proxy. Independent eBPF forwards DNS through the core\'s dns-in listener (full DNS policy), mirrors the Apps VPN mode include/exclude lists as UIDs, and refuses route rules that depend on app/process, inbound or source identity. Root features are not supported with a custom full config. Changing these switches stops a running connection; reconnect to apply.</string>
     <string name="root_needs_restart">Connection stopped; reconnect to apply the root setting</string>
     <string name="root_rish_path_sum">Optional rish script path (set root_rish_path); auto-detects /data/local/tmp/rish</string>
 </resources>
