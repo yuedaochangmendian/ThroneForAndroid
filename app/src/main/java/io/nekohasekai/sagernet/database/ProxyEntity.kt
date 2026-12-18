@@ -211,24 +211,6 @@ data class ProxyEntity(
         return true
     }
 
-    /**
-     * The speed-test result of TestRunner::runSpeedProbe: the core's rate strings, "N/A" for an error; latency and
-     * country are the URL and IP tests'. An aborted or never-measured result changes nothing and returns false.
-     */
-    fun applySpeedResult(dl: String, ul: String, error: String): Boolean {
-        if (!isSpeedMeasured(dl, ul, error)) return false
-        if (error.isEmpty()) {
-            dlSpeed = dl
-            ulSpeed = ul
-            testError = null
-        } else {
-            dlSpeed = SPEED_NA
-            ulSpeed = SPEED_NA
-            testError = error
-        }
-        return true
-    }
-
     companion object {
         const val TABLE = "profiles"
 
@@ -261,14 +243,6 @@ data class ProxyEntity(
         @JvmStatic
         fun isTestAborted(error: String): Boolean =
             error.contains("test aborted") || error.contains("context canceled")
-
-        /**
-         * Whether a speed result has anything to store: a stop during the server lookup comes back with neither an
-         * error nor a speed.
-         */
-        @JvmStatic
-        fun isSpeedMeasured(dl: String, ul: String, error: String): Boolean =
-            !isTestAborted(error) && (error.isNotEmpty() || dl.isNotEmpty() || ul.isNotEmpty())
 
         /** CountryCodeToFlag: each letter shifted to its regional indicator symbol. */
         @JvmStatic
@@ -414,9 +388,6 @@ data class ProxyEntity(
         @Query("UPDATE `profiles` SET `type` = :type, `name` = :name, `outbound_json` = :outboundJson WHERE `id` = :proxyId")
         fun updateOutbound(proxyId: Long, type: String, name: String?, outboundJson: String): Int
 
-        @Query("UPDATE `profiles` SET `endpoint_json` = :endpointJson WHERE `id` = :proxyId")
-        fun updateEndpointJson(proxyId: Long, endpointJson: String): Int
-
         @Query("UPDATE `profiles` SET `traffic_dl` = :rx, `traffic_up` = :tx WHERE `id` = :proxyId")
         fun updateTraffic(proxyId: Long, rx: Long, tx: Long): Int
 
@@ -441,13 +412,6 @@ data class ProxyEntity(
             ipOut: String?,
             testError: String?,
         ): Int
-
-        /** A latency result alone, written only when [latency] differs from the stored one. */
-        @Query(
-            "UPDATE `profiles` SET `latency` = :latency, `latency_at` = :latencyAt, `test_error` = :testError " +
-                "WHERE `id` = :proxyId AND `latency` != :latency"
-        )
-        fun updateLatency(proxyId: Long, latency: Int, latencyAt: Long, testError: String?): Int
 
         /** TestRunner::applyServiceResult: the `service_checks` document alone. */
         @Query("UPDATE `profiles` SET `service_checks` = :document WHERE `id` = :proxyId")

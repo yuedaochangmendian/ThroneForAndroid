@@ -86,7 +86,7 @@ fun NodeCardRow(
                     IconButton(onClick = onMore) {
                         Icon(
                             imageVector = COUIIcons.More,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.coui_more),
                         )
                     }
                 }

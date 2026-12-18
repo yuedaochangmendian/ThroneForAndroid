@@ -22,6 +22,7 @@ import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.ChipTabRow
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.coui.state.rememberDataVersion
@@ -37,11 +38,12 @@ import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.readableMessage
-import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ui.test.RowPhase
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,6 +60,7 @@ fun ProfileSelectPage(
     onBack: () -> Unit = onDone,
 ) {
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
     val dataVersion = rememberDataVersion()
     val selectionVersion = rememberSelectionVersion()
     val serviceState = rememberServiceState()
@@ -158,6 +161,7 @@ fun ProfileSelectPage(
         modifier = modifier,
         onBack = onBack,
         wide = isWideWindow(),
+        snackbarHostState = snackbar,
     ) {
         if (groups.size > 1) {
             item(key = "tabs") {
@@ -167,8 +171,15 @@ fun ProfileSelectPage(
                     onTabSelected = { index ->
                         groups.getOrNull(index)?.let { picked ->
                             selectedGroupId = picked.id
-                            runOnIoDispatcher {
-                                runCatching { GroupRepo.setCurrent(picked.id) }
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { GroupRepo.setCurrent(picked.id) }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Logs.w(e)
+                                    snackbar.showSnackbar(e.readableMessage)
+                                }
                             }
                         }
                     },

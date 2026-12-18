@@ -65,7 +65,7 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             .map { section -> section.copy(rows = section.rows.filter { it.key in APPEARANCE_KEYS }) }
             .filter { it.rows.isNotEmpty() }
     }
-    val languageIndex = languageValues.indexOf(DataStore.appLanguage).coerceAtLeast(0)
+    val languageIndex = remember(languageValues) { languageValues.indexOf(DataStore.appLanguage).coerceAtLeast(0) }
     var pickLanguage by remember { mutableStateOf(false) }
 
     CouiPage(
@@ -152,7 +152,6 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
 /** The appearance keys this page owns beyond the COUI theme controls. */
 private val APPEARANCE_KEYS = setOf(
-    "alwaysShowAddress", "compactProfileRows", "compactGroupCards", "show_config_security",
     "showDirectSpeed", "showGroupInNotification", "notificationActions", "notificationPermission",
 )
 

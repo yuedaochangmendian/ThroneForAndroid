@@ -1,10 +1,7 @@
 package io.nekohasekai.sagernet.coui.page
 
-import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,6 +11,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -27,6 +25,7 @@ import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.ChipTabRow
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
 import io.github.suqi8.coui.kmp.basic.SwipeAction
 import io.github.suqi8.coui.kmp.basic.SwipeActionItem
@@ -60,7 +59,6 @@ import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.readableMessage
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ui.profiles.ProfileTests
 import io.nekohasekai.sagernet.ui.test.CompoundPlan
@@ -116,6 +114,7 @@ fun ProfilesPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
     val dataVersion = rememberDataVersion()
     val selectionVersion = rememberSelectionVersion()
     val serviceState = rememberServiceState()
@@ -220,7 +219,7 @@ fun ProfilesPage(
     }
 
     fun showBusy() {
-        Toast.makeText(context, R.string.profiles_test_busy, Toast.LENGTH_SHORT).show()
+        scope.launch { snackbar.showSnackbar(context.getString(R.string.profiles_test_busy)) }
     }
 
     fun clearTraffic(ids: List<Long>) {
@@ -238,7 +237,7 @@ fun ProfilesPage(
                 throw e
             } catch (e: Exception) {
                 Logs.w(e)
-                Toast.makeText(context, e.readableMessage, Toast.LENGTH_SHORT).show()
+                snackbar.showSnackbar(e.readableMessage)
             }
         }
     }
@@ -253,7 +252,7 @@ fun ProfilesPage(
                 throw e
             } catch (e: Exception) {
                 Logs.w(e)
-                Toast.makeText(context, e.readableMessage, Toast.LENGTH_SHORT).show()
+                snackbar.showSnackbar(e.readableMessage)
             }
         }
     }
@@ -295,29 +294,31 @@ fun ProfilesPage(
     }
 
     fun confirmServiceTest(count: Int, start: () -> Boolean, onStarted: () -> Unit) {
-        val nothingSelected = noServiceChecksEnabled()
-        when {
-            nothingSelected -> servicePrompt = ServicePrompt(
-                message = context.getString(R.string.service_check_none_selected),
-                confirmText = R.string.service_check_services,
-                cancelText = android.R.string.cancel,
-                openServices = true,
-            )
+        scope.launch {
+            val nothingSelected = noServiceChecksEnabled()
+            when {
+                nothingSelected -> servicePrompt = ServicePrompt(
+                    message = context.getString(R.string.service_check_none_selected),
+                    confirmText = R.string.service_check_services,
+                    cancelText = android.R.string.cancel,
+                    openServices = true,
+                )
 
-            count > TestSpec.SERVICE_MAX_PROFILES -> servicePrompt = ServicePrompt(
-                message = context.getString(R.string.service_check_too_many, TestSpec.SERVICE_MAX_PROFILES),
-                confirmText = android.R.string.ok,
-                cancelText = null,
-            )
+                count > TestSpec.SERVICE_MAX_PROFILES -> servicePrompt = ServicePrompt(
+                    message = context.getString(R.string.service_check_too_many, TestSpec.SERVICE_MAX_PROFILES),
+                    confirmText = android.R.string.ok,
+                    cancelText = null,
+                )
 
-            count > TestSpec.SERVICE_CONFIRM_ABOVE -> servicePrompt = ServicePrompt(
-                message = context.getString(R.string.service_check_confirm, count),
-                confirmText = R.string.profiles_test_start,
-                cancelText = android.R.string.cancel,
-                action = { if (start()) onStarted() else showBusy() },
-            )
+                count > TestSpec.SERVICE_CONFIRM_ABOVE -> servicePrompt = ServicePrompt(
+                    message = context.getString(R.string.service_check_confirm, count),
+                    confirmText = R.string.profiles_test_start,
+                    cancelText = android.R.string.cancel,
+                    action = { if (start()) onStarted() else showBusy() },
+                )
 
-            else -> if (start()) onStarted() else showBusy()
+                else -> if (start()) onStarted() else showBusy()
+            }
         }
     }
 
@@ -354,7 +355,7 @@ fun ProfilesPage(
     val group = groups.getOrNull(groupIndex)
     // The pull gesture tests the group; the spinner follows the session, not the fire-and-forget call.
     val testing = testState.running
-    var refreshing by remember { mutableStateOf(false) }
+    var refreshing by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(refreshing, testing) {
         if (refreshing && !testing) {
             // The session publishes its running state synchronously on start; a beat later it is
@@ -370,6 +371,8 @@ fun ProfilesPage(
         onBack = onBack,
         wide = isWideWindow(),
         onBackdrop = onBackdrop,
+        snackbarHostState = snackbar,
+        bottomInset = bottomInset,
         isRefreshing = refreshing,
         onRefresh = {
             val g = group
@@ -450,7 +453,16 @@ fun ProfilesPage(
                     destructive = true,
                     onConfirm = {
                         deleteTarget = null
-                        runOnDefaultDispatcher { ProfileManager.deleteProfile(target.groupId, target.id) }
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { ProfileManager.deleteProfile(target.groupId, target.id) }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Logs.w(e)
+                                snackbar.showSnackbar(e.readableMessage)
+                            }
+                        }
                     },
                     onDismiss = { deleteTarget = null },
                 )
@@ -583,8 +595,15 @@ fun ProfilesPage(
                     onTabSelected = { index ->
                         groups.getOrNull(index)?.let { picked ->
                             selectedGroupId = picked.id
-                            runOnDefaultDispatcher {
-                                runCatching { GroupRepo.setCurrent(picked.id) }
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { GroupRepo.setCurrent(picked.id) }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Logs.w(e)
+                                    snackbar.showSnackbar(e.readableMessage)
+                                }
                             }
                         }
                     },
@@ -677,7 +696,5 @@ fun ProfilesPage(
                 }
             }
         }
-
-        item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
     }
 }

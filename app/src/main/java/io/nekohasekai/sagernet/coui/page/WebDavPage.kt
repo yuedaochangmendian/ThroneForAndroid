@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,7 +73,7 @@ fun WebDavPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
     var editField by remember { mutableStateOf<WebDavField?>(null) }
     var testing by remember { mutableStateOf(false) }
-    var lastTestAt by remember { mutableStateOf(0L) }
+    var lastTestAt by remember { mutableLongStateOf(0L) }
     var message by remember { mutableStateOf<String?>(null) }
 
     var backups by remember { mutableStateOf<List<WebDavBackup.Entry>>(emptyList()) }
@@ -79,8 +81,8 @@ fun WebDavPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var listLoading by remember { mutableStateOf(false) }
     var listError by remember { mutableStateOf<String?>(null) }
     var listDirectory by remember { mutableStateOf("") }
-    var refreshTick by remember { mutableStateOf(0) }
-    var loadGeneration by remember { mutableStateOf(0) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var loadGeneration by remember { mutableIntStateOf(0) }
 
     var detailEntry by remember { mutableStateOf<WebDavBackup.Entry?>(null) }
     var pendingRestore by remember { mutableStateOf<BackupRestore.Loaded?>(null) }

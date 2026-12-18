@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.Manifest
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -45,6 +44,7 @@ import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.RGBLuminanceSource
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -84,6 +84,8 @@ fun ScannerPage(onBack: () -> Unit, onResult: (String) -> Unit, modifier: Modifi
     val providerHolder = remember { arrayOfNulls<ProcessCameraProvider>(1) }
     var cameraFailed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val decodeScratch = remember { DecodeScratch() }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -94,7 +96,7 @@ fun ScannerPage(onBack: () -> Unit, onResult: (String) -> Unit, modifier: Modifi
                 if (!text.isNullOrBlank()) {
                     if (scanned.compareAndSet(false, true)) onResult(text)
                 } else {
-                    Toast.makeText(context, R.string.action_import_err, Toast.LENGTH_SHORT).show()
+                    snackbar.showSnackbar(context.getString(R.string.action_import_err))
                 }
             }
         }
@@ -115,6 +117,7 @@ fun ScannerPage(onBack: () -> Unit, onResult: (String) -> Unit, modifier: Modifi
         onBack = onBack,
         topBarStyle = CouiTopBarStyle.Small,
         wide = isWideWindow(),
+        snackbarHostState = snackbar,
     ) { scope ->
         Box(Modifier.fillMaxSize().padding(scope.contentPadding)) {
             when {
@@ -123,7 +126,7 @@ fun ScannerPage(onBack: () -> Unit, onResult: (String) -> Unit, modifier: Modifi
                     onPickImage = { imagePicker.launch("image/*") },
                 )
                 !granted -> ScannerFallback(
-                    message = stringResource(R.string.webdav_permission_denied),
+                    message = stringResource(R.string.scanner_camera_permission_denied),
                     onRetry = { permission.launch(Manifest.permission.CAMERA) },
                     onPickImage = { imagePicker.launch("image/*") },
                 )
@@ -157,7 +160,7 @@ fun ScannerPage(onBack: () -> Unit, onResult: (String) -> Unit, modifier: Modifi
                                     analysis.setAnalyzer(executor) { proxy ->
                                         try {
                                             if (!disposed.get() && !scanned.get()) {
-                                                val text = decode(proxy, reader)
+                                                val text = decode(proxy, reader, decodeScratch)
                                                 if (text != null && scanned.compareAndSet(false, true)) {
                                                     previewView.post {
                                                         runCatching { analysis.clearAnalyzer() }
@@ -225,17 +228,36 @@ private fun ScannerFallback(
     }
 }
 
-private fun decode(proxy: ImageProxy, reader: MultiFormatReader): String? {
+/** Reusable Y-plane buffers for [decode]: the analyzer runs per frame, so avoid allocating each time. */
+private class DecodeScratch {
+    var data = ByteArray(0)
+    var tight = ByteArray(0)
+}
+
+private fun decode(proxy: ImageProxy, reader: MultiFormatReader, scratch: DecodeScratch): String? {
     val plane = proxy.planes[0]
     val buffer = plane.buffer
-    val data = ByteArray(buffer.remaining())
-    buffer.get(data)
     val width = proxy.width
     val height = proxy.height
+    if (width <= 0 || height <= 0) return null
     val rowStride = plane.rowStride
-    // Crop to the row stride so the luminance source is tight.
-    val tight = if (rowStride == width) data else ByteArray(width * height).also { out ->
-        for (y in 0 until height) System.arraycopy(data, y * rowStride, out, y * width, width)
+    val size = buffer.remaining()
+    if (size <= 0) return null
+    if (scratch.data.size < size) scratch.data = ByteArray(size)
+    val data = scratch.data
+    buffer.get(data, 0, size)
+    // Crop to the row stride so the luminance source is tight; reject malformed planes instead of overrunning.
+    val tight: ByteArray
+    if (rowStride == width) {
+        if (size < width * height) return null
+        tight = data
+    } else {
+        val needed = (height - 1) * rowStride + width
+        if (rowStride < width || needed > size) return null
+        val tightSize = width * height
+        if (scratch.tight.size < tightSize) scratch.tight = ByteArray(tightSize)
+        tight = scratch.tight
+        for (y in 0 until height) System.arraycopy(data, y * rowStride, tight, y * width, width)
     }
     val source = PlanarYUVLuminanceSource(tight, width, height, 0, 0, width, height, false)
     return try {

@@ -1,3 +1,13 @@
+#### 2.1.1-coui.27
+
+* Kernel/runtime hardening: probe dials now honor each request's timeout while keeping batch cancellation; deferred rule-set retries and service actions are cancellable and serialized with box close; `TestEngine` stop races, `RootHelperManager` startup waits, `VpnService` FD leaks and notification destroy/update races are fixed; Go platform state races, stale default-interface cleanup, procfs socket matching and local DNS error context are corrected; ThroneCore rebuilt
+* Network and logs: app UID resolution is cached and warnings are deduplicated; default-interface handling no longer blocks network callbacks and clears stale interfaces; network-change resets go through the core dispatcher
+* Config generation: positive default outbounds are included in route prerequisites/final tags; custom DNS objects validate their server list and no longer leave dangling resolvers; custom inbounds validate tags, types, ports and duplicate endpoints; chain-building results are cached for batch tests and profile/route lookups are deduplicated
+* COUI: off-main-thread database/file loading across home, profiles, routes, protocol editor and service checks; saveable JSON editor/test form state; routing profiles gain independent DNS and remote-route editing; testing settings service-check row works; appearance page no longer shows ineffective switches; route-tester app picker back handling, Wi-Fi dialog overlays, Snackbar migration, dark splash screen, accessibility descriptions, lazy lists, shared bottom spacing, scanner buffer reuse and protocol picker localisation are fixed
+* Settings: timeout/mux validation alignment, root eBPF mixed-inbound port conflict detection, structural validation for `custom_inbound`/`dns_object`, hidden preference visibility, password-key and stale-key cleanup, dead setting accessors removed while keeping backup compatibility
+* Cleanup: removed the legacy View UI and IP-list/scan dead code, unreachable manifest components, unused dependencies (including Gson), 606 unused strings, 31 plurals and unused layouts/drawables/arrays; lint passes with zero errors; unit tests cover the new config generation and chain-building paths
+* Build: VERSION_CODE moves to 123; ThroneCore rebuilt from refs/heads/xiaobaf14g-testing
+
 #### 2.1.1-coui.26
 
 * Home connection card: removed the More button beside the start/stop control; the start/stop control now uses the COUI FloatingActionButton; tapping the card runs a URL latency test in place without navigating to the test panel, and the latency summary is tinted by range (green under 100 ms, orange 100–299 ms, red from 300 ms or failed) using the same palette as node rows

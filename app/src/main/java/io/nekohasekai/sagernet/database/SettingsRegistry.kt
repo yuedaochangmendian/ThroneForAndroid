@@ -149,9 +149,9 @@ object SettingsRegistry {
     @JvmField val SKIP_DELETE_CONFIRMATION = bool("skip_delete_confirmation", false)
     /** The selected group tab; resolved through GroupRepo (0 or a missing group = the first group). */
     @JvmField val CURRENT_GROUP = long("current_group", 0L) { it >= 0 }
-    @JvmField val SHOW_CONFIG_SECURITY = bool("show_config_security", false)
+    @JvmField val SHOW_CONFIG_SECURITY = bool("show_config_security", false) // compatibility: no Android consumer
     @JvmField val ALLOW_BETA_UPDATE = bool("allow_beta_update", false)
-    /** BackupArchive::PartNames of the parts ticked for the last backup made; empty means all (a [RESTORE_KEPT_KEYS] key). */
+    /** BackupArchive::PartNames of the parts ticked for the last backup made; empty means all. Compatibility: the COUI backup always takes every part. */
     @JvmField val BACKUP_PARTS = stringList("backup_parts", emptyList())
 
     // ------------------------------------------------------------------------------------------------ inbound
@@ -261,6 +261,7 @@ object SettingsRegistry {
     /** The spoof keys only travel through restores: the Android generator never emits `spoof` (decision D8). */
     @JvmField val TLS_SPOOF = string("tls_spoof", "")
     @JvmField val TLS_SPOOF_METHOD = oneOf("tls_spoof_method", "", TLS_SPOOF_METHODS)
+    /** Compatibility key: spoof defaults are not emitted by the Android generator (decision D8). */
     @JvmField val TLS_SPOOF_DEFAULT_ON = bool("tls_spoof_default_on", false)
     @JvmField val H2_IDLE_TIMEOUT = string("h2_idle_timeout", "", SettingValidators::isDurationOrEmpty)
     @JvmField val H2_KEEP_ALIVE_PERIOD = string("h2_keep_alive_period", "", SettingValidators::isDurationOrEmpty)
@@ -277,8 +278,8 @@ object SettingsRegistry {
     // these defaults, so an existing install keeps its own URL, timeout and concurrency.
     @JvmField val TEST_URL = string("test_url", "https://cp.cloudflare.com/") { it.isNotBlank() }
     // The whole probe (server DNS + dial + TLS + request) runs under this budget on a cold cellular
-    // path; 5s cut healthy-but-slow nodes off mid-handshake.
-    @JvmField val URL_TEST_TIMEOUT_MS = int("url_test_timeout_ms", 10000) { it > 0 }
+    // path; 5s cut healthy-but-slow nodes off mid-handshake. 0 means the default, matching the editors.
+    @JvmField val URL_TEST_TIMEOUT_MS = int("url_test_timeout_ms", 10000) { it >= 0 }
     // Ten probes at once starve each other on a phone uplink; five still overlap the slow ones.
     @JvmField val TEST_CONCURRENT = int("test_concurrent", 5) { it > 0 }
     @JvmField val DIRECT_TEST_URL = string("direct_test_url", "")
@@ -288,9 +289,11 @@ object SettingsRegistry {
     @JvmField val EXIT_COUNTRY_LOOKUP = bool("exit_country_lookup", true)
     /** "auto" or one service id of ExitIp; an id this build does not know (a newer desktop's) runs as "auto". */
     @JvmField val EXIT_LOOKUP_PROVIDER = string("exit_lookup_provider", "auto")
-    /** 0 download + upload, 1 download, 2 upload, 3 simple download; the removed 4 (country) reads as 0. */
+    /** 0 download + upload, 1 download, 2 upload, 3 simple download; the removed 4 (country) reads as 0. Compatibility key: no Android consumer; kept for backup round-trips and the contract test. */
     @JvmField val SPEED_TEST_MODE = int("speed_test_mode", 0) { it in 0..3 }
+    /** Compatibility key: kept for desktop backup round-trips and the contract test. */
     @JvmField val SPEED_TEST_TIMEOUT_MS = int("speed_test_timeout_ms", 5000) { it > 0 }
+    /** Compatibility key: the old default still migrates in [DataStore.migrateSettings]. */
     @JvmField val SIMPLE_DL_URL = string("simple_dl_url", "http://cachefly.cachefly.net/5mb.test") {
         SpeedTestSettings.isValidHttpUrl(it)
     }
@@ -298,6 +301,7 @@ object SettingsRegistry {
     @JvmField val COMPOUND_TEST_URL = bool("compound_test_url", true)
     @JvmField val COMPOUND_TEST_REMOVE_UNAVAILABLE = bool("compound_test_remove_unavailable", false)
     @JvmField val COMPOUND_TEST_SERVICES = bool("compound_test_services", false)
+    /** Compatibility key: no longer chosen by the compound-test dialog. */
     @JvmField val COMPOUND_TEST_SPEED = bool("compound_test_speed", true)
     /** The Service Check ids a profile must reach to pass the compound test's service step. */
     @JvmField val COMPOUND_TEST_SERVICE_IDS = stringList("compound_test_service_ids", emptyList())
@@ -320,7 +324,7 @@ object SettingsRegistry {
     @JvmField val NET_INSECURE = bool("net_insecure", false)
     /** Sign-encoded minutes like [ROUTE_AUTO_UPDATE]. */
     @JvmField val SUB_AUTO_UPDATE = int("sub_auto_update", -30)
-    /** Epoch seconds. */
+    /** Epoch seconds. Compatibility key: no Android consumer; kept for backup round-trips. */
     @JvmField val SUB_AUTO_UPDATE_LAST = long("sub_auto_update_last", 0L) { it >= 0 }
     @JvmField val SUB_CLEAR = bool("sub_clear", false)
     @JvmField val SUB_SHOW_CHANGE_POPUP = bool("sub_show_change_popup", true)
@@ -388,9 +392,11 @@ object SettingsRegistry {
     /**
      * The live traffic graph (SettingsRepo.h traffic_graph_*): hidden line keys ("proxy", "direct", the desktop's
      * "route:<id>" and "aux:<id>"), hidden directions (bit 0 download, bit 1 upload), the window in seconds.
+     * Compatibility keys: the Android graphs page uses fixed windows and shows every line.
      */
     @JvmField val TRAFFIC_GRAPH_HIDDEN = stringList("traffic_graph_hidden", emptyList())
     @JvmField val TRAFFIC_GRAPH_HIDDEN_DIRS = int("traffic_graph_hidden_dirs", 0) { it in 0..3 }
+    /** The legacy traffic_graph_range index is converted to this by [DataStore.migrateSettings]. */
     @JvmField val TRAFFIC_GRAPH_SECONDS = int("traffic_graph_seconds", 120) { it in TRAFFIC_GRAPH_WINDOWS }
     @JvmField val TRAFFIC_GRAPH_SMOOTH = bool("traffic_graph_smooth", true)
 
@@ -430,7 +436,7 @@ object SettingsRegistry {
         Key.SHOW_DIRECT_SPEED, Key.SHOW_GROUP_IN_NOTIFICATION, Key.NOTIFICATION_ACTIONS,
         Key.USE_SYSTEM_THEME, Key.APP_THEME, Key.NIGHT_THEME, Key.AMOLED_THEME, Key.APP_LANGUAGE,
         Key.ALWAYS_SHOW_ADDRESS, Key.GROUP_LAYOUT_MODE, Key.COMPACT_PROFILE_ROWS, Key.COMPACT_GROUP_CARDS,
-        Key.HIDE_FROM_RECENT_APPS, Key.LOG_BUF_SIZE, Key.LOG_FONT_SIZE, Key.APP_TLS_VERSION,
+        Key.HIDE_FROM_RECENT_APPS, Key.LOG_BUF_SIZE, Key.APP_TLS_VERSION,
         Key.WEBDAV_SERVER, Key.WEBDAV_USERNAME, Key.WEBDAV_PASSWORD, Key.WEBDAV_PATH, Key.DEVICE_ID, Key.DEVICE_NAME,
         Key.PROFILE_CURRENT, Key.RUNNING_PROFILES, Key.RUNNING_ROUTE, Key.PROFILE_ID, Key.PREVIEW_HINT_DISMISSED_VERSION,
         Key.UPDATE_CHECK_AUTO, Key.UPDATE_SKIPPED_VERSION_CODE, Key.RESUME_AFTER_UPDATE, Key.BATTERY_PROMPT_SHOWN,
@@ -493,8 +499,10 @@ object SettingsRegistry {
             read(setting.key)?.let(setting::decode) ?: DataStore.userPortDefault(setting)
         return when (listener) {
             Listener.MIXED -> {
-                // disable_mixed_inbound only applies in VPN mode (DataStore.mixedInboundDisabled).
-                val vpn = (read(Key.SERVICE_MODE) ?: Key.MODE_VPN) == Key.MODE_VPN
+                // disable_mixed_inbound only applies in VPN mode (DataStore.mixedInboundDisabled); root eBPF
+                // (:bg proxy-only) keeps the mixed inbound listening like proxy mode does.
+                val vpn = (read(Key.SERVICE_MODE) ?: Key.MODE_VPN) == Key.MODE_VPN &&
+                    value(ROOT_EBPF).not()
                 if (value(DISABLE_MIXED_INBOUND) && vpn || value(RANDOM_INBOUND_PORT)) null
                 else userPort(INBOUND_SOCKS_PORT)
             }

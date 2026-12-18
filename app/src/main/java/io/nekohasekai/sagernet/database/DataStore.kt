@@ -84,9 +84,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     var showGroupInNotification by configurationStore.boolean(Key.SHOW_GROUP_IN_NOTIFICATION)
     var showDirectSpeed by configurationStore.boolean(Key.SHOW_DIRECT_SPEED) { true }
-    var alwaysShowAddress by configurationStore.boolean(Key.ALWAYS_SHOW_ADDRESS)
-    var compactProfileRows by configurationStore.boolean(Key.COMPACT_PROFILE_ROWS)
-    var compactGroupCards by configurationStore.boolean(Key.COMPACT_GROUP_CARDS)
 
     var logBufSize by configurationStore.int(Key.LOG_BUF_SIZE) { 0 }
     var hideFromRecentApps by configurationStore.boolean(Key.HIDE_FROM_RECENT_APPS)
@@ -144,7 +141,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var rememberEnable by SettingsRegistry.REMEMBER_ENABLE
     var skipDeleteConfirmation by SettingsRegistry.SKIP_DELETE_CONFIRMATION
     var allowBetaUpdate by SettingsRegistry.ALLOW_BETA_UPDATE
-    var backupParts by SettingsRegistry.BACKUP_PARTS
 
     // inbound
 
@@ -281,21 +277,22 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     // testing
     var testUrl by SettingsRegistry.TEST_URL
-    var urlTestTimeoutMs by SettingsRegistry.URL_TEST_TIMEOUT_MS
+
+    /** A stored 0 means the registry default (the URL-test editors accept 0 as "default"). */
+    var urlTestTimeoutMs: Int
+        get() = SettingsRegistry.URL_TEST_TIMEOUT_MS.read(configurationStore)
+            .takeIf { it > 0 } ?: SettingsRegistry.URL_TEST_TIMEOUT_MS.default
+        set(value) = SettingsRegistry.URL_TEST_TIMEOUT_MS.write(configurationStore, value)
     var testConcurrent by SettingsRegistry.TEST_CONCURRENT
     var directTestUrl by SettingsRegistry.DIRECT_TEST_URL
     var exitCountryLookup by SettingsRegistry.EXIT_COUNTRY_LOOKUP
     var exitLookupProvider by SettingsRegistry.EXIT_LOOKUP_PROVIDER
-    var speedTestMode by SettingsRegistry.SPEED_TEST_MODE
-    var speedTestTimeoutMs by SettingsRegistry.SPEED_TEST_TIMEOUT_MS
-    var simpleDlUrl by SettingsRegistry.SIMPLE_DL_URL
 
     // subscriptions (network)
     var userAgent2 by SettingsRegistry.USER_AGENT2
     var netUseProxy by SettingsRegistry.NET_USE_PROXY
     var netInsecure by SettingsRegistry.NET_INSECURE
     var subAutoUpdate by SettingsRegistry.SUB_AUTO_UPDATE
-    var subAutoUpdateLast by SettingsRegistry.SUB_AUTO_UPDATE_LAST
     var subClear by SettingsRegistry.SUB_CLEAR
     var subShowChangePopup by SettingsRegistry.SUB_SHOW_CHANGE_POPUP
     var subSendHwid by SettingsRegistry.SUB_SEND_HWID
@@ -358,6 +355,12 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
         db.beginTransaction()
         try {
+            // SettingsRepo::load: exit_through migrates on load too, so a stale enable_warp or a retired exit never
+            // waits until exitThrough is read.
+            SettingsRegistry.migratedExitThrough { read(it) }?.let { write(SettingsRegistry.EXIT_THROUGH.key, it) }
+            for (key in SettingsRegistry.RETIRED_EXIT_KEYS) {
+                db.execSQL("DELETE FROM `settings` WHERE `key` = ?", arrayOf<Any?>(key))
+            }
             if (!marked(MarkerEntity.SIMPLE_DL_URL_5MB)) {
                 // Only the old default: a URL the user chose stays.
                 val url = SettingsRegistry.SIMPLE_DL_URL
@@ -416,7 +419,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     // core
     var logLevel by SettingsRegistry.LOG_LEVEL
     var enableStats by SettingsRegistry.ENABLE_STATS
-    var trafficGraphSeconds by SettingsRegistry.TRAFFIC_GRAPH_SECONDS
     var coreBoxClashApi by SettingsRegistry.CORE_BOX_CLASH_API
     var coreBoxClashListenAddr by SettingsRegistry.CORE_BOX_CLASH_LISTEN_ADDR
     var coreBoxClashApiSecret by SettingsRegistry.CORE_BOX_CLASH_API_SECRET

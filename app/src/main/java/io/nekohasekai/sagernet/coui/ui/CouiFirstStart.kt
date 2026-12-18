@@ -25,7 +25,10 @@ import io.nekohasekai.sagernet.utils.BatteryOptimizations
  * state, so rotating while a dialog is up shows the same dialog again; "not now" only dismisses it and never
  * forces navigation to a settings page.
  */
-class CouiFirstStart(private val activity: ComponentActivity) {
+class CouiFirstStart(
+    private val activity: ComponentActivity,
+    private val onMessage: ((String) -> Unit)? = null,
+) {
 
     /** The prompt to compose, or null while a system sheet is up or the flow is done. */
     var prompt by mutableStateOf<Prompt?>(null)
@@ -153,7 +156,9 @@ class CouiFirstStart(private val activity: ComponentActivity) {
 
     private fun showLaterHint() {
         if (activity.isFinishing || activity.isDestroyed) return
-        Toast.makeText(activity, R.string.battery_prompt_later, Toast.LENGTH_LONG).show()
+        val message = activity.getString(R.string.battery_prompt_later)
+        val show = onMessage
+        if (show != null) show(message) else Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
     }
 
     private companion object {

@@ -23,103 +23,201 @@ object RootHelperManager {
 
     private var onUnexpectedExit: ((String) -> Unit)? = null
 
+    /** Bumped by every start and stop; an in-flight start whose generation changed aborts its own process. */
+    private var startGeneration = 0L
+
+    /** The process still waiting for THRONE_ROOT_HELPER_READY, so stop can cancel the wait. */
+    private var starting: Starting? = null
+
+    private class Starting(val process: Process, val ready: CountDownLatch)
+
+    private class StartToken(
+        val generation: Long,
+        val oldProcess: Process?,
+        val oldStarting: Starting?,
+    )
+
+    private fun beginStartLocked(): StartToken {
+        startGeneration++
+        val token = StartToken(startGeneration, process, starting)
+        process = null
+        starting = null
+        onUnexpectedExit = null
+        return token
+    }
+
     fun startEbpfHelper(onUnexpectedExit: ((String) -> Unit)? = null) {
-        synchronized(lock) {
-            stopLocked()
-            val su = RootShell.requireRootSu()
-            val config = RootEbpfConfig.build()
-            val dir = File(app.filesDir, "root").apply { mkdirs() }
-            val configFile = File(dir, "ebpf.json")
-            try {
-                writeConfigFile(configFile, config)
-                val lib = File(app.applicationInfo.nativeLibraryDir, "libthrone.so")
-                if (!lib.exists()) {
-                    throw IllegalStateException("未找到内核库 ${lib.absolutePath}")
-                }
-                // Assignments must precede `exec` (a shell builtin, not an env wrapper); exec
-                // replaces the su shell with app_process so killing it cannot orphan the helper.
-                val command = "LD_LIBRARY_PATH=${RootShell.shellQuote(lib.parentFile?.absolutePath.orEmpty())}" +
-                    " CLASSPATH=${RootShell.shellQuote(app.applicationInfo.sourceDir)}" +
-                    " exec /system/bin/app_process /system/bin io.nekohasekai.sagernet.root.RootHelper" +
-                    " ${RootShell.shellQuote(lib.absolutePath)} ebpf ${RootShell.shellQuote(configFile.absolutePath)}"
-                Logs.i("root-ebpf: starting helper")
-                val started = ProcessBuilder(su, "-c", command)
-                    .redirectErrorStream(true)
-                    .start()
-                val ready = CountDownLatch(1)
-                val readySeen = AtomicBoolean(false)
-                val output = ArrayList<String>()
-                val reader = Thread {
-                    try {
-                        started.inputStream.bufferedReader().useLines { lines ->
-                            for (line in lines) {
-                                synchronized(output) {
-                                    output.add(line)
-                                    if (output.size > 30) output.removeAt(0)
-                                }
-                                Logs.i("root-ebpf: $line")
-                                if (line.contains("THRONE_ROOT_HELPER_READY")) {
-                                    readySeen.set(true)
-                                    ready.countDown()
-                                }
+        // Detach and stop any previous helper outside the lock: startup waits and graceful stop polls
+        // must never block another start/stop call.
+        val token = synchronized(lock) { beginStartLocked() }
+        stopHandles(token.oldProcess, token.oldStarting)
+
+        val config = RootEbpfConfig.build()
+        val dir = File(app.filesDir, "root").apply { mkdirs() }
+        val configFile = File(dir, "ebpf.json")
+        var started: Process? = null
+        try {
+            writeConfigFile(configFile, config)
+            val lib = File(app.applicationInfo.nativeLibraryDir, "libthrone.so")
+            if (!lib.exists()) {
+                throw IllegalStateException("未找到内核库 ${lib.absolutePath}")
+            }
+            // Assignments must precede `exec` (a shell builtin, not an env wrapper); exec
+            // replaces the su shell with app_process so killing it cannot orphan the helper.
+            val command = "LD_LIBRARY_PATH=${RootShell.shellQuote(lib.parentFile?.absolutePath.orEmpty())}" +
+                " CLASSPATH=${RootShell.shellQuote(app.applicationInfo.sourceDir)}" +
+                " exec /system/bin/app_process /system/bin io.nekohasekai.sagernet.root.RootHelper" +
+                " ${RootShell.shellQuote(lib.absolutePath)} ebpf ${RootShell.shellQuote(configFile.absolutePath)}"
+            Logs.i("root-ebpf: starting helper")
+            val child = ProcessBuilder(RootShell.requireRootSu(), "-c", command)
+                .redirectErrorStream(true)
+                .start()
+            started = child
+            val ready = CountDownLatch(1)
+            val readySeen = AtomicBoolean(false)
+            val output = ArrayList<String>()
+            val startup = Starting(child, ready)
+            val reader = Thread {
+                try {
+                    child.inputStream.bufferedReader().useLines { lines ->
+                        for (line in lines) {
+                            synchronized(output) {
+                                output.add(line)
+                                if (output.size > 30) output.removeAt(0)
+                            }
+                            Logs.i("root-ebpf: $line")
+                            if (line.contains("THRONE_ROOT_HELPER_READY")) {
+                                readySeen.set(true)
+                                ready.countDown()
                             }
                         }
-                    } catch (e: Throwable) {
-                        Logs.w("root-ebpf output reader: ${e.readableMessage}")
-                    } finally {
-                        ready.countDown()
                     }
-                }.apply {
-                    isDaemon = true
-                    name = "root-ebpf-log"
-                    start()
+                } catch (e: Throwable) {
+                    Logs.w("root-ebpf output reader: ${e.readableMessage}")
+                } finally {
+                    ready.countDown()
                 }
-                val ok = try {
-                    ready.await(30, TimeUnit.SECONDS)
-                } catch (_: InterruptedException) {
-                    false
-                }
-                if (!ok || !readySeen.get() || !started.isAlive) {
-                    // Give the reader a brief moment to flush the failure reason.
-                    reader.join(500)
-                    val tail = synchronized(output) { output.takeLast(8).joinToString(" | ") }
-                    watchdogDestroy(started, 0)
-                    throw IllegalStateException(
-                        if (tail.isNotEmpty()) "eBPF root helper 启动失败: $tail"
-                        else "eBPF root helper 启动失败：请确认已授予 root 且内核支持 eBPF/cgroup v2"
-                    )
-                }
-                process = started
-                this.onUnexpectedExit = onUnexpectedExit
-                startSupervisorLocked(started, reader, output, onUnexpectedExit)
-            } finally {
-                // The Go helper unlinks the config right after reading it; once ready (or on any
-                // failure path) remove it here too so mixed inbound credentials never linger.
-                runCatching { configFile.delete() }
+            }.apply {
+                isDaemon = true
+                name = "root-ebpf-log"
             }
+
+            val registered = synchronized(lock) {
+                if (startGeneration != token.generation) {
+                    false
+                } else {
+                    starting = startup
+                    true
+                }
+            }
+            if (!registered) {
+                ready.countDown()
+                stopProcess(child, graceful = false)
+                throw IllegalStateException("eBPF root helper 启动已取消")
+            }
+            reader.start()
+            val ok = try {
+                ready.await(30, TimeUnit.SECONDS)
+            } catch (_: InterruptedException) {
+                false
+            }
+            val current = synchronized(lock) {
+                startGeneration == token.generation && starting === startup
+            }
+            if (!current) {
+                synchronized(lock) { if (starting === startup) starting = null }
+                stopProcess(child, graceful = false)
+                throw IllegalStateException("eBPF root helper 启动已取消")
+            }
+            if (!ok || !readySeen.get() || !child.isAlive) {
+                // Give the reader a brief moment to flush the failure reason.
+                reader.join(500)
+                val tail = synchronized(output) { output.takeLast(8).joinToString(" | ") }
+                synchronized(lock) { if (starting === startup) starting = null }
+                stopProcess(child, graceful = false)
+                throw IllegalStateException(
+                    if (tail.isNotEmpty()) "eBPF root helper 启动失败: $tail"
+                    else "eBPF root helper 启动失败：请确认已授予 root 且内核支持 eBPF/cgroup v2"
+                )
+            }
+            val installed = synchronized(lock) {
+                if (startGeneration != token.generation || starting !== startup) {
+                    false
+                } else {
+                    starting = null
+                    process = child
+                    this.onUnexpectedExit = onUnexpectedExit
+                    true
+                }
+            }
+            if (!installed) {
+                stopProcess(child, graceful = false)
+                throw IllegalStateException("eBPF root helper 启动已取消")
+            }
+            try {
+                startSupervisor(child, reader, output)
+            } catch (e: Throwable) {
+                synchronized(lock) {
+                    if (process === child) {
+                        process = null
+                        this.onUnexpectedExit = null
+                    }
+                }
+                stopProcess(child, graceful = false)
+                throw e
+            }
+        } catch (e: Throwable) {
+            val child = started
+            if (child != null) {
+                synchronized(lock) {
+                    if (starting?.process === child) starting = null
+                    if (process === child) {
+                        process = null
+                        this.onUnexpectedExit = null
+                    }
+                }
+                if (child.isAlive) stopProcess(child, graceful = false)
+            }
+            throw e
+        } finally {
+            // The Go helper unlinks the config right after reading it; remove it on every path too so
+            // mixed inbound credentials never linger.
+            runCatching { configFile.delete() }
         }
     }
 
     fun stopEbpfHelper() {
-        synchronized(lock) {
-            stopLocked()
+        val token = synchronized(lock) { beginStartLocked() }
+        stopHandles(token.oldProcess, token.oldStarting)
+    }
+
+    private fun stopHandles(running: Process?, startup: Starting?) {
+        val stopped = LinkedHashSet<Process>()
+        if (startup != null) {
+            // Wake a start waiting for READY immediately; the process is still launching, so force it.
+            startup.ready.countDown()
+            if (stopped.add(startup.process)) stopProcess(startup.process, graceful = false)
+        }
+        if (running != null && stopped.add(running)) {
+            stopProcess(running, graceful = true)
         }
     }
 
-    private fun stopLocked() {
-        onUnexpectedExit = null
-        val current = process ?: return
-        process = null
-        runCatching { current.outputStream.close() }
-        val deadline = System.currentTimeMillis() + 2000
-        while (current.isAlive && System.currentTimeMillis() < deadline) {
-            try {
-                Thread.sleep(50)
-            } catch (_: InterruptedException) {
-                break
+    private fun stopProcess(target: Process, graceful: Boolean) {
+        runCatching { target.outputStream.close() }
+        if (graceful && target.isAlive) {
+            val deadline = System.currentTimeMillis() + 2000
+            while (target.isAlive && System.currentTimeMillis() < deadline) {
+                try {
+                    Thread.sleep(50)
+                } catch (_: InterruptedException) {
+                    break
+                }
             }
         }
-        if (current.isAlive) watchdogDestroy(current, 0)
+        if (target.isAlive) {
+            runCatching { target.destroyForcibly() }
+        }
     }
 
     /**
@@ -127,12 +225,7 @@ object RootHelperManager {
      * the exit code/output tail so the service can fail instead of staying Connected with no data path.
      * An intentional stop clears [process] and [onUnexpectedExit] first, so it is not reported.
      */
-    private fun startSupervisorLocked(
-        target: Process,
-        reader: Thread,
-        output: ArrayList<String>,
-        onExit: ((String) -> Unit)?,
-    ) {
+    private fun startSupervisor(target: Process, reader: Thread, output: ArrayList<String>) {
         Thread {
             val exitCode = runCatching { target.waitFor() }.getOrNull()
             // Let the log reader drain the remaining lines before reading the tail.
@@ -175,21 +268,5 @@ object RootHelperManager {
             file.setReadable(true, true)
             file.setWritable(true, true)
         }.onFailure { Logs.w("root-ebpf config permissions: ${it.readableMessage}") }
-    }
-
-    private fun watchdogDestroy(target: Process, delayMs: Long) {
-        runCatching { target.outputStream.close() }
-        runCatching { target.destroyForcibly() }
-        if (delayMs <= 0) return
-        Thread {
-            try {
-                Thread.sleep(delayMs)
-                if (target.isAlive) target.destroyForcibly()
-            } catch (_: Throwable) {
-            }
-        }.apply {
-            isDaemon = true
-            start()
-        }
     }
 }

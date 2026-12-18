@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.coui.page
 
 import android.content.Context
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -10,9 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -107,27 +110,39 @@ fun RouteTesterPage(
     val dataVersion = rememberDataVersion()
     var routes by remember { mutableStateOf<List<RouteProfile>>(emptyList()) }
     var routesLoaded by remember { mutableStateOf(false) }
+    var runningRouteId by remember { mutableLongStateOf(0L) }
+    var currentRouteId by remember { mutableLongStateOf(0L) }
     var draftName by remember { mutableStateOf<String?>(null) }
     var draftJson by remember { mutableStateOf<String?>(null) }
-    var targetId by remember { mutableStateOf<Long?>(null) }
+    var targetId by rememberSaveable { mutableStateOf<Long?>(null) }
     var targetPick by remember { mutableStateOf(false) }
     var protocolPick by remember { mutableStateOf(false) }
-    var pickingApp by remember { mutableStateOf(false) }
-    var app by remember { mutableStateOf("") }
-    var domain by remember { mutableStateOf("") }
-    var ip by remember { mutableStateOf("") }
-    var port by remember { mutableStateOf("443") }
-    var network by remember { mutableStateOf("tcp") }
-    var protocol by remember { mutableStateOf(PROTOCOL_AUTO) }
-    var inbound by remember { mutableStateOf("") }
+    var pickingApp by rememberSaveable { mutableStateOf(false) }
+    var app by rememberSaveable { mutableStateOf("") }
+    var domain by rememberSaveable { mutableStateOf("") }
+    var ip by rememberSaveable { mutableStateOf("") }
+    var port by rememberSaveable { mutableStateOf("443") }
+    var network by rememberSaveable { mutableStateOf("tcp") }
+    var protocol by rememberSaveable { mutableStateOf(PROTOCOL_AUTO) }
+    var inbound by rememberSaveable { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<RouteTestOutcome?>(null) }
     var pendingRetest by remember { mutableStateOf(false) }
 
     LaunchedEffect(dataVersion) {
-        routes = withContext(Dispatchers.IO) {
-            runCatching { RouteManager.usable() }.getOrDefault(emptyList())
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val list = RouteManager.usable()
+                val running = RouteManager.runningRouteId()
+                val current = DataStore.currentRouteId
+                Triple(list, running, current)
+            }.getOrNull()
+        }
+        if (loaded != null) {
+            routes = loaded.first
+            runningRouteId = loaded.second
+            currentRouteId = loaded.third
         }
         routesLoaded = true
     }
@@ -135,7 +150,9 @@ fun RouteTesterPage(
         if (useDraft) {
             val profile = RouteDrafts.get(routeId)?.profile?.copy()
             if (profile != null) {
-                draftJson = RouteJson.profileToJson(profile)
+                draftJson = withContext(Dispatchers.IO) {
+                    runCatching { RouteJson.profileToJson(profile) }.getOrNull()
+                }
                 draftName = profile.name.ifBlank { "#${profile.id}" }
             }
         }
@@ -152,16 +169,22 @@ fun RouteTesterPage(
             add(RouteTarget(route.id, route.name.ifBlank { "#${route.id}" }))
         }
     }
-    LaunchedEffect(routes, draftJson, serviceState) {
+    LaunchedEffect(routes, draftJson, serviceState, currentRouteId) {
         val ids = targets.map { it.id }
         if (targetId == null || ids.none { it == targetId }) {
             targetId = when {
                 draftJson != null && useDraft -> TARGET_DRAFT
                 routeId > 0 && routeId in ids -> routeId
                 serviceState == BaseService.State.Connected -> TARGET_RUNNING
-                DataStore.currentRouteId in ids -> DataStore.currentRouteId
+                currentRouteId in ids -> currentRouteId
                 else -> ids.firstOrNull()
             }
+        }
+    }
+
+    LaunchedEffect(serviceState) {
+        runningRouteId = withContext(Dispatchers.IO) {
+            runCatching { RouteManager.runningRouteId() }.getOrDefault(0L)
         }
     }
 
@@ -172,9 +195,6 @@ fun RouteTesterPage(
     ) + SNIFFERS.map { it.second }
     val protocolLabel = protocolLabels.getOrElse(protocolValues.indexOf(protocol)) { protocol }
     val selectedTargetLabel = targets.firstOrNull { it.id == targetId }?.label.orEmpty()
-    val runningRouteId = remember(dataVersion, serviceState) {
-        runCatching { RouteManager.runningRouteId() }.getOrDefault(0L)
-    }
     val targetHint = if (targetId == TARGET_RUNNING) {
         val name = routes.firstOrNull { it.id == runningRouteId }?.name?.takeIf { it.isNotBlank() }
         when {
@@ -289,6 +309,7 @@ fun RouteTesterPage(
     }
 
     if (pickingApp) {
+        BackHandler(enabled = pickingApp) { pickingApp = false }
         val selected = app.trim().takeIf { PackageNameInput.isPackageName(it) }
         AppPickerPage(
             selected = if (selected != null) listOf(selected) else emptyList(),

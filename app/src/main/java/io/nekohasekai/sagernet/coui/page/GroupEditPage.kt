@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.coui.page
 
 import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -25,6 +24,7 @@ import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.expandableGroup
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Delete
 import io.github.suqi8.coui.kmp.icon.extended.Ok
@@ -175,6 +175,7 @@ fun GroupEditPage(
     val store = DataStore.profileCacheStore
     val editingId = groupId
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
     val disposed = remember { AtomicBoolean(false) }
 
     var revision by remember { mutableIntStateOf(0) }
@@ -298,7 +299,7 @@ fun GroupEditPage(
                     is GroupSaveOutcome.Saved -> {
                         if (outcome.refreshNeeded) SubscriptionClient.refreshGroup(editingId, true)
                         if (outcome.restartNeeded && DataStore.serviceState.started) {
-                            Toast.makeText(context, R.string.need_reload, Toast.LENGTH_LONG).show()
+                            snackbar.showSnackbar(context.getString(R.string.need_reload))
                             ServiceBridge.reload()
                         }
                         DataStore.dirty = false
@@ -552,6 +553,7 @@ fun GroupEditPage(
         onBack = requestBack,
         topBarStyle = CouiTopBarStyle.Small,
         wide = isWideWindow(),
+        snackbarHostState = snackbar,
         actions = {
             val colors = COUITheme.colorScheme
             val canDelete = editingId > 0 && groupCount > 1
@@ -790,8 +792,10 @@ private fun GroupRow(row: SettingRow, ctx: GroupRowContext) {
             // The official full-page single-choice list: a subscription can hold hundreds of nodes,
             // the wrong surface for a small popup dialog. Auto selectors cannot hold a fixed slot.
             // A stored id no longer in the list selects nothing (the summary says "missing profile").
-            val entries = listOf(ListPreferenceEntry(ctx.noneLabel)) +
-                ctx.proxyChoices.map { ListPreferenceEntry(it.label, enabled = !it.autoSelector) }
+            val entries = remember(ctx.proxyChoices, ctx.noneLabel) {
+                listOf(ListPreferenceEntry(ctx.noneLabel)) +
+                    ctx.proxyChoices.map { ListPreferenceEntry(it.label, enabled = !it.autoSelector) }
+            }
             val selectedIndex = if (id <= 0) 0 else ctx.proxyChoices.indexOfFirst { it.id == id } + 1
             ActivityDialogPreference(
                 entries = entries,

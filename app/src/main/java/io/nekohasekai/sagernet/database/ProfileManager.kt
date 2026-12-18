@@ -683,14 +683,6 @@ object ProfileManager {
         return profile
     }
 
-    /** The speed-test result loop of TestRunner::runSpeedProbe; null as for [saveUrlTestResult]. */
-    fun saveSpeedTestResult(profileId: Long, dl: String, ul: String, error: String): ProxyEntity? {
-        val profile = getProfile(profileId) ?: return null
-        if (!profile.applySpeedResult(dl, ul, error)) return null
-        saveTestResult(profile)
-        return profile
-    }
-
     /** TestRunner::applyServiceResult: [document] is the `service_checks` column (ServiceChecks::ResultJson). */
     fun saveServiceResult(profileId: Long, document: String): Boolean = dao.updateServiceChecks(profileId, document) > 0
 

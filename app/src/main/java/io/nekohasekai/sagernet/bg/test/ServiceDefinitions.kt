@@ -29,32 +29,59 @@ internal object ServiceDefinitions {
     /** Unix seconds of the last download attempt, failed or not. */
     private const val ATTEMPT_FILE = "service_checks.attempt"
 
+    private val lock = Any()
+    private var refreshing = false
+
     /**
      * [text] is TestRequest.serviceChecks, empty for the embedded copy; [list] is its description, what
      * [ServiceCatalog.saved] reads. With an [error] nothing can run.
      */
     class Definitions(val text: String, val catalog: ServiceCatalog, val error: String = "", val list: String = "")
 
-    /** Blocking. Two refreshes at once would race on the cache and its attempt stamp. */
-    @Synchronized
+    /**
+     * Blocking, but the network refresh runs outside [lock] (only the attempt stamp is reserved under it) so
+     * a concurrent prepare returns the cached/embedded definitions immediately instead of serializing behind a
+     * download. Cache/list writes happen only when their content changes.
+     */
     fun prepare(): Definitions {
         val embedded = try {
             describe("")
         } catch (e: Exception) {
             return Definitions("", ServiceCatalog.EMPTY, e.readableMessage)
         }
-        var cached = read(CACHE_FILE)
-        var parsed = cached?.let(::usable)
-        val fresh = refresh()
-        if (fresh != null) {
-            cached = fresh.first
-            parsed = fresh.second
+        val now = System.currentTimeMillis() / 1000
+        var refreshDue = false
+        synchronized(lock) {
+            if (!refreshing) {
+                val attempted = read(ATTEMPT_FILE)?.trim()?.toLongOrNull() ?: 0L
+                // A stamp in the future means the clock went back, and waiting it out could take years.
+                if (attempted !in 1..now || now - attempted >= ATTEMPT_INTERVAL_SECS) {
+                    refreshing = true
+                    refreshDue = true
+                }
+            }
         }
-        val picked = parsed?.takeIf { it.integer("revision") > embedded.integer("revision") }
-        val description = picked ?: embedded
-        val list = description.toCompact()
-        ServiceCatalog.save(list)
-        return Definitions(if (picked != null) cached.orEmpty() else "", ServiceCatalog.parse(description), list = list)
+        if (refreshDue) {
+            write(ATTEMPT_FILE, now.toString())
+            var fresh: Pair<String, JsonObject>? = null
+            try {
+                fresh = download()
+            } catch (e: Exception) {
+                Logs.w("[Service check] Definitions download failed: ${e.readableMessage}")
+            } finally {
+                fresh?.let { (text, _) -> writeIfChanged(CACHE_FILE, text) }
+                synchronized(lock) { refreshing = false }
+            }
+        }
+        synchronized(lock) {
+            val cached = read(CACHE_FILE)
+            val parsed = cached?.let(::usable)
+            val picked = parsed?.takeIf { it.integer("revision") > embedded.integer("revision") }
+            val description = picked ?: embedded
+            val list = description.toCompact()
+            ServiceCatalog.save(list)
+            return Definitions(if (picked != null) cached.orEmpty() else "", ServiceCatalog.parse(description), list = list)
+        }
     }
 
     private fun describe(document: String): JsonObject = JsonInput.parseObject(Mobile.parseServiceChecks(document))
@@ -65,14 +92,8 @@ internal object ServiceDefinitions {
         null
     }
 
-    /** A newer valid download, stored, with its description; null when none is due or it failed. */
-    private fun refresh(): Pair<String, JsonObject>? {
-        val now = System.currentTimeMillis() / 1000
-        val attempted = read(ATTEMPT_FILE)?.trim()?.toLongOrNull() ?: 0L
-        // A stamp in the future means the clock went back, and waiting it out could take years.
-        if (attempted in 1..now && now - attempted < ATTEMPT_INTERVAL_SECS) return null
-        write(ATTEMPT_FILE, now.toString())
-
+    /** A newer valid download, not yet stored; null when it failed. */
+    private fun download(): Pair<String, JsonObject>? {
         val response = httpGet(RuleSets.mirrorLink(URL, DataStore.rulesetMirror), HttpGetOptions(maxBytes = MAX_BYTES))
         if (!response.ok) {
             Logs.w("[Service check] Definitions download failed: ${response.error}")
@@ -89,7 +110,7 @@ internal object ServiceDefinitions {
             Logs.w("[Service check] Downloaded definitions rejected: unsupported version ${description.int("version")}")
             return null
         }
-        return if (write(CACHE_FILE, text)) text to description else null
+        return text to description
     }
 
     private fun file(name: String) = File(app.noBackupFilesDir, name)
@@ -98,6 +119,11 @@ internal object ServiceDefinitions {
         file(name).takeIf { it.isFile }?.takeIf { it.length() <= MAX_BYTES }?.readText()
     } catch (e: IOException) {
         null
+    }
+
+    private fun writeIfChanged(name: String, text: String): Boolean {
+        if (read(name) == text) return true
+        return write(name, text)
     }
 
     private fun write(name: String, text: String): Boolean {

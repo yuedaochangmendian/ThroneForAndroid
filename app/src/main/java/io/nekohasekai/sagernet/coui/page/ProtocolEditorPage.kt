@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.coui.page
 
 import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -14,6 +13,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,6 +30,7 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Delete
@@ -144,7 +145,7 @@ fun ProtocolEditorPage(
     var chainEditor by remember { mutableStateOf(false) }
     var chainTestIds by remember { mutableStateOf<List<Long>?>(null) }
     var chainSummary by remember { mutableStateOf("") }
-    var editingGroupId by remember { mutableStateOf(0L) }
+    var editingGroupId by remember { mutableLongStateOf(0L) }
     var rawJsonSynced by remember { mutableStateOf("") }
     // A pending raw JSON text that failed to parse: kept so reopening the JSON editor shows the user's text again.
     var pendingRawText by remember { mutableStateOf<String?>(null) }
@@ -152,6 +153,10 @@ fun ProtocolEditorPage(
     var busy by remember { mutableStateOf(false) }
     var openingJson by remember { mutableStateOf(false) }
     var applyingRaw by remember { mutableStateOf(false) }
+    var runningProfileId by remember { mutableLongStateOf(0L) }
+    var hopWarning by remember { mutableStateOf("") }
+    var moveGroups by remember { mutableStateOf<List<ProxyGroup>>(emptyList()) }
+    val snackbar = remember { SnackbarHostState() }
     val disposed = remember { AtomicBoolean(false) }
     val pbm = remember(type) { PreferenceBindingManager().also { ProtocolBindings.bind(type, it) } }
     val sections = remember(type) { SettingsXml.parse(context, ProtocolBindings.xmlRes(type)) }
@@ -159,6 +164,23 @@ fun ProtocolEditorPage(
     val invalidJson = stringResource(R.string.raw_json_invalid)
 
     DisposableEffect(Unit) { onDispose { disposed.set(true) } }
+
+    LaunchedEffect(dataVersion) {
+        runningProfileId = withContext(Dispatchers.IO) {
+            runCatching { ProfileManager.runningProfileId() }.getOrDefault(0L)
+        }
+    }
+    LaunchedEffect(profileId, dataVersion) {
+        hopWarning = withContext(Dispatchers.IO) {
+            runCatching { if (profileId > 0) GroupRepo.hopWarning(listOf(profileId)) else "" }.getOrDefault("")
+        }
+    }
+    LaunchedEffect(dataVersion, editingGroupId) {
+        moveGroups = withContext(Dispatchers.IO) {
+            runCatching { GroupRepo.all().filter { !it.archive && it.id != DataStore.editingGroup } }
+                .getOrDefault(emptyList())
+        }
+    }
 
     /** The View editor's `init()`: the outbound into the cache, plus the rows no binding expresses. Call off the main thread. */
     fun cacheOutbound(ob: Outbound) {
@@ -313,7 +335,7 @@ fun ProtocolEditorPage(
                 }
                 val refusal = outcome.refusal
                 if (refusal != null) {
-                    Toast.makeText(context, SubscriptionClient.refusalText(refusal), Toast.LENGTH_LONG).show()
+                    snackbar.showSnackbar(SubscriptionClient.refusalText(refusal))
                     busy = false
                 } else {
                     DataStore.editingGroup = target.id
@@ -567,12 +589,13 @@ fun ProtocolEditorPage(
         onBack = requestBack,
         topBarStyle = CouiTopBarStyle.Small,
         wide = isWideWindow(),
+        snackbarHostState = snackbar,
         actions = {
             val colors = COUITheme.colorScheme
             // Nothing here can act on an outbound that is not loaded (or is an InvalidOutbound).
             val ready = loaded && outbound?.invalid != true
             val idle = ready && !saving && !busy && !openingJson && !applyingRaw
-            val canDelete = profileId > 0 && idle && ProfileManager.runningProfileId() != profileId
+            val canDelete = profileId > 0 && idle && runningProfileId != profileId
             if (canDelete) {
                 IconButton(
                     onClick = { if (idle) menu = EditorMenu.Delete },
@@ -591,7 +614,7 @@ fun ProtocolEditorPage(
             ) {
                 Icon(
                     imageVector = COUIIcons.More,
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.coui_more),
                     tint = colors.labelPrimary,
                 )
             }
@@ -649,7 +672,7 @@ fun ProtocolEditorPage(
                 EditorMenu.Actions -> {
                     val entries = ArrayList<Pair<String, () -> Unit>>()
                     // Like the list: the started profile can be edited, not deleted.
-                    if (profileId == 0L || ProfileManager.runningProfileId() != profileId) {
+                    if (profileId == 0L || runningProfileId != profileId) {
                         entries += stringResource(R.string.delete) to {
                             if (profileId == 0L) {
                                 // Nothing stored yet: closing the editor is the whole delete.
@@ -683,11 +706,10 @@ fun ProtocolEditorPage(
                 }
                 EditorMenu.Delete -> {
                     val name = entity?.displayName().orEmpty()
-                    val warning = remember(profileId, dataVersion) { GroupRepo.hopWarning(listOf(profileId)) }
                     CouiConfirmDialog(
                         show = true,
                         title = pluralStringResource(R.plurals.confirm_remove_profiles, 1, 1),
-                        summary = name + warning,
+                        summary = name + hopWarning,
                         confirmText = stringResource(R.string.delete),
                         cancelText = stringResource(android.R.string.cancel),
                         destructive = true,
@@ -733,9 +755,7 @@ fun ProtocolEditorPage(
                     )
                 }
                 EditorMenu.Move -> {
-                    val groups = remember(dataVersion) {
-                        GroupRepo.all().filter { !it.archive && it.id != DataStore.editingGroup }
-                    }
+                    val groups = moveGroups
                     CouiChoiceDialog(
                         show = true,
                         title = stringResource(R.string.move),

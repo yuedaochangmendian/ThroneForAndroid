@@ -69,9 +69,6 @@ internal class TestProbe private constructor(
     fun profileOf(tag: String?): Long? =
         if (fullConfigProfileId > 0) fullConfigProfileId else tag?.let { tagToProfileId[it] }
 
-    /** The tags the test build gave the profiles [ids] in the shared box. */
-    fun tagsOf(ids: Set<Long>): List<String> = tagToProfileId.filterValues { it in ids }.keys.toList()
-
     /** The tags its core test reports: the shared box's candidates, or the full config's default outbound. */
     fun reportedTags(): List<String> =
         if (fullConfigProfileId > 0) listOf(TestTags.defaultOutbound(core.coreConfig)) else tagToProfileId.keys.toList()

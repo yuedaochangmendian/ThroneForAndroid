@@ -56,10 +56,16 @@ abstract class BoxInstance(
             DataStore.coreBoxApiPort = port
         }
         // A custom full config keeps its own rule-sets as written.
-        if (isCustomFullConfig()) deferRuleSets = false
-        val route = RouteManager.routeFor(profile.groupId)
-        routeId = if (isCustomFullConfig()) 0L else route.id
-        config = CoreConfigs.buildMain(profile, deferRuleSets, ports, route)
+        val fullConfig = isCustomFullConfig()
+        if (fullConfig) {
+            deferRuleSets = false
+            routeId = 0L
+            config = CoreConfigs.buildMain(profile, deferRuleSets, ports, null)
+        } else {
+            val route = RouteManager.routeFor(profile.groupId)
+            routeId = route.id
+            config = CoreConfigs.buildMain(profile, deferRuleSets, ports, route)
+        }
     }
 
     protected open suspend fun loadConfig() {
@@ -102,8 +108,14 @@ abstract class BoxInstance(
 
     override fun close() {
         try {
-            boxOrNull?.let(CoreRuntime::detachRunning)
-            boxOrNull?.close()
+            val runningBox = boxOrNull
+            if (runningBox != null) {
+                // Stop the deferred rule-set retry before the box closes; its pending core work is serialized on
+                // the same dispatcher as close.
+                DeferredRuleSets.boxClosing(runningBox)
+                CoreRuntime.detachRunning(runningBox)
+                runningBox.close()
+            }
         } finally {
             ports.close()
         }

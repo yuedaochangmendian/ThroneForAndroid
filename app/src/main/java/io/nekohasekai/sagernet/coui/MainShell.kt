@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
+import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarScrim
 import io.github.suqi8.coui.kmp.basic.NavigationRail
 import io.github.suqi8.coui.kmp.basic.NavigationRailItem
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
@@ -34,6 +35,7 @@ import io.github.suqi8.coui.kmp.icon.extended.GridViewFill
 import io.github.suqi8.coui.kmp.icon.extended.Home
 import io.github.suqi8.coui.kmp.icon.extended.Settings
 import io.github.suqi8.coui.kmp.icon.extended.SettingsFill
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.coui.page.HomeTabPage
 import io.nekohasekai.sagernet.coui.page.ProfilesPage
 import io.nekohasekai.sagernet.coui.page.SettingsTabPage
@@ -201,6 +203,7 @@ fun MainShell(
             }
         }
         if (!wide) {
+            FloatingNavigationBarScrim(Modifier.align(Alignment.BottomCenter), COUITheme.colorScheme.background)
             CompositionLocalProvider(LocalMaterialBackdrop provides materialBackdrop) {
                 FloatingNavigationBar(
                     modifier = Modifier.align(Alignment.BottomCenter),

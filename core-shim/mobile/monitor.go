@@ -74,8 +74,10 @@ func (m *platformDefaultInterfaceMonitor) UpdateDefaultInterface(interfaceName s
 }
 
 func (m *platformDefaultInterfaceMonitor) updateDefaultInterface(interfaceName string, interfaceIndex32 int32, isExpensive bool, isConstrained bool) {
+	m.defaultInterfaceAccess.Lock()
 	m.isExpensive = isExpensive
 	m.isConstrained = isConstrained
+	m.defaultInterfaceAccess.Unlock()
 	err := m.networkManager.UpdateInterfaces()
 	if err != nil {
 		m.logger.Error(E.Cause(err, "update interfaces"))
@@ -94,12 +96,21 @@ func (m *platformDefaultInterfaceMonitor) updateDefaultInterface(interfaceName s
 	oldInterface := m.defaultInterface
 	newInterface, err := m.networkManager.InterfaceFinder().ByIndex(int(interfaceIndex32))
 	if err != nil {
+		// A stale default interface keeps the router using an interface that is gone (its DNS and
+		// bind lookups fail with "missing default interface"). Clear it and notify listeners like
+		// an explicit loss so the next update can rebuild the network state.
+		m.defaultInterface = nil
+		m.defaultInterfaceInitialized = true
+		callbacks := m.callbacks.Array()
 		m.defaultInterfaceAccess.Unlock()
 		m.logger.Error(E.Cause(err, "find updated interface: ", interfaceName))
+		for _, callback := range callbacks {
+			callback(nil, 0)
+		}
 		return
 	}
 	m.defaultInterface = newInterface
-	if m.defaultInterfaceInitialized && oldInterface != nil && oldInterface.Name == m.defaultInterface.Name && oldInterface.Index == m.defaultInterface.Index {
+	if m.defaultInterfaceInitialized && oldInterface != nil && oldInterface.Name == newInterface.Name && oldInterface.Index == newInterface.Index {
 		m.defaultInterfaceAccess.Unlock()
 		return
 	}
@@ -120,5 +131,5 @@ func (m *platformDefaultInterfaceMonitor) RegisterMyInterface(interfaceName stri
 func (m *platformDefaultInterfaceMonitor) MyInterfaces() []string {
 	m.defaultInterfaceAccess.Lock()
 	defer m.defaultInterfaceAccess.Unlock()
-	return m.myInterfaces
+	return append([]string(nil), m.myInterfaces...)
 }

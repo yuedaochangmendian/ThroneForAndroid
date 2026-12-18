@@ -32,12 +32,60 @@ import io.nekohasekai.sagernet.matsuri.proxy.PreferenceBindingManager
  */
 object ProtocolBindings {
 
-    /** The outbound types the Compose editor handles. */
-    val SUPPORTED = setOf(
-        "shadowsocks", "socks", "http", "vmess", "vless", "trojan", "tuic", "hysteria", "masque",
-        "shadowtls", "ssh", "naive", "snell", "direct", "wireguard",
-        "anytls", "custom", "chain",
+    /** The outbound types the Compose editor handles, in the order the add-profile picker shows them. */
+    val supportedTypes: List<String> = listOf(
+        "shadowsocks", "vmess", "vless", "trojan", "hysteria", "tuic", "anytls", "shadowtls", "ssh",
+        "naive", "snell", "wireguard", "direct", "masque", "socks", "http", "chain", "custom",
     )
+
+    /** The outbound types the Compose editor handles. */
+    val SUPPORTED: Set<String> = supportedTypes.toSet()
+
+    /** The localized display name of an outbound type (falls back to the raw type when unknown). */
+    fun label(type: String): String = when (type) {
+        "shadowsocks" -> "Shadowsocks"
+        "socks" -> "SOCKS"
+        "http" -> "HTTP"
+        "vmess" -> "VMess"
+        "vless" -> "VLESS"
+        "trojan" -> "Trojan"
+        "tuic" -> "TUIC"
+        "hysteria" -> "Hysteria"
+        "masque" -> "MASQUE"
+        "shadowtls" -> "ShadowTLS"
+        "ssh" -> "SSH"
+        "naive" -> "Naïve"
+        "snell" -> "Snell"
+        "direct" -> "Direct"
+        "wireguard" -> "WireGuard"
+        "anytls" -> "AnyTLS"
+        "chain" -> "Chain"
+        "custom" -> "Custom"
+        else -> type
+    }
+
+    /** The string resource for the type's display name; 0 when the type has no localized label. */
+    fun labelRes(type: String): Int = when (type) {
+        "shadowsocks" -> R.string.action_shadowsocks
+        "socks" -> R.string.action_socks
+        "http" -> R.string.action_http
+        "vmess" -> R.string.action_vmess
+        "vless" -> R.string.action_vless
+        "trojan" -> R.string.action_trojan
+        "tuic" -> R.string.action_tuic
+        "hysteria" -> R.string.action_hysteria
+        "masque" -> R.string.action_masque
+        "shadowtls" -> R.string.action_shadowtls
+        "ssh" -> R.string.action_ssh
+        "naive" -> R.string.action_naive
+        "snell" -> R.string.action_snell
+        "direct" -> R.string.action_direct
+        "wireguard" -> R.string.action_wireguard
+        "anytls" -> R.string.action_anytls
+        "chain" -> R.string.protocol_chain
+        "custom" -> R.string.protocol_custom
+        else -> 0
+    }
 
     fun create(type: String): Outbound? = when (type) {
         "shadowsocks" -> Shadowsocks()

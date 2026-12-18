@@ -32,8 +32,6 @@ internal class TestSession(
     val id: Int,
     val spec: TestSpec,
     client: ITestSessionCallback?,
-    /** Gets each URL result once stored (TestRunner's ResultHook); set for auto-selector ranking. */
-    private val onUrlStored: ((ProxyEntity) -> Unit)? = null,
 ) {
 
     /** The spec's values, else the desktop settings. */
@@ -93,11 +91,6 @@ internal class TestSession(
 
     private val notification = TestNotification(this)
 
-    /** Geo asset downloads that failed in this session, by file: each is tried once per session. */
-
-    /** Why profiles were left untested for a geo asset, shown as a warning once the session ends. */
-    private val assetProblems: MutableSet<String> = ConcurrentHashMap.newKeySet()
-
     /** The profiles under test by id, for the names in the log. */
     @Volatile
     private var tested: Map<Long, ProxyEntity> = emptyMap()
@@ -127,7 +120,7 @@ internal class TestSession(
             Logs.w(e)
         } finally {
             repositionTested()
-            notification.finish(assetProblems)
+            notification.finish()
             notifyClient { it.onDone(id, cancelled) }
         }
     }
@@ -144,17 +137,6 @@ internal class TestSession(
         GroupSort.repositionLater(changed, SortInput.TEST_RESULT)
     }
 
-    /**
-     * Downloads what of [files] is missing, the progress in the notification; returns the files still missing with the
-     * reason (a file that already failed in this session is not tried again).
-     */
-    suspend fun ensureAssets(files: Collection<String>): Map<String, String> = emptyMap()
-
-    /** A profile left untested for a geo asset, for the warning at the end. */
-    fun assetProblem(message: String) {
-        assetProblems.add(message)
-    }
-
     /** The core's error for a probe of [profileName] that could not start. */
     fun startFailure(profileName: String, error: String): String = error
 
@@ -169,8 +151,7 @@ internal class TestSession(
         when (kind) {
             TestSpec.KIND_URL -> {
                 UrlTestRunner(this).run(profiles)
-                // Ranking never deletes the selector's members.
-                if (!cancelled && onUrlStored == null) clearUnavailable(autoClearable(profiles))
+                if (!cancelled) clearUnavailable(autoClearable(profiles))
                 logInconclusive()
             }
 
@@ -333,22 +314,14 @@ internal class TestSession(
 
     // ------------------------------------------------------------------------------------------------ results
 
-    /**
-     * The URL result loop of runUrlProbe (TestRunner.cpp:385-417); the callback carries the latency code as stored. A
-     * no-network result is stored without [onUrlStored], so a ranking sweep does not count it as measured.
-     */
+    /** The URL result loop of runUrlProbe (TestRunner.cpp:385-417); the callback carries the latency code as stored. */
     fun reportUrl(probed: List<ProbeResult>) {
         val results = probed
-        val stored = ArrayList<ProxyEntity>()
         persist(results) {
-            val profile = ProfileManager.saveUrlTestResult(
+            ProfileManager.saveUrlTestResult(
                 it.profileId, it.latency, it.error, inconclusive = it.inconclusive,
             )
-            if (profile != null && !it.inconclusive) stored.add(profile)
         }
-        val hook = onUrlStored
-        // A failing hook must not end the session, whose other results are still to come.
-        if (hook != null) for (profile in stored) runCatching { hook(profile) }.onFailure { Logs.w(it) }
         for (result in results) {
             val latency = if (result.measured) latencyCode(result) else 0
             when {

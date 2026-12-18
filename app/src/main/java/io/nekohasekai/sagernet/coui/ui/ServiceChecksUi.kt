@@ -39,6 +39,7 @@ import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.test.ServiceCatalog
+import io.nekohasekai.sagernet.coui.state.ServiceCatalogCache
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.outbound.json.JsonObject
@@ -71,7 +72,7 @@ fun ServiceChecksPage(
         loading = true
         error = null
         catalog = null
-        val saved = ServiceCatalog.saved()
+        val saved = ServiceCatalogCache.load(force = reloadKey > 0)
         val loaded = saved ?: withContext(Dispatchers.IO) { ServiceCheckSelector.described() }
         if (loaded == null || loaded.checks.isEmpty()) {
             error = context.getString(R.string.service_check_services_unknown)

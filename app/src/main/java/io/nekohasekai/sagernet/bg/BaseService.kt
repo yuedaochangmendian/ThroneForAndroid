@@ -50,7 +50,7 @@ class BaseService {
          * The main core's build, start and close: blocking JNI and database work kept off the main looper, one at a
          * time, so a close never overlaps a start.
          */
-        private val coreDispatcher = Executors.newSingleThreadExecutor { Thread(it, "CoreLifecycle") }.asCoroutineDispatcher()
+        internal val coreDispatcher = Executors.newSingleThreadExecutor { Thread(it, "CoreLifecycle") }.asCoroutineDispatcher()
     }
 
     enum class State(
@@ -78,8 +78,11 @@ class BaseService {
         @Volatile
         private var pausedBox: Instance? = null
 
-        /** [box] is paused for device idle. */
-        fun idlePaused(box: Instance): Boolean = pausedBox === box
+        // after-start actions (Wi-Fi state, device idle, reset connections) that touch the box: cancelled on stop
+        // and every box call goes through coreDispatcher so none can overlap killProcesses/close.
+        private val actionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        private val actionLock = Any()
+        private val actionJobs = LinkedHashSet<Job>()
 
         val receiver = broadcastReceiver { ctx, intent ->
             // Stopped behind the kill switch, only the switch going off matters.
@@ -91,21 +94,12 @@ class BaseService {
                 Action.SWITCH_NEXT -> service.switchRelative(1)
                 Action.SWITCH_PREVIOUS -> service.switchRelative(-1)
                 Action.SWITCH_PROFILE -> service.switchProfile(intent.getLongExtra(Action.EXTRA_PROFILE_ID, 0L))
-                Action.REFRESH_WIFI_STATE -> afterStart { refreshWifiState(ctx) }
+                Action.REFRESH_WIFI_STATE -> launchAction { refreshWifiState(ctx) }
                 Action.REFRESH_NOTIFICATION -> refreshNotification()
                 Action.KILL_SWITCH_OFF -> service.killSwitchOff()
-                PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> afterStart { applyIdleMode() }
+                PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> launchAction { applyIdleMode() }
 
-                Action.RESET_UPSTREAM_CONNECTIONS -> afterStart {
-                    runOnDefaultDispatcher {
-                        proxy?.boxOrNull?.resetNetwork()
-                        runOnMainDispatcher {
-                            Util.collapseStatusBar(ctx)
-                            Toast.makeText(ctx, R.string.reset_upstream_connections_done, Toast.LENGTH_SHORT)
-                                .show()
-                        }
-                    }
-                }
+                Action.RESET_UPSTREAM_CONNECTIONS -> launchAction { resetUpstreamConnections(ctx) }
             }
         }
 
@@ -123,12 +117,34 @@ class BaseService {
             }
         }
 
-        /** Runs [block] once a start in progress is over: the box is never touched while it starts on another thread. */
-        private fun afterStart(block: () -> Unit) {
-            val job = connectingJob?.takeIf { it.isActive } ?: return block()
-            runOnMainDispatcher {
-                job.join()
+        /** Runs [block] once a start in progress is over, tracking the job so stop can cancel it. */
+        private fun launchAction(block: suspend () -> Unit) {
+            val job = actionScope.launch {
+                connectingJob?.takeIf { it.isActive }?.join()
+                if (state != State.Connected) return@launch
                 block()
+            }
+            synchronized(actionLock) { actionJobs.add(job) }
+            job.invokeOnCompletion { synchronized(actionLock) { actionJobs.remove(job) } }
+        }
+
+        /** Cancels queued after-start work when the service starts stopping. */
+        internal fun cancelActions() {
+            val pending = synchronized(actionLock) {
+                val copy = actionJobs.toList()
+                actionJobs.clear()
+                copy
+            }
+            pending.forEach { it.cancel() }
+        }
+
+        /** Serialized reset requested by NativeInterface when the default network changes under a running box. */
+        fun resetNetworkOnInterfaceChange() {
+            launchAction {
+                withContext(coreDispatcher) {
+                    if (state != State.Connected) return@withContext
+                    proxy?.boxOrNull?.resetNetwork()
+                }
             }
         }
 
@@ -152,8 +168,9 @@ class BaseService {
         }
 
         /** Reads the idle mode when the job runs, so the last of several quick events always wins. */
-        private fun applyIdleMode() = runOnDefaultDispatcher {
+        private suspend fun applyIdleMode() = withContext(coreDispatcher) {
             idleLock.withLock {
+                if (state != State.Connected) return@withLock
                 val box = proxy?.boxOrNull ?: return@withLock
                 if (SagerNet.power.isDeviceIdleMode) {
                     if (pausedBox !== box) {
@@ -170,13 +187,25 @@ class BaseService {
             }
         }
 
-        private fun refreshWifiState(ctx: Context) = runOnDefaultDispatcher {
-            val box = proxy?.boxOrNull ?: return@runOnDefaultDispatcher
-            if (!box.needWIFIState()) return@runOnDefaultDispatcher
-            box.updateWIFIState()
-            if (WifiStateAccess.status(ctx) == WifiStateAccess.Status.OK) {
+        private suspend fun refreshWifiState(ctx: Context) {
+            val needsWifi = withContext(coreDispatcher) {
+                if (state != State.Connected) return@withContext false
+                val box = proxy?.boxOrNull ?: return@withContext false
+                if (!box.needWIFIState()) return@withContext false
+                box.updateWIFIState()
+                true
+            }
+            if (needsWifi && WifiStateAccess.status(ctx) == WifiStateAccess.Status.OK) {
                 PlatformNotifications.cancelWifiRulesInactive(ctx)
             }
+        }
+
+        private suspend fun resetUpstreamConnections(ctx: Context) {
+            withContext(coreDispatcher) {
+                if (state == State.Connected) proxy?.boxOrNull?.resetNetwork()
+            }
+            Util.collapseStatusBar(ctx)
+            Toast.makeText(ctx, R.string.reset_upstream_connections_done, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -377,11 +406,6 @@ class BaseService {
             0L
         }
 
-        /** A screen of the app is in the foreground: MainActivity between onStart and onStop. */
-        fun uiForeground(): Boolean = callbackIds.values.any {
-            it == SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND
-        }
-
         fun stateChanged(s: State, msg: String?) = launch {
             val profileName = profileName
             broadcast { it.stateChanged(s.ordinal, profileName, msg) }
@@ -562,6 +586,7 @@ class BaseService {
             data.stopRequested = false
             data.startRequested = false
             data.changeState(State.Stopping)
+            data.cancelActions()
             val originalMessage = msg
 
             runOnMainDispatcher {
@@ -836,6 +861,7 @@ class BaseService {
             data.connectingJob = CoroutineScope(Dispatchers.Main).launch {
                 try {
                     preInit()
+                    withContext(Dispatchers.IO) { io.nekohasekai.sagernet.root.RootRuntime.preflight(profile) }
                     withContext(coreDispatcher) { proxy.init() }
                     DataStore.currentProfile = profile.id
                     DataStore.runningProfiles = proxy.config.involvedProfileIds.map { it.toString() }

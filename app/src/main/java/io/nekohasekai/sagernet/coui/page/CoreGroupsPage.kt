@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.coui.page
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,6 +18,7 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
@@ -48,6 +48,7 @@ fun CoreGroupsPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
     val serviceState = rememberServiceState()
     var groups by remember { mutableStateOf<List<ServiceBridge.CoreOutboundGroup>>(emptyList()) }
     var clash by remember { mutableStateOf(ServiceBridge.ClashModeState("", emptyList(), "")) }
@@ -78,7 +79,7 @@ fun CoreGroupsPage(
     }
 
     fun showMessage(text: String) {
-        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+        scope.launch { snackbar.showSnackbar(text) }
     }
 
     fun select(group: ServiceBridge.CoreOutboundGroup, item: ServiceBridge.CoreOutboundItem) {
@@ -100,14 +101,28 @@ fun CoreGroupsPage(
             val failure = withContext(Dispatchers.IO) {
                 ServiceBridge.urlTestCoreGroup(group.tag)
             }
-            busy = false
             if (failure.isNotEmpty()) {
+                busy = false
                 showMessage(failure)
-            } else {
-                showMessage(context.getString(R.string.core_group_test_started))
-                delay(1500)
-                refreshKey++
+                return@launch
             }
+            showMessage(context.getString(R.string.core_group_test_started))
+            // Poll the group until the core reports fresh latencies (or the timeout passes).
+            val before = group.items.associate { it.tag to it.urlTestDelay }
+            var waited = 0L
+            while (waited < 15000L) {
+                delay(500)
+                waited += 500
+                val updated = withContext(Dispatchers.IO) {
+                    runCatching { ServiceBridge.outboundGroups() }.getOrNull()?.groups?.firstOrNull { it.tag == group.tag }
+                }
+                if (updated != null && updated.items.any { item ->
+                        item.urlTestDelay > 0 && item.urlTestDelay != before[item.tag]
+                    }
+                ) break
+            }
+            busy = false
+            refreshKey++
         }
     }
 
@@ -116,11 +131,12 @@ fun CoreGroupsPage(
         modifier = modifier,
         onBack = onBack,
         wide = isWideWindow(),
+        snackbarHostState = snackbar,
         actions = {
             IconButton(onClick = { refreshKey++ }) {
                 Icon(
                     imageVector = COUIIcons.Refresh,
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.coui_refresh),
                 )
             }
         },

@@ -13,6 +13,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.SaverScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +50,7 @@ import io.nekohasekai.sagernet.ui.json.engine.SchemaStore
 import io.nekohasekai.sagernet.ui.json.engine.Severity
 import io.nekohasekai.sagernet.ui.json.JsonRelaxations
 import io.nekohasekai.sagernet.ui.json.ProfileJson
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -126,6 +130,35 @@ private class JsonEditLoaded(
     val relaxations: JsonRelaxations,
 )
 
+/**
+ * Saves a potentially large editor text across configuration changes: short values go into the saved-state
+ * Bundle as-is, longer ones are parked in the cache directory and only their path is saved.
+ */
+internal class LargeTextSaver(private val context: Context) : Saver<String, String> {
+    override fun restore(value: String): String =
+        if (value.startsWith(FILE_PREFIX)) {
+            runCatching { File(value.removePrefix(FILE_PREFIX)).readText() }.getOrDefault("")
+        } else {
+            value
+        }
+
+    override fun SaverScope.save(value: String): String =
+        if (value.length <= INLINE_LIMIT) {
+            value
+        } else {
+            runCatching {
+                val file = File(context.cacheDir, "editor_text_${value.hashCode()}.txt")
+                file.writeText(value)
+                FILE_PREFIX + file.absolutePath
+            }.getOrDefault("")
+        }
+
+    private companion object {
+        const val INLINE_LIMIT = 32_000
+        const val FILE_PREFIX = "file://"
+    }
+}
+
 /** Errors of the schema check; 0 also when there is no schema for the roots (unknown types). */
 private fun schemaErrorCount(
     context: Context,
@@ -165,14 +198,15 @@ fun JsonEditPage(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val disposed = remember { AtomicBoolean(false) }
-    var text by remember { mutableStateOf("") }
-    var baseline by remember { mutableStateOf("") }
-    var loaded by remember { mutableStateOf(false) }
-    var loadFailed by remember { mutableStateOf(false) }
-    var fallbackRaw by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var saveAnyway by remember { mutableIntStateOf(0) }
-    var confirmDiscard by remember { mutableStateOf(false) }
+    val textSaver = remember(context) { LargeTextSaver(context) }
+    var text by rememberSaveable(profileId, type, fromRaw, stateSaver = textSaver) { mutableStateOf("") }
+    var baseline by rememberSaveable(profileId, type, fromRaw, stateSaver = textSaver) { mutableStateOf("") }
+    var loaded by rememberSaveable(profileId, type, fromRaw) { mutableStateOf(false) }
+    var loadFailed by rememberSaveable(profileId, type, fromRaw) { mutableStateOf(false) }
+    var fallbackRaw by rememberSaveable(profileId, type, fromRaw, stateSaver = textSaver) { mutableStateOf("") }
+    var error by rememberSaveable(profileId, type, fromRaw) { mutableStateOf<String?>(null) }
+    var saveAnyway by rememberSaveable(profileId, type, fromRaw) { mutableIntStateOf(0) }
+    var confirmDiscard by rememberSaveable(profileId, type, fromRaw) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var schemaRoots by remember { mutableStateOf<List<String>>(emptyList()) }
     var relaxations by remember { mutableStateOf(JsonRelaxations()) }
@@ -180,7 +214,28 @@ fun JsonEditPage(
 
     DisposableEffect(Unit) { onDispose { disposed.set(true) } }
 
+    // Schema information is not saved state: recompute it on IO after a rotation (the text itself is restored).
     LaunchedEffect(profileId, type, fromRaw) {
+        val info = withContext(Dispatchers.IO) {
+            runCatching {
+                if (fromRaw) {
+                    emptyList<String>() to JsonRelaxations(unknownKeysAsWarnings = true)
+                } else {
+                    val e = if (profileId > 0) ProfileManager.getProfile(profileId) else null
+                    val ob = e?.outbound?.takeIf { !it.invalid } ?: ProtocolBindings.create(type)
+                    (if (ob != null) ProfileJson.schemaRoots(ob) else emptyList()) to
+                        (if (ob != null) ProfileJson.relaxations(ob) else JsonRelaxations())
+                }
+            }.getOrNull()
+        }
+        if (info != null) {
+            schemaRoots = info.first
+            relaxations = info.second
+        }
+    }
+
+    LaunchedEffect(profileId, type, fromRaw) {
+        if (loaded) return@LaunchedEffect
         try {
             val data = withContext(Dispatchers.IO) {
                 // The page that opened this one is disposed by the navigation: its result is taken here, first.

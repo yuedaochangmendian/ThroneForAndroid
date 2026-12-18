@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.SettingsRegistry
@@ -50,12 +51,21 @@ object RootRuntime {
         return (profile.outbound as? Custom)?.isFullConfig() == true
     }
 
-    /** Called on Dispatchers.IO; throws with a readable message to fail the service start. */
-    fun onServiceConnected() {
+    /**
+     * Validates the root capability settings without starting anything. Called before the core is initialized and
+     * again on [onServiceConnected], so conflicting options fail before a core/mixed inbound starts listening.
+     * Called on Dispatchers.IO; throws with a readable message to fail the service start.
+     */
+    fun preflight(profile: ProxyEntity? = null) {
         val rootEbpf = DataStore.rootEbpf
         val rootAutoRedirect = DataStore.rootAutoRedirect && DataStore.vpnModeActive
         val rootGlobalProxy = DataStore.rootGlobalProxy
-        if ((rootEbpf || rootAutoRedirect || rootGlobalProxy) && runningCustomFullConfig()) {
+        val customFull = if (profile != null) {
+            (profile.outbound as? Custom)?.isFullConfig() == true
+        } else {
+            runningCustomFullConfig()
+        }
+        if ((rootEbpf || rootAutoRedirect || rootGlobalProxy) && customFull) {
             throw IllegalStateException(app.getString(R.string.root_custom_config_unsupported))
         }
         if (rootEbpf) {
@@ -66,7 +76,11 @@ object RootRuntime {
             }
             // The helper forwards through SOCKS into mixed-in: package/process, inbound and source
             // conditions of the active route profile can no longer be evaluated for the true app.
-            val route = DataStore.runningRouteId.takeIf { it > 0L }?.let { runCatching { RouteManager.get(it) }.getOrNull() }
+            val route = if (profile != null) {
+                runCatching { RouteManager.routeFor(profile.groupId) }.getOrNull()
+            } else {
+                DataStore.runningRouteId.takeIf { it > 0L }?.let { runCatching { RouteManager.get(it) }.getOrNull() }
+            }
             val problems = RootEbpfCompatibility.problems(route)
             if (problems.isNotEmpty()) {
                 val summary = problems.take(3).joinToString("; ") { problem ->
@@ -74,6 +88,16 @@ object RootRuntime {
                 }
                 throw IllegalStateException(app.getString(R.string.root_ebpf_unsupported_rules, summary))
             }
+        }
+        if (rootGlobalProxy) globalProxyConflict()?.let { throw IllegalStateException(it) }
+    }
+
+    /** Called on Dispatchers.IO; throws with a readable message to fail the service start. */
+    fun onServiceConnected() {
+        preflight()
+        val rootEbpf = DataStore.rootEbpf
+        val rootGlobalProxy = DataStore.rootGlobalProxy
+        if (rootEbpf) {
             RootHelperManager.startEbpfHelper { detail ->
                 val message = if (detail.isBlank()) {
                     app.getString(R.string.root_ebpf_helper_exited)
@@ -94,7 +118,6 @@ object RootRuntime {
             }
         }
         if (rootGlobalProxy) {
-            globalProxyConflict()?.let { throw IllegalStateException(it) }
             val host = mixedHost(DataStore.inboundAddress.ifBlank { SettingsRegistry.LOOPBACK_ADDRESS })
             RootProxyManager.enable(host, DataStore.inboundSocksPort).getOrThrow()
         } else {

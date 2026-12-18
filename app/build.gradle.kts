@@ -60,11 +60,10 @@ androidComponents {
 
 dependencies {
 
-    implementation(fileTree("libs"))
+    implementation(files("libs/ThroneCore.aar"))
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("androidx.core:core-ktx:1.18.0")
-    implementation("androidx.recyclerview:recyclerview:1.4.0")
     implementation("androidx.activity:activity-ktx:1.13.0")
     implementation("androidx.fragment:fragment-ktx:1.9.1")
     implementation("androidx.browser:browser:1.10.0")
@@ -74,11 +73,6 @@ dependencies {
     implementation("androidx.work:work-multiprocess:2.12.0")
 
     implementation("com.google.android.material:material:1.8.0")
-    implementation("com.google.code.gson:gson:2.15.0")
-
-    implementation("com.github.jenly1314:zxing-lite:2.1.1")
-    // 0.24.x reworks the editor's rendering
-    implementation("io.github.rosemoe:editor:0.23.7")
 
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.yaml:snakeyaml:2.7")
@@ -86,11 +80,6 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20260814")
-
-    implementation("com.simplecityapps:recyclerview-fastscroll:2.0.1") {
-        exclude(group = "androidx.recyclerview")
-        exclude(group = "androidx.appcompat")
-    }
 
     implementation("androidx.room:room-runtime:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")
@@ -110,7 +99,7 @@ dependencies {
     implementation("io.github.suqi8.coui.kmp:coui-blur-android:2.2.0")
     implementation("io.github.suqi8.coui.kmp:coui-nav-android:2.2.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-    // QR scanning rebuilt on CameraX + zxing core (the legacy com.king.zxing ScannerActivity still uses zxing-lite).
+    // QR scanning built on CameraX + zxing core.
     implementation("com.google.zxing:core:3.5.4")
     implementation("androidx.camera:camera-core:1.5.3")
     implementation("androidx.camera:camera-camera2:1.5.3")

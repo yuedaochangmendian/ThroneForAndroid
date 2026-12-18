@@ -1,11 +1,13 @@
 #!/bin/bash
-# Regenerates the sing-box schema from the fork pinned in core/go.mod.
+# Regenerates the sing-box schema from the fork pinned in core/go.mod using the Android build tags.
 set -e
 
-TAGS="with_clash_api,with_quic,with_wireguard,with_utls,with_dhcp,with_tailscale,with_naive_outbound,with_xhttp,badlinkname,tfogo_checklinkname0"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+TAGS=$(sed -n 's/^TAGS="\(.*\)"$/\1/p' "$SCRIPT_DIR/build_android.sh")
+test -n "$TAGS"
 [[ "$(go env GOOS)" == "windows" ]] && TAGS+=",with_purego"
 
-cd "$(dirname "$0")/.."
+cd "$SCRIPT_DIR/.."
 OUT="${1:-$PWD/res/schema/sing-box.json}"
 mkdir -p "$(dirname "$OUT")"
 

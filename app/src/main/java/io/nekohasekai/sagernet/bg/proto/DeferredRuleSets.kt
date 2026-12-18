@@ -1,16 +1,23 @@
 package io.nekohasekai.sagernet.bg.proto
 
+import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.readableMessage
-import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
 import io.nekohasekai.sagernet.outbound.config.ConfigGenerator
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.throneproj.mobile.Instance
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.DeflaterOutputStream
@@ -43,6 +50,11 @@ object DeferredRuleSets {
     @Volatile
     private var downloading = false
 
+    private val lock = Any()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var retryJob: Job? = null
+    private var retryBox: Instance? = null
+
     fun isStartFailure(message: String?): Boolean = message?.contains(START_FAILURE) == true
 
     /** The failed set's tag and the cause, from the core's start error. */
@@ -57,7 +69,31 @@ object DeferredRuleSets {
 
     /** The service stopped for good: its next start waits for the rule-sets again. */
     fun serviceStopped() {
-        downloading = false
+        synchronized(lock) {
+            downloading = false
+            retryBox = null
+            retryJob?.cancel()
+            retryJob = null
+        }
+    }
+
+    /** [box] is closing: no retry may call updateRuleSets on it or keep waiting on the core dispatcher after close. */
+    fun boxClosing(box: Instance) {
+        synchronized(lock) {
+            if (retryBox === box) {
+                retryBox = null
+                retryJob?.cancel()
+                retryJob = null
+            }
+        }
+    }
+
+    private fun isCurrent(box: Instance): Boolean = synchronized(lock) { retryBox === box }
+
+    private fun finishDownloading(box: Instance) {
+        synchronized(lock) {
+            if (retryBox === box) downloading = false
+        }
     }
 
     /**
@@ -87,15 +123,19 @@ object DeferredRuleSets {
 
     /** Logs the deferred start of [box], which runs [coreConfig], and retries its downloads while it runs. */
     fun afterStart(box: Instance, coreConfig: String) {
-        downloading = true
-        retry(box, coreConfig)
+        synchronized(lock) {
+            downloading = true
+            retryBox = box
+            retryJob?.cancel()
+            retryJob = scope.launch { retry(box, coreConfig) }
+        }
     }
 
-    private fun retry(box: Instance, coreConfig: String) = runOnIoDispatcher {
+    private suspend fun retry(box: Instance, coreConfig: String) {
         val tags = remoteTags(coreConfig)
         if (tags.isEmpty()) {
-            if (CoreRuntime.running?.instance === box) downloading = false
-            return@runOnIoDispatcher
+            if (CoreRuntime.running?.instance === box) finishDownloading(box)
+            return
         }
         Logs.i(
             "rule-sets: started without waiting for ${tags.joinToString()}; those without a cached copy start " +
@@ -103,18 +143,26 @@ object DeferredRuleSets {
         )
         for ((round, pause) in RETRY_PAUSES_MS.withIndex()) {
             delay(pause)
-            if (CoreRuntime.running?.instance !== box) return@runOnIoDispatcher
+            if (CoreRuntime.running?.instance !== box || !isCurrent(box)) return
             val result = try {
-                box.updateRuleSets()
+                withContext(BaseService.coreDispatcher) {
+                    // Serialized with box close: if the box began closing first, do not call into it.
+                    if (CoreRuntime.running?.instance !== box || !isCurrent(box)) {
+                        throw CancellationException("rule-set retry cancelled")
+                    }
+                    box.updateRuleSets()
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Logs.w("rule-sets: download through the proxy stopped: ${e.readableMessage}")
-                return@runOnIoDispatcher
+                return
             }
             val failures = result.error.orEmpty()
             if (failures.isEmpty()) {
-                if (CoreRuntime.running?.instance === box) downloading = false
+                if (CoreRuntime.running?.instance === box) finishDownloading(box)
                 Logs.i("rule-sets: all ${result.updated} downloaded through the proxy and cached for later starts")
-                return@runOnIoDispatcher
+                return
             }
             val next = if (round < RETRY_PAUSES_MS.lastIndex) "retrying" else "no more retries for this connection"
             Logs.w("rule-sets: ${result.updated} up to date, $next; failed: ${failures.replace('\n', ';')}")

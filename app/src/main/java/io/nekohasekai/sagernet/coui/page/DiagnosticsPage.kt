@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.text.format.Formatter
-import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,6 +15,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,6 +27,7 @@ import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.nekohasekai.sagernet.BuildConfig
@@ -34,7 +36,10 @@ import io.nekohasekai.sagernet.coui.ui.isWideWindow
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ui.settings.DiagnosticsCapture
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Diagnostics: capture a performance profile of the core process (contention / trace / logs) and share the zip.
@@ -44,13 +49,16 @@ import kotlinx.coroutines.delay
 @Composable
 fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var contention by remember { mutableStateOf(DiagnosticsCapture.options.contention) }
-    var trace by remember { mutableStateOf(DiagnosticsCapture.options.trace) }
-    var includeLogs by remember { mutableStateOf(DiagnosticsCapture.options.includeLogs) }
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    var contention by rememberSaveable { mutableStateOf(DiagnosticsCapture.options.contention) }
+    var trace by rememberSaveable { mutableStateOf(DiagnosticsCapture.options.trace) }
+    var includeLogs by rememberSaveable { mutableStateOf(DiagnosticsCapture.options.includeLogs) }
     // The capture reports through its listeners; the tick keeps the countdown moving while it runs.
     // Every read of the capture's plain fields goes through this revision: they are not snapshot state,
     // so a composition that did not read the revision would never see them change.
     var revision by remember { mutableIntStateOf(0) }
+    var lastInfo by remember { mutableStateOf<Pair<File, Long>?>(null) }
     DisposableEffect(Unit) {
         val listener: () -> Unit = { revision++ }
         DiagnosticsCapture.addListener(listener)
@@ -63,12 +71,23 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             revision++
         }
     }
+    // The result file is checked and measured off the main thread (composition must not touch the disk).
+    LaunchedEffect(revision, capturing) {
+        if (capturing) return@LaunchedEffect
+        lastInfo = withContext(Dispatchers.IO) {
+            runCatching {
+                val file = DiagnosticsCapture.lastFile
+                if (file != null && file.isFile) file to file.length() else null
+            }.getOrNull()
+        }
+    }
 
     CouiPage(
         title = stringResource(R.string.settings_diagnostics),
         modifier = modifier,
         onBack = onBack,
         wide = isWideWindow(),
+        snackbarHostState = snackbar,
     ) {
         item(key = "cat") { PreferenceCategory(title = stringResource(R.string.settings_diagnostics)) }
         item(key = "opts") {
@@ -148,7 +167,7 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
         val error = DiagnosticsCapture.lastError
-        val last = DiagnosticsCapture.lastFile?.takeIf { it.isFile }
+        val last = lastInfo
         if (!capturing && (error != null || last != null)) {
             item(key = "result") {
                 Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
@@ -159,8 +178,8 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                     stringResource(R.string.diagnostics_profile)
                                 } else {
                                     stringResource(
-                                        R.string.diagnostics_saved, last!!.name,
-                                        Formatter.formatFileSize(context, last.length()),
+                                        R.string.diagnostics_saved, last!!.first.name,
+                                        Formatter.formatFileSize(context, last.second),
                                     )
                                 },
                                 summary = error,
@@ -170,8 +189,14 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             item(key = "share") {
                                 BasicComponent(
                                     title = stringResource(R.string.coui_diagnostics_share),
-                                    summary = last.name,
-                                    onClick = { share(context, last) },
+                                    summary = last.first.name,
+                                    onClick = {
+                                        if (!share(context, last.first)) {
+                                            scope.launch {
+                                                snackbar.showSnackbar(context.getString(R.string.share_target_missing))
+                                            }
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -182,7 +207,7 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-private fun share(context: Context, file: File) {
+private fun share(context: Context, file: File): Boolean {
     val uri = FileProvider.getUriForFile(context, BuildConfig.APPLICATION_ID + ".cache", file)
     val send = Intent(Intent.ACTION_SEND)
         .setType(DiagnosticsCapture.MIME)
@@ -190,10 +215,11 @@ private fun share(context: Context, file: File) {
         .putExtra(Intent.EXTRA_SUBJECT, file.nameWithoutExtension)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     send.clipData = ClipData.newRawUri(file.name, uri)
-    try {
+    return try {
         context.startActivity(Intent.createChooser(send, context.getString(R.string.abc_shareactionprovider_share_with)))
+        true
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, R.string.share_target_missing, Toast.LENGTH_SHORT).show()
+        false
     }
 }
 

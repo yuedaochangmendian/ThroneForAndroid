@@ -61,7 +61,6 @@ fun XmlSettingsPage(
     var dnsEdit by remember { mutableStateOf<SettingRow?>(null) }
     var jsonEdit by remember { mutableStateOf<SettingRow?>(null) }
     var urlTestEdit by remember { mutableStateOf<SettingRow?>(null) }
-    var colorEdit by remember { mutableStateOf<SettingRow?>(null) }
     var settingsError by remember { mutableStateOf<String?>(null) }
     val settingsTitle = stringResource(R.string.settings)
     val warpMode = remember(revision) { SettingValues.rawValue("warp_mode", "wireguard") ?: "wireguard" }
@@ -150,16 +149,6 @@ fun XmlSettingsPage(
                     },
                 )
             }
-            val color = colorEdit
-            if (color != null) {
-                CouiConfirmDialog(
-                    show = true, title = color.title,
-                    summary = stringResource(R.string.theme),
-                    confirmText = stringResource(android.R.string.ok),
-                    cancelText = stringResource(android.R.string.cancel),
-                    onConfirm = { colorEdit = null }, onDismiss = { colorEdit = null },
-                )
-            }
             val problem = settingsError
             if (problem != null) {
                 CouiConfirmDialog(
@@ -197,7 +186,6 @@ fun XmlSettingsPage(
                                     onDns = { dnsEdit = row },
                                     onJson = { jsonEdit = row },
                                     onUrlTest = { urlTestEdit = row },
-                                    onColor = { colorEdit = row },
                                     onError = { settingsError = it },
                                 )
                             }
@@ -220,7 +208,6 @@ private fun SettingRowView(
     onDns: () -> Unit,
     onJson: () -> Unit,
     onUrlTest: () -> Unit,
-    onColor: () -> Unit,
     onError: (String) -> Unit,
 ) {
     when (row.kind) {
@@ -313,13 +300,12 @@ private fun SettingRowView(
                 onClick = onEdit,
             )
         }
-        SettingRow.Kind.URL_TEST, SettingRow.Kind.DNS_SERVER, SettingRow.Kind.JSON, SettingRow.Kind.COLOR -> {
+        SettingRow.Kind.URL_TEST, SettingRow.Kind.DNS_SERVER, SettingRow.Kind.JSON -> {
             val value = remember(revision, row.key) { SettingValues.textValue(row) }
             val onClick = when (row.kind) {
                 SettingRow.Kind.URL_TEST -> onUrlTest
                 SettingRow.Kind.DNS_SERVER -> onDns
-                SettingRow.Kind.JSON -> onJson
-                else -> onColor
+                else -> onJson
             }
             val summary = when {
                 SettingsBehavior.isPassword(row.key) && value.isNotEmpty() ->
@@ -341,6 +327,7 @@ private fun SettingRowView(
         SettingRow.Kind.ACTION -> {
             ArrowPreference(title = row.title, summary = row.summary, enabled = !disabled, onClick = onAction)
         }
+        SettingRow.Kind.COLOR -> { /* no colour rows exist in the COUI settings XMLs */ }
         SettingRow.Kind.CATEGORY -> { /* headers are sections */ }
     }
 }

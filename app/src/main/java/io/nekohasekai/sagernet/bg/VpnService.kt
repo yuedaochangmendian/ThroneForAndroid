@@ -33,7 +33,9 @@ class VpnService : BaseVpnService(),
 
     }
 
+    @Volatile
     var conn: ParcelFileDescriptor? = null
+    private val connLock = Any()
 
     /** The kill switch's tunnel while it stands in for the core's (KillSwitch). */
     @Volatile
@@ -110,7 +112,7 @@ class VpnService : BaseVpnService(),
     override suspend fun killProcesses(): Throwable? {
         // Up before the core's tunnel goes down, so nothing leaves in between.
         if (!blockTraffic()) releaseBlock()
-        val currentConnection = conn
+        val currentConnection = synchronized(connLock) { conn.also { conn = null } }
         var cleanupError: Throwable? = null
         Logs.i(
             "VpnLifecycleTrace stage=tun-close begin " +
@@ -125,8 +127,6 @@ class VpnService : BaseVpnService(),
                     "type=${error.javaClass.name} message=${error.message}"
             )
             cleanupError = error
-        } finally {
-            conn = null
         }
         super.killProcesses()?.let { error ->
             if (cleanupError == null) {
@@ -295,7 +295,14 @@ class VpnService : BaseVpnService(),
         metered = DataStore.meteredNetwork
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(metered)
         val connection = builder.establish() ?: throw NullConnectionException()
-        conn = connection
+        val previous = synchronized(connLock) {
+            val old = conn
+            conn = connection
+            old
+        }
+        if (previous != null) {
+            runCatching { previous.close() }
+        }
         // The core's tunnel has replaced the kill switch's: nothing went out in between.
         releaseBlock()
         return connection.fd
@@ -323,6 +330,7 @@ class VpnService : BaseVpnService(),
 
     override fun onDestroy() {
         releaseBlock()
+        synchronized(connLock) { conn.also { conn = null } }?.let { runCatching { it.close() } }
         if (DataStore.vpnService === this) DataStore.vpnService = null
         super.onDestroy()
         data.binder.close()

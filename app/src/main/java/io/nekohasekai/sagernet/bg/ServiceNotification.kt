@@ -26,6 +26,7 @@ import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.utils.Theme
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -128,16 +129,6 @@ class ServiceNotification(
             it.setStyle(null)
             postedSpeed = null
             postedTotal = null
-        }
-        update()
-    }
-
-    /** What a start waits for under the title, [percent] -1 while unknown; null clears it. */
-    suspend fun postStartProgress(text: String?, percent: Int) {
-        useBuilder {
-            it.setContentText(text)
-            if (text == null) it.setProgress(0, 0, false) else it.setProgress(100, percent.coerceAtLeast(0), percent < 0)
-            postedSpeed = null
         }
         update()
     }
@@ -298,6 +289,7 @@ class ServiceNotification(
 
     private suspend fun show() =
         useBuilder {
+            if (closed) return@useBuilder
             try {
                 if (Build.VERSION.SDK_INT >= 34) {
                     (service as Service).startForeground(
@@ -317,19 +309,29 @@ class ServiceNotification(
             }
         }
 
-    // A late update after destroy() would post the notification again with no service behind it.
+    // destroy() takes the same buildLock before setting closed and removing the foreground notification,
+    // so a late update can never re-post it after the service is gone.
     private suspend fun update() = useBuilder {
         if (!closed) NotificationManagerCompat.from(service as Service).notify(notificationId, it.build())
     }
 
     fun destroy() {
-        closed = true
-        listenPostSpeed = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            (service as Service).stopForeground(Service.STOP_FOREGROUND_REMOVE)
-        } else {
-            (service as Service).stopForeground(true)
+        val notification = this
+        runBlocking {
+            buildLock.withLock {
+                if (notification.closed) return@withLock
+                notification.closed = true
+                notification.listenPostSpeed = false
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        (service as Service).stopForeground(Service.STOP_FOREGROUND_REMOVE)
+                    } else {
+                        (service as Service).stopForeground(true)
+                    }
+                } finally {
+                    runCatching { (service as Context).unregisterReceiver(notification) }
+                }
+            }
         }
-        service.unregisterReceiver(this)
     }
 }

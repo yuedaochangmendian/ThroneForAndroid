@@ -10,7 +10,6 @@ sealed interface Route : NavKey {
 
     // 配置
     @Serializable data object Profiles : Route
-    @Serializable data object Groups : Route
     @Serializable data class GroupEdit(val groupId: Long = 0L) : Route
     @Serializable data class ProfileEdit(val profileId: Long = 0L, val type: String = "") : Route
     @Serializable data class ProtocolEditCompose(val profileId: Long = 0L, val type: String = "") : Route

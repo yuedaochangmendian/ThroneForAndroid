@@ -35,9 +35,6 @@ class LinkQuery(@JvmField val items: List<Pair<String, String>>) {
         return result.toList()
     }
 
-    /** GetQueryValue (Utils.cpp): the FullyDecoded value, [default] when the item is absent OR empty. */
-    fun valueOr(key: String, default: String): String = valueFully(key).ifEmpty { default }
-
     fun isEmpty(): Boolean = items.isEmpty()
 
     companion object {
@@ -65,9 +62,6 @@ class ParsedLink(
 ) {
     /** QUrl::isValid(). */
     val isValid: Boolean get() = !invalidPort && !invalidHost
-
-    /** QUrl::path(QUrl::EncodeDelimiters). */
-    fun pathEncodeDelimiters(): String = LinkCodec.encodePathDelimiters(rawPath)
 
     /**
      * QUrl reports "Invalid port" whatever the host, since it parses the port first: the desktop's TLS/QUIC/uTLS/ECH/

@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
-import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +24,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.suqi8.coui.kmp.basic.Scaffold
+import io.github.suqi8.coui.kmp.basic.SnackbarHost
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.effect.LocalCOUIMaterialEffectEnabled
 import io.github.suqi8.coui.kmp.nav.core.NavController
 import io.github.suqi8.coui.kmp.nav.core.NavDisplay
@@ -42,7 +43,6 @@ import io.nekohasekai.sagernet.coui.page.DashboardPage
 import io.nekohasekai.sagernet.coui.page.DiagnosticsPage
 import io.nekohasekai.sagernet.coui.page.GraphsPage
 import io.nekohasekai.sagernet.coui.page.GroupEditPage
-import io.nekohasekai.sagernet.coui.page.GroupsPage
 import io.nekohasekai.sagernet.coui.page.ImportUrlDialog
 import io.nekohasekai.sagernet.coui.page.JsonEditPage
 import io.nekohasekai.sagernet.coui.page.LogsPage
@@ -132,10 +132,18 @@ class MainActivity : FragmentActivity() {
     private val vpnConnect = registerForActivityResult(VpnRequestActivity.StartService()) { denied ->
         if (denied) {
             vpnDenied = true
-            Toast.makeText(this, R.string.vpn_permission_denied, Toast.LENGTH_SHORT).show()
+            showMessage(getString(R.string.vpn_permission_denied))
         } else {
             vpnDenied = false
         }
+    }
+
+    /** Activity-level messages shown through the root snackbar host (no page owns them). */
+    private var pendingSnackbar by mutableStateOf<String?>(null)
+
+    private fun showMessage(message: String) {
+        if (isFinishing || isDestroyed) return
+        pendingSnackbar = message
     }
 
     /** The last VPN consent was denied: the home page keeps a retryable TopTips until dismissed or granted. */
@@ -214,7 +222,7 @@ class MainActivity : FragmentActivity() {
         restoreInstance(savedInstanceState)
 
         wifiFlow = WifiPermissionFlow(this)
-        firstStart = CouiFirstStart(this)
+        firstStart = CouiFirstStart(this) { showMessage(it) }
         firstStart.restorePrompt(savedInstanceState)
 
         // Subscription refresh reports belong to the app, not to one page: the store queues them even while
@@ -397,7 +405,16 @@ class MainActivity : FragmentActivity() {
         LaunchedEffect(serviceState) {
             if (serviceState == BaseService.State.Connected) vpnDenied = false
         }
-        Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0)) { _ ->
+        val rootSnackbar = remember { SnackbarHostState() }
+        LaunchedEffect(pendingSnackbar) {
+            val message = pendingSnackbar ?: return@LaunchedEffect
+            pendingSnackbar = null
+            rootSnackbar.showSnackbar(message)
+        }
+        Scaffold(
+            snackbarHost = { SnackbarHost(rootSnackbar) },
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        ) { _ ->
         if (pendingImportUrl) {
             ImportUrlDialog(
                 onDismiss = { pendingImportUrl = false },
@@ -419,12 +436,14 @@ class MainActivity : FragmentActivity() {
             }
         }
         if (pendingPickType) {
-            val types = listOf("shadowsocks","vmess","vless","trojan","hysteria","tuic","anytls","shadowtls","ssh","naive","snell","wireguard","direct","masque","socks","http","chain","custom")
+            val types = ProtocolBindings.supportedTypes
             CouiChoiceDialog(
                 show = true,
                 title = getString(R.string.add_profile),
-                items = types,
-                onPick = { i -> pendingPickType = false; nav.push(Route.ProfileEdit(0L, types[i])) },
+                items = types.map { type ->
+                    ProtocolBindings.labelRes(type).takeIf { it != 0 }?.let { getString(it) } ?: ProtocolBindings.label(type)
+                },
+                onPick = { i -> pendingPickType = false; nav.push(Route.ProfileEdit(0L, types.getOrElse(i) { "" })) },
                 onDismiss = { pendingPickType = false },
             )
         }
@@ -667,13 +686,6 @@ class MainActivity : FragmentActivity() {
                 entry<Route.Scanner> {
                     ScannerPage(onBack = { nav.pop() }, onResult = { text -> nav.pop(); SubscribeFlows.importText(this@MainActivity, text) })
                 }
-                entry<Route.Groups> {
-                    GroupsPage(
-                        onBack = { nav.pop() },
-                        onEditGroup = { nav.push(Route.GroupEdit(it)) },
-                        onAddSubscription = { pendingAddSubscription = true },
-                    )
-                }
                 entry<Route.GroupEdit> { route ->
                     GroupEditPage(
                         groupId = route.groupId,
@@ -758,22 +770,22 @@ class MainActivity : FragmentActivity() {
                     XmlSettingsPage(stringResource(R.string.settings_dns), R.xml.settings_dns, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
                 }
                 entry<Route.DnsAdvanced> {
-                    XmlSettingsPage(stringResource(R.string.dns_advanced), R.xml.settings_dns_advanced, onBack = { nav.pop() })
+                    XmlSettingsPage(stringResource(R.string.dns_advanced), R.xml.settings_dns_advanced, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
                 }
                 entry<Route.Presets> {
-                    XmlSettingsPage(stringResource(R.string.settings_presets), R.xml.settings_presets, onBack = { nav.pop() })
+                    XmlSettingsPage(stringResource(R.string.settings_presets), R.xml.settings_presets, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
                 }
                 entry<Route.Testing> {
-                    XmlSettingsPage(stringResource(R.string.settings_testing), R.xml.settings_testing, onBack = { nav.pop() })
+                    XmlSettingsPage(stringResource(R.string.settings_testing), R.xml.settings_testing, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
                 }
                 entry<Route.Subscriptions> {
-                    XmlSettingsPage(stringResource(R.string.subscriptions), R.xml.settings_subscriptions, onBack = { nav.pop() })
+                    XmlSettingsPage(stringResource(R.string.subscriptions), R.xml.settings_subscriptions, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
                 }
                 entry<Route.Core> {
                     XmlSettingsPage(stringResource(R.string.settings_core), R.xml.settings_core, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
                 }
                 entry<Route.Warp> {
-                    XmlSettingsPage("WARP", R.xml.settings_warp, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                    XmlSettingsPage(stringResource(R.string.warp_page_title), R.xml.settings_warp, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
                 }
                 entry<Route.Backup> {
                     BackupPage(
@@ -1051,7 +1063,7 @@ class MainActivity : FragmentActivity() {
             return
         }
         if (DataStore.serviceMode == Key.MODE_VPN && VpnRequestActivity.otherVpnActive()) {
-            Toast.makeText(this, R.string.vpn_other_active_notice, Toast.LENGTH_LONG).show()
+            showMessage(getString(R.string.vpn_other_active_notice))
         }
         try {
             vpnConnect.launch(null)
@@ -1095,8 +1107,7 @@ class MainActivity : FragmentActivity() {
     private class InspectedUris(val backup: Uri?, val labels: List<String>)
 
     private fun notifyImportProblem(message: String) {
-        if (isFinishing || isDestroyed) return
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        showMessage(message)
     }
 
     private fun hasReadGrant(intent: Intent): Boolean =
@@ -1462,7 +1473,7 @@ class MainActivity : FragmentActivity() {
                     null
                 }
                 val shown = if (groupName != null) "$groupName: $message" else message
-                if (shown.isNotBlank()) Toast.makeText(this, shown, Toast.LENGTH_LONG).show()
+                if (shown.isNotBlank()) showMessage(shown)
             }
             report.popup -> {
                 val groupName = if (report.gid > 0) {
@@ -1474,7 +1485,7 @@ class MainActivity : FragmentActivity() {
                 pendingSubscriptionReport = SubscriptionReportUi(title, report.text, report.actions)
             }
             report.title.isEmpty() && report.text.isNotBlank() -> {
-                Toast.makeText(this, report.text, Toast.LENGTH_LONG).show()
+                showMessage(report.text)
             }
         }
     }

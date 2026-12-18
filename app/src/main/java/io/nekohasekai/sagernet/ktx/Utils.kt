@@ -174,10 +174,6 @@ private class RestartCallback(val callback: () -> Unit) : SagerConnection.Callba
     }
 }
 
-fun Context.getColour(@ColorRes colorRes: Int): Int {
-    return ContextCompat.getColor(this, colorRes)
-}
-
 fun Context.getColorAttr(@AttrRes resId: Int): Int {
     // Transparent when the attribute is missing or unresolvable, instead of crashing
     return try {

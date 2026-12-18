@@ -96,15 +96,12 @@ class ImportReport {
     private var warnedCount = 0
     val imported: Int get() = importedCount
     val failed: Int get() = failedCount
-    val warned: Int get() = warnedCount
     private val fatal = ArrayList<String>()
     private val groups = ArrayList<Group>()
     private val groupIndex = HashMap<String, Int>()
     private val linked = ArrayList<LinkedSubscription>()
     private val actionList = ArrayList<ReportAction>()
 
-    /** Subscriptions the parsed items point at, once per URL. */
-    val linkedSubscriptions: List<LinkedSubscription> get() = linked
     val actions: List<ReportAction> get() = actionList
 
     fun add(report: ParseReport) {

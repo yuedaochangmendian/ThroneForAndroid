@@ -11,12 +11,10 @@ import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.graphics.ColorUtils
-import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.snackbar.Snackbar
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.utils.Theme
-import io.nekohasekai.sagernet.widget.applyTopInset
 
 abstract class ThemedActivity : AppCompatActivity {
     constructor() : super()
@@ -75,11 +73,6 @@ abstract class ThemedActivity : AppCompatActivity {
 
     /** Navigation bar icons follow the window background; 3-button navigation keeps a scrim. */
     private fun navigationBarStyle() = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { Theme.usingNightMode() }
-
-    override fun onContentChanged() {
-        super.onContentChanged()
-        findViewById<AppBarLayout>(R.id.appbar)?.applyTopInset()
-    }
 
     override fun setTheme(resId: Int) {
         super.setTheme(resId)

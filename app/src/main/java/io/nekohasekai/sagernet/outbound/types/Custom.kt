@@ -153,8 +153,12 @@ class Custom : Outbound("custom") {
         return configObject().string("type") in ENDPOINT_TYPES
     }
 
-    /** custom.h:127-146. */
+    /** custom.h:127-146, with a structural check so corrupted JSON fails generation instead of reaching the core. */
     override fun build(ctx: BuildContext): BuildResult {
+        if (subtype == CUSTOM_OUTBOUND) {
+            val error = customOutboundJsonError(config)
+            if (error.isNotEmpty()) return BuildResult(JsonObject(), error)
+        }
         return BuildResult(configObject())
     }
 
@@ -166,6 +170,24 @@ class Custom : Outbound("custom") {
         private val SUBTYPES = listOf(CUSTOM_OUTBOUND, CUSTOM_FULL_CONFIG)
 
     }
+}
+
+/** Structural validation for a custom outbound JSON, without resource lookups (safe during generation). */
+internal fun customOutboundJsonError(text: String): String {
+    val parsed = JsonInput.parse(text)
+    if (parsed.error != 0) return "Custom outbound is not valid JSON"
+    val obj = parsed.value as? JsonObject ?: return "Custom outbound must be a JSON object"
+    if (obj.string("type").trim().isEmpty()) return "Custom outbound is missing its type"
+    return ""
+}
+
+/** Structural validation for a custom full config, without resource lookups (safe during generation). */
+internal fun customFullConfigJsonError(text: String): String {
+    val parsed = JsonInput.parse(text)
+    if (parsed.error != 0) return "Custom full config is not valid JSON"
+    val obj = parsed.value as? JsonObject ?: return "Custom full config must be a JSON object"
+    if (obj["outbounds"] !is JsonArray) return "Custom full config needs an outbounds list"
+    return ""
 }
 
 /** The Checks of custom.h. */

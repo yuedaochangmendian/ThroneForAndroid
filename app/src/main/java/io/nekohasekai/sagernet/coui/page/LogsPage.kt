@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.coui.page
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
@@ -9,6 +8,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.suqi8.coui.kmp.basic.Chip
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -50,8 +51,9 @@ import kotlinx.coroutines.withContext
 fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
     var lines by remember { mutableStateOf<List<String>>(emptyList()) }
-    var filter by remember { mutableStateOf(0) } // 0 all 1 info 2 warn 3 error
+    var filter by remember { mutableIntStateOf(0) } // 0 all 1 info 2 warn 3 error
     var confirmClear by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -67,7 +69,10 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
     val shown = remember(lines, filter) {
-        lines.filter { levelOf(it) >= filter }
+        lines.mapNotNull { line ->
+            val level = levelOf(line)
+            if (level >= filter) LogLine(line, level) else null
+        }
     }
     LaunchedEffect(shown) {
         if (shown.isEmpty()) return@LaunchedEffect
@@ -84,6 +89,7 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         topBarStyle = CouiTopBarStyle.Small,
         wide = isWideWindow(),
         listState = listState,
+        snackbarHostState = snackbar,
         actions = {
             TextButton(
                 text = stringResource(R.string.log_share),
@@ -102,11 +108,9 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                 SendLog.share(context, file, context.getString(R.string.log_share))
                             } catch (e: Exception) {
                                 Logs.w("log export: ${e.readableMessage}")
-                                Toast.makeText(
-                                    context,
-                                    context.getString(R.string.log_export_failed, e.readableMessage),
-                                    Toast.LENGTH_LONG,
-                                ).show()
+                                snackbar.showSnackbar(
+                                    context.getString(R.string.log_export_failed, e.readableMessage)
+                                )
                             } finally {
                                 exporting = false
                             }
@@ -160,15 +164,14 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 }
             }
         }
-        itemsIndexed(shown) { _, line ->
-            val level = levelOf(line)
-            val color = when (level) {
+        itemsIndexed(shown, key = { index, line -> "$index:${line.text.hashCode()}" }) { _, line ->
+            val color = when (line.level) {
                 3 -> COUITheme.colorScheme.error
                 2 -> COUITheme.colorScheme.orange
                 else -> COUITheme.colorScheme.labelSecondary
             }
             Text(
-                text = line,
+                text = line.text,
                 style = COUITheme.textStyles.caption.copy(fontFamily = FontFamily.Monospace),
                 color = color,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp),
@@ -178,6 +181,9 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 private val logLevelPrefix = Regex("""^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}\s+\[([^\]]+)]""")
+
+/** One displayed log line with its level resolved once (not per recomposition). */
+private class LogLine(val text: String, val level: Int)
 
 /** 0 debug/trace, 1 info, 2 warn, 3 error/fatal/panic. Reads the bracketed level at the head of the line. */
 private fun levelOf(line: String): Int {

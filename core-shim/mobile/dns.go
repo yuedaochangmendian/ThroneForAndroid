@@ -156,7 +156,8 @@ func (p *platformTransport) Exchange(ctx context.Context, message *mDNS.Msg) (*m
 		}
 		platformErr = err
 	}
-	serverSet, serverErr := p.networkServers()
+	serverSet, serverList, serverErr := p.networkServers()
+	servers = strings.Join(serverList, ", ")
 	if serverErr != nil {
 		if platformErr != nil {
 			serverErr = E.Errors(platformErr, serverErr)
@@ -164,7 +165,6 @@ func (p *platformTransport) Exchange(ctx context.Context, message *mDNS.Msg) (*m
 		return nil, &localDNSError{servers: servers, err: serverErr}
 	}
 	if serverSet != nil {
-		servers = strings.Join(serverSet.servers, ", ")
 		response, err = serverSet.exchange(ctx, message)
 	} else if platformErr != nil {
 		err = platformErr
@@ -180,25 +180,26 @@ func (p *platformTransport) Exchange(ctx context.Context, message *mDNS.Msg) (*m
 	return response, err
 }
 
-// The servers the default network lists, nil when it lists none.
-func (p *platformTransport) networkServers() (*networkServerSet, error) {
+// The servers the default network lists, nil when it lists none. The attempted list is returned
+// alongside so failures can carry the servers even when building one of their transports failed.
+func (p *platformTransport) networkServers() (*networkServerSet, []string, error) {
 	if p.networkManager == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	defaultInterface := p.networkManager.DefaultNetworkInterface()
 	if defaultInterface == nil || len(defaultInterface.DNSServers) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	servers := defaultInterface.DNSServers
 	serverSet := p.serverSet.Load()
 	if serverSet != nil && slices.Equal(serverSet.servers, servers) {
-		return serverSet, nil
+		return serverSet, servers, nil
 	}
 	p.serverSetAccess.Lock()
 	defer p.serverSetAccess.Unlock()
 	serverSet = p.serverSet.Load()
 	if serverSet != nil && slices.Equal(serverSet.servers, servers) {
-		return serverSet, nil
+		return serverSet, servers, nil
 	}
 	serverScope := adapter.NewScope(p.ctx, p.logger)
 	transports := make([]adapter.DNSTransport, 0, len(servers))
@@ -210,13 +211,13 @@ func (p *platformTransport) networkServers() (*networkServerSet, error) {
 		serverTransport := transport.NewUDPRaw(p.logger, dns.NewTransportAdapter(C.DNSTypeUDP, "", nil), p.dialer, serverAddr)
 		err := serverTransport.Start(adapter.StartStateStart, serverScope)
 		if err != nil {
-			return nil, E.Errors(E.Cause(err, "initialize transport for ", serverAddr), serverScope.Close())
+			return nil, servers, E.Errors(E.Cause(err, "initialize transport for ", serverAddr), serverScope.Close())
 		}
 		transports = append(transports, serverTransport)
 	}
 	if len(transports) == 0 {
 		serverScope.Close()
-		return nil, nil
+		return nil, servers, nil
 	}
 	newServerSet := &networkServerSet{
 		servers:     slices.Clone(servers),
@@ -228,7 +229,7 @@ func (p *platformTransport) networkServers() (*networkServerSet, error) {
 		oldServerSet.close()
 	}
 	p.logger.Debug("network DNS servers: ", strings.Join(servers, ", "))
-	return newServerSet, nil
+	return newServerSet, servers, nil
 }
 
 // Each attempt walks the servers in order, as local_shared.go does for resolv.conf.

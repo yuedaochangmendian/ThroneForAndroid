@@ -56,8 +56,6 @@ class ClashProxy @JvmOverloads constructor(@JvmField val node: JsonObject, priva
 
     fun isString(key: String): Boolean = value(key) is String
 
-    fun isList(key: String): Boolean = value(key) is JsonArray
-
     /** load_opt<std::string>. */
     fun string(key: String): String = scalarText(value(key)) ?: ""
 

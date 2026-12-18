@@ -5,7 +5,6 @@ import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.link.Base64Strict
 import io.nekohasekai.sagernet.outbound.link.LinkParser
-import io.nekohasekai.sagernet.outbound.link.LinkQuery
 import io.nekohasekai.sagernet.outbound.types.Http
 import io.nekohasekai.sagernet.outbound.types.Shadowsocks
 import io.nekohasekai.sagernet.outbound.types.Socks
@@ -148,16 +147,6 @@ object OutboundFactory {
         return null
     }
 
-    /** linkEnablesTls (utils.cpp): the Tls.parseFromLink rule, a known security value, else an sni/peer unless security is explicitly off. */
-    private fun linkEnablesTls(query: LinkQuery): Boolean {
-        val security = QtStrings.trimmed(query.valueFully("security")).lowercase()
-        if (security == "tls" || security == "true" || security == "1" || security == "reality") return true
-        if (security == "none" || security == "false" || security == "0") return false
-        // parseFromLink reads sni first and lets peer overwrite it.
-        val serverName = QtStrings.trimmed(query.valueFully(if (query.has("peer")) "peer" else "sni"))
-        return serverName.isNotEmpty()
-    }
-
     /**
      * The type resolution of Parser::jsonLink (SubscriptionParser.cpp:550-559): `type` with the hysteria2 alias.
      * Null for an invalid type or an object the type refuses (`parseFromJson` false), never an empty default
@@ -188,24 +177,5 @@ object OutboundFactory {
         val data = JsonInput.parseObject(dataBytes)
         if (data.isEmpty()) return null
         return fromJson(data)
-    }
-
-    /**
-     * Parser::link (SubscriptionParser.cpp:510-537) for one subscription line: comments and short lines are skipped,
-     * json:// and throne://add/ carry JSON, everything else
-     * follows the scheme table. `vpn://` (desktop credential links) is not supported. Null when nothing was produced.
-     */
-    @JvmStatic
-    @JvmOverloads
-    fun parseLink(line: String): Outbound? {
-        if (line.startsWith("//") || line.startsWith("#") || line.length < 2) return null
-        if (line.startsWith("json://")) return parseJsonLink(line, false)
-        if (line.startsWith("throne://add/", ignoreCase = true)) return parseJsonLink(line, true)
-        if (line.startsWith("vpn://", ignoreCase = true)) return null
-        val profileType = typeForScheme(line) ?: return null
-        val outbound = newByType(profileType)
-        // Go splits the user-info at the last '@', LinkParser at the first.
-        if (!outbound.parseFromLink(LinkParser.escapeUserInfoAts(line))) return null
-        return outbound
     }
 }

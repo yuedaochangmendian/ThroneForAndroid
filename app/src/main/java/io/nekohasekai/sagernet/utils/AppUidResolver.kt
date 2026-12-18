@@ -1,11 +1,11 @@
 package io.nekohasekai.sagernet.utils
 
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Process
 import android.os.UserManager
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Resolves package names to app UIDs for the root helpers (and auto_redirect), across every Android
@@ -14,11 +14,18 @@ import io.nekohasekai.sagernet.ktx.app
  * - UserManager.getUserProfiles() gives the profile user ids;
  * - PackageManager.getPackagesForUid(appId + userId * PER_USER_RANGE) confirms the package is
  *   installed in that user (a shared UID's packages resolve to the same UID).
+ *
+ * Unresolved (not installed) packages are skipped, never an error: callers fall back to an empty uid
+ * list (or the app's own uid for include mode). Results for the same package set are cached briefly
+ * and warnings are logged only when the unresolved/shared-UID set changes, since config generation
+ * runs on every connection and test batch.
  */
 object AppUidResolver {
 
     /** UserHandle.PER_USER_RANGE; also the stride of a full Android UID. */
     const val PER_USER_RANGE = 100000
+
+    private const val CACHE_TTL_MS = 30_000L
 
     class Result(
         val uids: List<Int>,
@@ -26,13 +33,31 @@ object AppUidResolver {
         val sharedUids: Map<Int, List<String>>,
     )
 
+    private class CacheEntry(val result: Result, val at: Long)
+
+    private val cache = ConcurrentHashMap<List<String>, CacheEntry>()
+    private val logLock = Any()
+    private var lastUnresolved: List<String> = emptyList()
+    private var lastSharedUids: Map<Int, List<String>> = emptyMap()
+
     fun resolve(packageNames: Collection<String>): Result {
+        val packages = packageNames.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+        val now = System.currentTimeMillis()
+        cache[packages]?.takeIf { now - it.at in 0L..CACHE_TTL_MS }?.let { return it.result }
+        val result = resolveUncached(packages)
+        if (cache.size > 64) cache.clear()
+        cache[packages] = CacheEntry(result, now)
+        logChanges(result)
+        return result
+    }
+
+    private fun resolveUncached(packages: List<String>): Result {
         val pm = app.packageManager
         val profileUsers = profileUserIds()
         val uids = LinkedHashSet<Int>()
         val unresolved = ArrayList<String>()
         val shared = LinkedHashMap<Int, List<String>>()
-        for (raw in packageNames.map { it.trim() }.filter { it.isNotEmpty() }.distinct()) {
+        for (raw in packages) {
             val currentUid = runCatching { pm.getApplicationInfo(raw, 0).uid }.getOrNull()
             if (currentUid == null) {
                 unresolved.add(raw)
@@ -42,11 +67,11 @@ object AppUidResolver {
             var found = false
             for (userId in profileUsers) {
                 val candidate = appId + userId * PER_USER_RANGE
-                val packages = runCatching { pm.getPackagesForUid(candidate) }.getOrNull()
-                if (packages != null && raw in packages) {
+                val packagesOfUid = runCatching { pm.getPackagesForUid(candidate) }.getOrNull()
+                if (packagesOfUid != null && raw in packagesOfUid) {
                     uids.add(candidate)
                     found = true
-                    if (packages.size > 1) shared[candidate] = packages.toList().sorted()
+                    if (packagesOfUid.size > 1) shared[candidate] = packagesOfUid.toList().sorted()
                 }
             }
             if (!found) {
@@ -57,13 +82,24 @@ object AppUidResolver {
                     ?.let { shared[currentUid] = it.toList().sorted() }
             }
         }
-        if (unresolved.isNotEmpty()) {
-            Logs.w("app uid resolver: packages not installed: ${unresolved.joinToString(", ")}")
-        }
-        for ((uid, packages) in shared) {
-            Logs.w("app uid resolver: packages $packages share UID $uid; eBPF/auto_redirect applies to all of them")
-        }
         return Result(uids.sorted(), unresolved, shared)
+    }
+
+    private fun logChanges(result: Result) {
+        synchronized(logLock) {
+            if (result.unresolved != lastUnresolved) {
+                if (result.unresolved.isNotEmpty()) {
+                    Logs.w("app uid resolver: packages not installed: ${result.unresolved.joinToString(", ")}")
+                }
+                lastUnresolved = result.unresolved
+            }
+            if (result.sharedUids != lastSharedUids) {
+                for ((uid, packages) in result.sharedUids) {
+                    Logs.w("app uid resolver: packages $packages share UID $uid; eBPF/auto_redirect applies to all of them")
+                }
+                lastSharedUids = result.sharedUids
+            }
+        }
     }
 
     private fun profileUserIds(): List<Int> {

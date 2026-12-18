@@ -67,6 +67,17 @@ class TestSettingsContractTest {
         assertEquals(SpeedTestSettings.MODE_DOWNLOAD_UPLOAD, SpeedTestSettings.modeName(42))
     }
 
+    @Test
+    fun urlTimeoutAndMuxZeroValuesMatchEditors() {
+        // The URL-test dialog stores 0 as the default; the mux rows default to 0 and allow it.
+        assertTrue(SettingsRegistry.URL_TEST_TIMEOUT_MS.accepts("0"))
+        assertFalse(SettingsRegistry.URL_TEST_TIMEOUT_MS.accepts("-1"))
+        assertTrue(SettingsRegistry.MUX_CONCURRENCY.accepts("0"))
+        assertTrue(SettingsRegistry.MUX_MAX_CONNECTIONS.accepts("0"))
+        assertTrue(SettingsRegistry.MUX_BRUTAL_UP_MBPS.accepts("0"))
+        assertTrue(SettingsRegistry.MUX_BRUTAL_DOWN_MBPS.accepts("0"))
+    }
+
     private fun <T : Any> proxy(
         values: MutableMap<String, Any>,
         key: String,

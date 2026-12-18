@@ -12,8 +12,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -26,6 +28,7 @@ import io.github.suqi8.coui.kmp.basic.CompleteState
 import io.github.suqi8.coui.kmp.basic.CompleteStateType
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.ListDetailLayout
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.TopTips
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -42,6 +45,7 @@ import io.nekohasekai.sagernet.coui.ui.isWideWindow
 import io.nekohasekai.sagernet.R
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * The 首页 tab: the live-graph card (a fixed-height preview that opens the graphs page), the tools
@@ -65,12 +69,17 @@ fun HomeTabPage(
     val wide = isWideWindow()
     val state = rememberServiceState()
     val error by ServiceBridge.error.collectAsStateWithLifecycle()
+    val coroutineScope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val showMessage: (String) -> Unit = { message ->
+        coroutineScope.launch { snackbar.showSnackbar(message) }
+    }
 
     // The last finished transition: Connected plays the success animation, a stop after an error
     // message the failed one. It clears itself so the card flow returns to normal. The error is read
     // through rememberUpdatedState so a message arriving one frame after the state still counts.
     var complete by remember { mutableStateOf<CompleteStateType?>(null) }
-    var completeGeneration by remember { mutableStateOf(0) }
+    var completeGeneration by remember { mutableIntStateOf(0) }
     var previous by remember { mutableStateOf(state) }
     val currentError by rememberUpdatedState(error)
     LaunchedEffect(state) {
@@ -104,6 +113,7 @@ fun HomeTabPage(
         modifier = modifier,
         topBarStyle = CouiTopBarStyle.SettingsHome,
         wide = wide,
+        snackbarHostState = snackbar,
         onBackdrop = onBackdrop,
     ) { scope ->
         val notice = @Composable {
@@ -149,7 +159,7 @@ fun HomeTabPage(
                         notice()
                         PreferenceCategory(title = stringResource(R.string.live_graphs))
                         HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) }, active = active)
-                        HomeStartCard(onStartRequest = onStartRequest)
+                        HomeStartCard(onStartRequest = onStartRequest, onMessage = showMessage)
                         feedback()
                         Spacer(Modifier.height(bottomInset + 24.dp))
                     }
@@ -178,7 +188,7 @@ fun HomeTabPage(
                 item(key = "graphs") { HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) }, active = active) }
                 item(key = "tools") { HomeToolsGrid(onTools = onTools) }
                 item(key = "start") {
-                    HomeStartCard(onStartRequest = onStartRequest)
+                    HomeStartCard(onStartRequest = onStartRequest, onMessage = showMessage)
                 }
                 item(key = "complete") { feedback() }
                 item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }

@@ -1,9 +1,8 @@
 package io.nekohasekai.sagernet.coui.page
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -11,6 +10,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -23,6 +24,7 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
 import io.github.suqi8.coui.kmp.basic.SwipeActionItem
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
@@ -42,14 +44,16 @@ import io.nekohasekai.sagernet.coui.ui.SubscriptionQueueRow
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.readableMessage
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.R
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -69,6 +73,8 @@ fun SubscriptionsPage(
 ) {
     val dataVersion = rememberDataVersion()
     val selectionVersion = rememberSelectionVersion()
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
     var groups by remember { mutableStateOf<List<ProxyGroup>>(emptyList()) }
     var currentId by remember { mutableLongStateOf(-1L) }
     var counts by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
@@ -107,7 +113,7 @@ fun SubscriptionsPage(
     var deleteTarget by remember { mutableStateOf<ProxyGroup?>(null) }
     // The pull gesture's own spinner: follow the actual queue states. Give the binder call a short grace to
     // register its queued/running states, then wait until they actually drain (with a tiny idle debounce).
-    var refreshing by remember { mutableStateOf(false) }
+    var refreshing by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(refreshing) {
         if (!refreshing) return@LaunchedEffect
         var sawActive = false
@@ -129,6 +135,8 @@ fun SubscriptionsPage(
         modifier = modifier,
         wide = isWideWindow(),
         onBackdrop = onBackdrop,
+        snackbarHostState = snackbar,
+        bottomInset = bottomInset,
         isRefreshing = refreshing,
         onRefresh = {
             refreshing = true
@@ -171,7 +179,16 @@ fun SubscriptionsPage(
                     destructive = true,
                     onConfirm = {
                         deleteTarget = null
-                        runOnDefaultDispatcher { GroupRepo.delete(target.id) }
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { GroupRepo.delete(target.id) }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Logs.w(e)
+                                snackbar.showSnackbar(e.readableMessage)
+                            }
+                        }
                     },
                     onDismiss = { deleteTarget = null },
                 )
@@ -209,72 +226,65 @@ fun SubscriptionsPage(
                     }
                 }
             }
-            item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
             return@CouiPage
         }
         item(key = "cat-sub") { PreferenceCategory(title = stringResource(R.string.subscriptions)) }
-        item(key = "subs") {
-            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        items(subscriptions, key = { group -> "sub-${group.id}" }) { group ->
+            val count = counts[group.id] ?: 0
+            val lastUpdate = if (group.subLastUpdate > 0) {
+                stringResource(
+                    R.string.grp_last_update,
+                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                        .format(Date(group.subLastUpdate * 1000)),
+                )
+            } else {
+                ""
+            }
+            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
                 CardListGroup {
-                    subscriptions.forEach { group ->
-                        item(key = "sub-${group.id}") {
-                            val count = counts[group.id] ?: 0
-                            val lastUpdate = if (group.subLastUpdate > 0) {
-                                stringResource(
-                                    R.string.grp_last_update,
-                                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                                        .format(Date(group.subLastUpdate * 1000)),
-                                )
-                            } else {
-                                ""
-                            }
-                            SubscriptionQueueRow(
-                                group = group,
-                                queue = queue,
-                                current = group.id == currentId,
-                                summary = listOfNotNull(
-                                    group.url.takeIf { it.isNotEmpty() },
-                                    pluralStringResource(R.plurals.grp_profile_count, count, count),
-                                    lastUpdate.takeIf { it.isNotEmpty() },
-                                ).joinToString(" · "),
-                                onEdit = { onEditGroup(group.id) },
-                                onDelete = { deleteTarget = group },
-                            )
-                        }
+                    item(key = "sub-${group.id}") {
+                        SubscriptionQueueRow(
+                            group = group,
+                            queue = queue,
+                            current = group.id == currentId,
+                            summary = listOfNotNull(
+                                group.url.takeIf { it.isNotEmpty() },
+                                pluralStringResource(R.plurals.grp_profile_count, count, count),
+                                lastUpdate.takeIf { it.isNotEmpty() },
+                            ).joinToString(" · "),
+                            onEdit = { onEditGroup(group.id) },
+                            onDelete = { deleteTarget = group },
+                        )
                     }
                 }
             }
         }
 
         item(key = "cat-groups") { PreferenceCategory(title = stringResource(R.string.menu_group)) }
-        item(key = "groups") {
-            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        items(plainGroups, key = { group -> "g-${group.id}" }) { group ->
+            val count = counts[group.id] ?: 0
+            val rowColor = COUITheme.colorScheme.cardBackground
+            val swipeState = rememberSwipeActionItemState()
+            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
                 CardListGroup {
-                    plainGroups.forEach { group ->
-                        item(key = "g-${group.id}") {
-                            val count = counts[group.id] ?: 0
-                            val rowColor = COUITheme.colorScheme.cardBackground
-                            val swipeState = rememberSwipeActionItemState()
-                            SwipeActionItem(
-                                actions = emptyList(),
-                                onActionClick = {},
-                                state = swipeState,
-                                onDelete = { deleteTarget = group },
-                                deleteContentDescription = stringResource(R.string.delete),
-                            ) {
-                                ArrowPreference(
-                                    modifier = Modifier.background(rowColor),
-                                    title = group.displayName() + if (group.id == currentId) " ✓" else "",
-                                    summary = pluralStringResource(R.plurals.grp_profile_count, count, count),
-                                    onClick = { onEditGroup(group.id) },
-                                )
-                            }
+                    item(key = "g-${group.id}") {
+                        SwipeActionItem(
+                            actions = emptyList(),
+                            onActionClick = {},
+                            state = swipeState,
+                            onDelete = { deleteTarget = group },
+                            deleteContentDescription = stringResource(R.string.delete),
+                        ) {
+                            ArrowPreference(
+                                modifier = Modifier.background(rowColor),
+                                title = group.displayName() + if (group.id == currentId) " ✓" else "",
+                                summary = pluralStringResource(R.plurals.grp_profile_count, count, count),
+                                onClick = { onEditGroup(group.id) },
+                            )
                         }
                     }
                 }
             }
         }
-
-        item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
     }
 }

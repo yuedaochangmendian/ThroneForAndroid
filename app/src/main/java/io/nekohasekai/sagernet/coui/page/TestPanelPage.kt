@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.coui.page
 
-import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Close
@@ -87,19 +87,24 @@ fun TestPanelPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
     val colors = COUITheme.colorScheme
     val state by TestSessionClient.state.collectAsStateWithLifecycle()
     val dataVersion = rememberDataVersion()
     val selectionVersion = rememberSelectionVersion()
     val serviceState = rememberServiceState()
     val selectedId = remember(dataVersion, selectionVersion) { DataStore.selectedProxy }
-    val runningId = remember(dataVersion, selectionVersion, serviceState) {
-        runCatching { ProfileManager.runningProfileId() }.getOrDefault(0L)
-    }
+    var runningId by remember { mutableLongStateOf(0L) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var removePrompt by remember { mutableStateOf<RemovePrompt?>(null) }
     var serviceResult by remember { mutableStateOf<Pair<String, String>?>(null) }
     var serviceResultsOpen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(dataVersion, selectionVersion, serviceState) {
+        runningId = withContext(Dispatchers.IO) {
+            runCatching { ProfileManager.runningProfileId() }.getOrDefault(0L)
+        }
+    }
 
     LaunchedEffect(state.running, state.session, state.done) {
         now = System.currentTimeMillis()
@@ -146,7 +151,7 @@ fun TestPanelPage(
                 ProfileManager.postUpdate(profileId, noTraffic = true)
                 if (DataStore.serviceState.canStop) SagerNet.reloadService()
             }
-            Toast.makeText(context, context.getString(R.string.test_panel_selected, name), Toast.LENGTH_SHORT).show()
+            snackbar.showSnackbar(context.getString(R.string.test_panel_selected, name))
         }
     }
 
@@ -164,7 +169,7 @@ fun TestPanelPage(
                 if (keptRunning) R.string.test_panel_removed_kept else R.string.test_panel_removed,
                 outcome.deleted.size,
             )
-            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+            snackbar.showSnackbar(text)
         }
     }
 
@@ -206,11 +211,9 @@ fun TestPanelPage(
                 runCatching { GroupSort.sortProfiles(groupId, GroupSortAction(GroupSortMethod.BY_LATENCY)) }
                     .getOrDefault(false)
             }
-            Toast.makeText(
-                context,
-                context.getString(if (sorted) R.string.test_panel_sorted else R.string.test_panel_sort_busy),
-                Toast.LENGTH_SHORT,
-            ).show()
+            snackbar.showSnackbar(
+                context.getString(if (sorted) R.string.test_panel_sorted else R.string.test_panel_sort_busy)
+            )
         }
     }
 
@@ -233,6 +236,7 @@ fun TestPanelPage(
         modifier = modifier,
         onBack = onBack,
         wide = isWideWindow(),
+        snackbarHostState = snackbar,
         actions = {
             if (state.running) {
                 CouiCircleAction(

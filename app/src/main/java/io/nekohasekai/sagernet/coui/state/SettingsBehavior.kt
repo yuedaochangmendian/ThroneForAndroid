@@ -13,7 +13,9 @@ import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.outbound.common.QuicChecks
 import io.nekohasekai.sagernet.outbound.config.DnsServers
 import io.nekohasekai.sagernet.outbound.config.ExitThrough
+import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
+import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.ui.settings.SettingChecks
 import io.nekohasekai.sagernet.update.UpdateScheduler
 import io.nekohasekai.sagernet.validation.Empty
@@ -33,10 +35,14 @@ object SettingsBehavior {
         "core_box_api_secret",
         "warp_private_key",
         "warp_masque_private_key",
-        "webdav_password",
+        Key.WEBDAV_PASSWORD,
     )
 
-    private val PASSWORD_SUFFIXES = listOf("_secret", "_password", "_private_key")
+    /** Snake-case desktop keys and camel-case Android keys both count (e.g. webdavPassword, coreBoxApiSecret). */
+    private val PASSWORD_SUFFIXES = listOf(
+        "_secret", "_password", "_private_key",
+        "Secret", "Password", "PrivateKey",
+    )
 
     /** Integer rows the View screens accepted blank and stored as 0. */
     private val BLANK_AS_ZERO_KEYS = setOf(
@@ -64,7 +70,7 @@ object SettingsBehavior {
         "user_agent2", "net_use_proxy", "net_insecure", "appTLSVersion",
         "sub_auto_update", "sub_auto_update_last", "sub_clear", "sub_show_change_popup", "sub_send_hwid",
         "sub_custom_hwid_params", "sub_respect_server_interval", "sub_tls_version", "sub_http_version",
-        "deviceName", "device_name",
+        "deviceName",
     )
 
     fun isPassword(key: String?): Boolean {
@@ -126,9 +132,12 @@ object SettingsBehavior {
                 return QuicChecks.quicInitialPacketSize(text).ifEmpty { null }
             }
 
+            // 0 is the default and stays valid while TCP Brutal is off; while it is on both speeds must be set.
             "mux_brutal_up_mbps", "mux_brutal_down_mbps" -> {
                 val n = text.toIntOrNull()
-                if (n == null || n < 1) return app.getString(R.string.invalid_number, text)
+                if (n == null || n < 0 || (DataStore.muxBrutal && n < 1)) {
+                    return app.getString(R.string.invalid_number, text)
+                }
                 return null
             }
 
@@ -188,21 +197,22 @@ object SettingsBehavior {
 
             "sub_custom_hwid_params" -> return SettingChecks.hwidParams(text).ifEmpty { null }
 
-            "custom_inbound", "dns_object" -> return validateJsonObject(
-                text,
-                allowEmpty = row?.jsonAllowEmpty ?: true,
-                requireObject = row?.jsonRequireObject ?: true,
-            )
+            "custom_inbound", "dns_object" -> {
+                val problem = validateJsonObject(
+                    text,
+                    allowEmpty = row?.jsonAllowEmpty ?: false,
+                    requireObject = row?.jsonRequireObject ?: true,
+                )
+                if (problem != null) return problem
+                if (text.isEmpty()) return null
+                val root = JsonInput.parseObjectOrNull(text) ?: return null
+                return if (key == "custom_inbound") validateCustomInbound(root) else validateDnsObject(root)
+            }
 
             "dns_predefined_rules" -> {
                 val lines = SettingValidators.lines(text)
                 val bad = lines.firstOrNull { !SettingValidators.isPredefinedDns(listOf(it)) }
                 return if (bad != null) app.getString(R.string.invalid_predefined_dns, bad) else null
-            }
-
-            "mux_concurrency", "mux_max_connections" -> {
-                val n = text.toIntOrNull()
-                return if (n == null || n < 1) app.getString(R.string.invalid_number, text) else null
             }
         }
 
@@ -248,6 +258,98 @@ object SettingsBehavior {
         }
         return null
     }
+
+    private fun itemIssue(field: String, message: String): String =
+        app.getString(R.string.validation_item, field, message)
+
+    /**
+     * custom_inbound's structure (ConfigGenerator.appendCustomInbounds): `inbounds` is a list whose entries are
+     * objects with a type, unique non-empty tags and a listen_port in 0..65535, and no repeated listen endpoints.
+     */
+    private fun validateCustomInbound(root: JsonObject): String? {
+        val raw = root["inbounds"] ?: return null
+        val inbounds = raw as? JsonArray
+            ?: return itemIssue("custom_inbound.inbounds", app.getString(R.string.validation_json_list_type))
+        val usedTags = HashSet<String>()
+        val usedEndpoints = HashSet<String>()
+        for ((i, entry) in inbounds.withIndex()) {
+            val item = entry as? JsonObject
+                ?: return itemIssue("custom_inbound.inbounds[$i]", app.getString(R.string.validation_json_object))
+            val type = (item["type"] as? String)?.trim().orEmpty()
+            if (type.isEmpty()) {
+                return itemIssue("custom_inbound.inbounds[$i].type", app.getString(R.string.validation_required))
+            }
+            val tag = item.string("tag").trim()
+            if (tag.isNotEmpty() && !usedTags.add(tag)) {
+                return itemIssue("custom_inbound.inbounds[$i].tag", app.getString(R.string.invalid_value, tag))
+            }
+            if (item.contains("listen_port")) {
+                val validNumber = item.isNumber("listen_port")
+                val port = if (validNumber) item.int("listen_port") else -1
+                if (!validNumber || port !in 0..65535) {
+                    return itemIssue(
+                        "custom_inbound.inbounds[$i].listen_port",
+                        app.getString(R.string.invalid_port, item.variantString("listen_port")),
+                    )
+                }
+                if (port > 0) {
+                    val listen = item.string("listen").trim().ifEmpty { "::" }
+                    if (!usedEndpoints.add("$listen:$port")) {
+                        return itemIssue(
+                            "custom_inbound.inbounds[$i].listen_port",
+                            app.getString(R.string.validation_port_used, port.toString(), listen),
+                        )
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * dns_object's structure (matches DnsServers.parseCustomDnsObject): `servers` is required and is a list of
+     * objects with a type, a required unique tag, an address for address-based transports and a whole
+     * server_port in 0..65535; `rules` is a list when present.
+     */
+    private fun validateDnsObject(root: JsonObject): String? {
+        if (root.contains("rules") && root["rules"] !is JsonArray) {
+            return itemIssue("dns_object.rules", app.getString(R.string.validation_json_list_type))
+        }
+        val servers = root["servers"] as? JsonArray
+            ?: return itemIssue("dns_object.servers", app.getString(R.string.validation_json_list_type))
+        val usedTags = HashSet<String>()
+        for ((i, entry) in servers.withIndex()) {
+            val server = entry as? JsonObject
+                ?: return itemIssue("dns_object.servers[$i]", app.getString(R.string.validation_json_object))
+            val type = (server["type"] as? String)?.trim().orEmpty()
+            if (type.isEmpty()) {
+                return itemIssue("dns_object.servers[$i].type", app.getString(R.string.validation_required))
+            }
+            val tag = server.string("tag").trim()
+            if (tag.isEmpty()) {
+                return itemIssue("dns_object.servers[$i].tag", app.getString(R.string.validation_required))
+            }
+            if (!usedTags.add(tag)) {
+                return itemIssue("dns_object.servers[$i].tag", app.getString(R.string.invalid_value, tag))
+            }
+            if (type in DNS_ADDRESS_SERVER_TYPES && server.string("server").trim().isEmpty()) {
+                return itemIssue("dns_object.servers[$i].server", app.getString(R.string.validation_required))
+            }
+            if (server.contains("server_port")) {
+                val validNumber = server.isNumber("server_port")
+                val port = if (validNumber) server.int("server_port") else -1
+                if (!validNumber || port !in 0..65535) {
+                    return itemIssue(
+                        "dns_object.servers[$i].server_port",
+                        app.getString(R.string.invalid_port, server.variantString("server_port")),
+                    )
+                }
+            }
+        }
+        return null
+    }
+
+    private val DNS_ADDRESS_SERVER_TYPES = setOf("udp", "tcp", "tls", "quic", "https", "h3")
 
     /** Refuses a switch change that would give two local listeners one port or enable invalid multiplex settings. */
     fun validateBool(key: String?, value: Boolean): String? {

@@ -33,7 +33,13 @@ object CoreForeground {
     private var foreground = false
 
     fun attach(service: Service) = synchronized(lock) {
-        this.service = service
+        if (this.service !== service) {
+            // A new service instance starts unstarted/unpromoted: the previous instance's flags must not
+            // leak into it if its onDestroy arrives after this attach.
+            this.service = service
+            started = false
+            foreground = false
+        }
         if (holders.isNotEmpty()) promote(service)
     }
 

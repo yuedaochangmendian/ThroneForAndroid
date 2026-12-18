@@ -169,15 +169,12 @@ data class ProxyGroup(
 
     /** ProfilesTableModel::Column bits of Group::visible_columns. */
     object VisibleColumns {
-        const val TYPE = 1
-        const val ADDRESS = 2
-        const val NAME = 4
         const val LATENCY = 8
         const val EXIT_IP = 16
         const val SPEED = 32
         const val TRAFFIC = 64
 
-        /** Type, address, name, latency and traffic. */
+        /** Type (1), address (2), name (4), latency (8) and traffic (64); exit IP and speed are off. */
         const val DEFAULT = 79
         const val ALL = 127
     }

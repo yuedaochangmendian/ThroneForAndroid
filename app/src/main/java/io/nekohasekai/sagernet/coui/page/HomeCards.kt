@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.coui.page
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +57,8 @@ import io.nekohasekai.sagernet.matsuri.Protocols
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ui.test.RowPhase
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The home live-graph card: the same sparkline the graphs page draws, at a fixed height. Tapping it
@@ -77,6 +79,14 @@ fun HomeGraphCard(onOpen: () -> Unit, modifier: Modifier = Modifier, active: Boo
     }
 }
 
+/** The connection card's selection snapshot, loaded off the main thread. */
+private class HomeSelection(
+    val selectedId: Long = -1L,
+    val profile: ProxyEntity? = null,
+    val groupName: String = "",
+    val runningProfileId: Long = 0L,
+)
+
 /**
  * The home connection card: the official [StatusSwitchingPreference] connection row — the state as
  * the row title, the selected profile and latency as its summary, the start/stop control on the
@@ -93,6 +103,7 @@ fun HomeGraphCard(onOpen: () -> Unit, modifier: Modifier = Modifier, active: Boo
 fun HomeStartCard(
     onStartRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    onMessage: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val state = rememberServiceState()
@@ -101,18 +112,30 @@ fun HomeStartCard(
     val testState by TestSessionClient.state.collectAsStateWithLifecycle()
 
     // A session publishes only through its own StateFlow (the database write does not bump
-    // ServiceBridge.dataVersion), so results are picked up by re-reading on every transition.
+    // ServiceBridge.dataVersion), so results are picked up by re-reading when a session ends.
     var revision by remember { mutableIntStateOf(0) }
-    LaunchedEffect(testState.session, testState.done, testState.running) { revision++ }
+    LaunchedEffect(testState.session, testState.done, testState.running) {
+        if (!testState.running) revision++
+    }
 
-    val selectedId = remember(dataVersion, selectionVersion) { DataStore.selectedProxy }
-    val profile = remember(selectedId, dataVersion, selectionVersion, revision) {
-        runCatching { ProfileManager.getProfile(selectedId) }.getOrNull()
+    var selection by remember { mutableStateOf(HomeSelection()) }
+    LaunchedEffect(dataVersion, selectionVersion, revision) {
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val id = DataStore.selectedProxy
+                HomeSelection(
+                    selectedId = id,
+                    profile = ProfileManager.getProfile(id),
+                    groupName = GroupRepo.current().displayName(),
+                    runningProfileId = ProfileManager.runningProfileId(),
+                )
+            }.getOrNull()
+        }
+        if (loaded != null) selection = loaded
     }
-    val groupName = remember(dataVersion, selectionVersion, revision) {
-        runCatching { GroupRepo.current().displayName() }.getOrNull()
-    }
-    val title = profile?.displayName()?.takeIf { it.isNotBlank() } ?: groupName.orEmpty()
+    val selectedId = selection.selectedId
+    val profile = selection.profile
+    val title = profile?.displayName()?.takeIf { it.isNotBlank() } ?: selection.groupName
 
     val onTap: () -> Unit = {
         when {
@@ -120,16 +143,15 @@ fun HomeStartCard(
             // notification's test uses: a probe box would dial the node from scratch (cold DNS + TLS
             // under the whole budget) and report timeouts the live tunnel does not have.
             state.canStop -> if (!TestSessionClient.startCurrent(TestSpec.KIND_URL)) {
-                Toast.makeText(context, R.string.test_panel_failure_busy, Toast.LENGTH_SHORT).show()
+                onMessage(context.getString(R.string.test_panel_failure_busy))
             }
 
-            selectedId <= 0L -> Toast.makeText(context, R.string.select_profile, Toast.LENGTH_SHORT).show()
+            selectedId <= 0L -> onMessage(context.getString(R.string.select_profile))
 
             else -> {
-                val groupId = runCatching { ProfileManager.getProfile(selectedId)?.groupId ?: 0L }
-                    .getOrDefault(0L)
+                val groupId = profile?.groupId ?: 0L
                 if (!TestSessionClient.startProfiles(TestSpec.KIND_URL, listOf(selectedId), groupId)) {
-                    Toast.makeText(context, R.string.test_panel_failure_busy, Toast.LENGTH_SHORT).show()
+                    onMessage(context.getString(R.string.test_panel_failure_busy))
                 }
             }
         }
@@ -139,7 +161,7 @@ fun HomeStartCard(
     val switching = state == BaseService.State.Connecting || state == BaseService.State.Stopping
     // A finished current-connection test is shown, never stored: read its verdict from the session
     // row, else the card would keep the profile's last stored (probe) result.
-    val currentRow = testState.rows[ProfileManager.runningProfileId()]?.takeIf { it.phase == RowPhase.DONE }
+    val currentRow = testState.rows[selection.runningProfileId]?.takeIf { it.phase == RowPhase.DONE }
     val shownLatency = currentRow?.latency ?: profile?.latency ?: 0
     val shownError = currentRow?.error?.takeIf { it.isNotEmpty() } ?: profile?.testError
     val latency = latencyText(shownLatency, shownError, testState.running)

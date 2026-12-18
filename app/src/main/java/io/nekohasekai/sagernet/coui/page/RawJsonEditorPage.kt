@@ -1,6 +1,6 @@
 package io.nekohasekai.sagernet.coui.page
 
-import android.widget.Toast
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -19,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
@@ -70,16 +72,18 @@ fun RawJsonEditorPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
     val disposed = remember { AtomicBoolean(false) }
+    val textSaver = remember(context) { LargeTextSaver(context) }
     var entity by remember { mutableStateOf<ProxyEntity?>(null) }
-    var name by remember { mutableStateOf("") }
+    var name by rememberSaveable(profileId, type) { mutableStateOf("") }
     // The page's own text is the only content source: the shared PROFILE_RAW_JSON_KEY is a handoff for JsonEditPage
     // and is never read back here (a new profile starts from its own text/entity, never another profile's cache).
-    var text by remember { mutableStateOf("") }
-    var loaded by remember { mutableStateOf(false) }
+    var text by rememberSaveable(profileId, type, stateSaver = textSaver) { mutableStateOf("") }
+    var loaded by rememberSaveable(profileId, type) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var confirmDiscard by remember { mutableStateOf(false) }
+    var error by rememberSaveable(profileId, type) { mutableStateOf<String?>(null) }
+    var confirmDiscard by rememberSaveable(profileId, type) { mutableStateOf(false) }
     val invalidJson = stringResource(R.string.raw_json_invalid)
 
     DisposableEffect(Unit) { onDispose { disposed.set(true) } }
@@ -139,7 +143,7 @@ fun RawJsonEditorPage(
                 when (result) {
                     RawSaveResult.Invalid -> {
                         busy = false
-                        Toast.makeText(context, invalidJson, Toast.LENGTH_SHORT).show()
+                        snackbar.showSnackbar(invalidJson)
                     }
                     RawSaveResult.Missing -> {
                         busy = false
@@ -179,6 +183,7 @@ fun RawJsonEditorPage(
     }
 
     LaunchedEffect(profileId, type) {
+        if (loaded) return@LaunchedEffect
         try {
             val data = withContext(Dispatchers.IO) {
                 // The JSON editor saved for a profile that is not stored yet: its text comes back here, and this
@@ -226,6 +231,7 @@ fun RawJsonEditorPage(
         onBack = requestBack,
         topBarStyle = CouiTopBarStyle.Small,
         wide = isWideWindow(),
+        snackbarHostState = snackbar,
         actions = {
             CouiCircleAction(
                 icon = COUIIcons.Ok,

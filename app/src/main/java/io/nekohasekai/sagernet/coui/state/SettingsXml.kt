@@ -26,7 +26,7 @@ data class SettingRow(
     val fragment: String? = null,
     val dialogMessage: String? = null,
     val dependency: String? = null,
-    val jsonRequireObject: Boolean = false,
+    val jsonRequireObject: Boolean = true,
     val jsonAllowEmpty: Boolean = false,
     /** A multi-select's `@array` default, resolved; the core falls back to the same list when nothing is stored. */
     val defaultValues: List<String> = emptyList(),
@@ -97,6 +97,10 @@ object SettingsXml {
     }
 
     private fun parseRow(context: Context, parser: XmlPullParser, tag: String): SettingRow? {
+        // Hidden rows (e.g. WireGuard's import-only `system` switch) stay in the XML for desktop compatibility but
+        // are not rendered; their saved default lives in the profile JSON parser, so skipping them changes no default.
+        val visible = attrRaw(parser, "isPreferenceVisible")
+        if (visible == "false" || visible == "0") return null
         val key = attrRaw(parser, "key")
         val title = attr(context, parser, "title") ?: return null
         val summary = attr(context, parser, "summary")
@@ -275,10 +279,6 @@ object StoreValues {
 
     fun bool(store: PreferenceDataStore, key: String, default: Boolean = false): Boolean =
         store.getBoolean(key, default)
-
-    fun putText(store: PreferenceDataStore, key: String, value: String) = store.putString(key, value)
-
-    fun putBool(store: PreferenceDataStore, key: String, value: Boolean) = store.putBoolean(key, value)
 
     /** The menu's selected index for the value in [store]; -1 when it is not among the entries. */
     fun menuIndex(store: PreferenceDataStore, row: SettingRow): Int {

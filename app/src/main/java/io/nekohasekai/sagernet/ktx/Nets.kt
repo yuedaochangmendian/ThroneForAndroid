@@ -301,12 +301,6 @@ fun httpGet(url: String, options: HttpGetOptions = HttpGetOptions()): HttpGetRes
 }
 
 /**
- * A core runs connected. The :bg process asks its own service; the main process keeps the state the service
- * connection reported.
- */
-fun serviceConnected(): Boolean = DataStore.baseService?.data?.state?.connected ?: DataStore.serviceState.connected
-
-/**
  * A client for app requests that stream their body: [httpGet]'s setup (net_insecure, app_tls_version, the mixed inbound
  * as an HTTP proxy when [viaProxy] and it exists, else the VPN) with OkHttp following redirects itself. Blocking calls.
  */

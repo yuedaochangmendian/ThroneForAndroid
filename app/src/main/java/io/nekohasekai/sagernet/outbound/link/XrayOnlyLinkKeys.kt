@@ -142,8 +142,6 @@ internal fun xrayValue(obj: JsonObject, name: String, pointer: Boolean): Any? = 
 
 private fun xrayArrayOf(items: List<Any>): JsonArray = JsonArray().also { array -> items.forEach { array.add(it) } }
 
-internal fun xrayMaskType(mask: Any?): String = xrayLower(xrayValue(mask as? JsonObject ?: JsonObject(), "type", false) as? String ?: "")
-
 // Go reads a mask's keys case-insensitively, and LoadWithID lower-cases its type.
 private fun xrayCanonicalMask(mask: JsonObject): Boolean {
     val original = mask.copy()

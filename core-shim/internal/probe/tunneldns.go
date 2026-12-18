@@ -36,30 +36,32 @@ func tunnelResolvingDial(dialCtx context.Context, outbound adapter.Outbound) fun
 		resolved = make(map[string][]netip.Addr)
 	)
 	return func(ctx context.Context, _ string, addr string) (net.Conn, error) {
+		// Each request's dial is cancelled by its own context or by the batch context, whichever
+		// ends first; a timeout on one URL request must not wait out the batch or the tunnel lookup.
+		requestCtx, cancel := mergeDialContext(ctx, dialCtx)
+		defer cancel()
 		destination := M.ParseSocksaddr(addr)
 		if !destination.IsFqdn() {
-			return outbound.DialContext(dialCtx, N.NetworkTCP, destination)
+			return outbound.DialContext(requestCtx, N.NetworkTCP, destination)
 		}
 		access.Lock()
 		addresses, cached := resolved[destination.Fqdn]
 		access.Unlock()
 		if !cached {
-			lookupCtx := dialCtx
-			if deadline, hasDeadline := ctx.Deadline(); hasDeadline {
-				var cancel context.CancelFunc
-				lookupCtx, cancel = context.WithDeadline(dialCtx, deadline)
-				defer cancel()
-			}
 			var err error
-			addresses, err = lookupThroughTunnel(lookupCtx, outbound, destination.Fqdn)
+			addresses, err = lookupThroughTunnel(requestCtx, outbound, destination.Fqdn)
 			if err != nil {
 				return nil, err
 			}
 			access.Lock()
-			resolved[destination.Fqdn] = addresses
+			if existing, exists := resolved[destination.Fqdn]; exists {
+				addresses = existing
+			} else {
+				resolved[destination.Fqdn] = addresses
+			}
 			access.Unlock()
 		}
-		return N.DialSerial(dialCtx, outbound, N.NetworkTCP, destination, addresses)
+		return N.DialSerial(requestCtx, outbound, N.NetworkTCP, destination, addresses)
 	}
 }
 

@@ -175,11 +175,6 @@ object ServiceBridge : SagerConnection.Callback {
         }
     }
 
-    /** Asks the running service to reset its outbound connections (the service itself toasts the result). */
-    fun resetConnections() {
-        app.sendBroadcast(Intent(Action.RESET_UPSTREAM_CONNECTIONS).setPackage(app.packageName))
-    }
-
     override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {
         DataStore.serviceState = state
         _state.value = state
@@ -317,10 +312,6 @@ object ServiceBridge : SagerConnection.Callback {
 
     suspend fun setCoreClashMode(mode: String): String =
         withCoreService("not connected") { service -> service.setClashMode(mode).orEmpty() }
-
-    /** Bytes of [tag] since the previous read; direction is "uplink" or "downlink". */
-    suspend fun coreOutboundStats(tag: String, direction: String): Long =
-        withCoreService(0L) { service -> service.queryOutboundStats(tag, direction) }
 }
 
 /** The service state as Compose state. */

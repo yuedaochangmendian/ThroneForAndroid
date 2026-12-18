@@ -7,6 +7,8 @@ import android.content.Intent
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.Process
 import android.system.OsConstants
 import androidx.core.app.NotificationCompat
@@ -36,6 +38,9 @@ import java.net.InterfaceAddress
 import java.net.NetworkInterface
 import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import io.throneproj.mobile.NetworkInterface as CoreNetworkInterface
 import io.throneproj.mobile.Notification as CoreNotification
 
@@ -96,16 +101,41 @@ class NativeInterface : PlatformInterface {
         return PackageCache.snapshot().packagesOf(uid)
     }
 
-    // Registered synchronously so DefaultInterface() is populated before the box's first dial.
+    // Registered synchronously so DefaultInterface() is populated before the box's first dial. The initial
+    // report may wait (on the box-starting thread, never on the network callback thread) for a brief interface
+    // lookup retry, which runs on ifaceRetryHandler.
     override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
+        val initial = CountDownLatch(1)
+        val called = AtomicBoolean(false)
+        val state = reportState(listener)
+        val settle: () -> Unit = { initial.countDown() }
+        synchronized(state) { state.settled.add(settle) }
         runBlocking {
             DefaultNetworkListener.start(listener) { network ->
+                called.set(true)
                 checkDefaultInterfaceUpdate(listener, network)
             }
+        }
+        if (called.get()) {
+            try {
+                initial.await(INTERFACE_INITIAL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        } else {
+            synchronized(state) { state.settled.remove(settle) }
         }
     }
 
     override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
+        val state = synchronized(ifaceReportStates) { ifaceReportStates.remove(listener) }
+        if (state != null) {
+            val callbacks = synchronized(state) {
+                state.token++
+                state.settled.toList().also { state.settled.clear() }
+            }
+            callbacks.forEach { runCatching { it() } }
+        }
         runBlocking {
             DefaultNetworkListener.stop(listener)
         }
@@ -119,11 +149,19 @@ class NativeInterface : PlatformInterface {
 
         // Survives clearInterface: the first network after a loss is a switch too, only the very first report is not.
         var reported = false
+
+        /** Invalidates queued retries when a newer update, clear or close arrives. */
+        var token = 0
+        val settled = ArrayList<() -> Unit>()
     }
 
     private val ifaceReportStates = Collections.synchronizedMap(
         WeakHashMap<InterfaceUpdateListener, IfaceReportState>()
     )
+
+    private val ifaceRetryHandler: Handler by lazy {
+        Handler(HandlerThread("NativeInterface-iface").apply { start() }.looper)
+    }
 
     @Volatile
     private var lastResetNetwork: Network? = null
@@ -133,64 +171,107 @@ class NativeInterface : PlatformInterface {
             ifaceReportStates.getOrPut(listener) { IfaceReportState() }
         }
 
-    private fun clearInterface(listener: InterfaceUpdateListener, state: IfaceReportState) {
-        state.name = null
-        state.index = Int.MIN_VALUE
-        state.network = null
-        state.isExpensive = false
-        listener.updateDefaultInterface("", -1, false, false)
+    private fun clearInterface(listener: InterfaceUpdateListener, state: IfaceReportState, expectedToken: Int? = null) {
+        val notify = synchronized(state) {
+            if (expectedToken != null && state.token != expectedToken) return@synchronized false
+            state.name = null
+            state.index = Int.MIN_VALUE
+            state.network = null
+            state.isExpensive = false
+            true
+        }
+        if (notify) listener.updateDefaultInterface("", -1, false, false)
+    }
+
+    private fun settle(state: IfaceReportState, token: Int? = null) {
+        val callbacks = synchronized(state) {
+            when {
+                token != null && state.token != token -> emptyList()
+                state.settled.isEmpty() -> emptyList()
+                else -> {
+                    val copy = ArrayList(state.settled)
+                    state.settled.clear()
+                    copy
+                }
+            }
+        }
+        for (callback in callbacks) runCatching { callback() }
     }
 
     private fun checkDefaultInterfaceUpdate(listener: InterfaceUpdateListener, network: Network?) {
         val state = reportState(listener)
+        val token = synchronized(state) { ++state.token }
         if (network == null) {
-            clearInterface(listener, state)
+            clearInterface(listener, state, token)
+            settle(state, token)
             return
         }
-        // LinkProperties / NetworkInterface may lag behind the callback briefly.
-        repeat(10) {
-            val linkProperties = SagerNet.connectivity.getLinkProperties(network)
-            if (linkProperties == null) {
-                Thread.sleep(100)
-                return@repeat
+        tryReportInterface(listener, state, network, token, 0)
+    }
+
+    // One non-blocking lookup attempt; LinkProperties / NetworkInterface may lag behind the callback briefly.
+    private fun tryReportInterface(
+        listener: InterfaceUpdateListener, state: IfaceReportState, network: Network, token: Int, attempt: Int,
+    ) {
+        synchronized(state) { if (state.token != token) return }
+        val linkProperties = SagerNet.connectivity.getLinkProperties(network)
+        val interfaceIndex = if (linkProperties != null) {
+            try {
+                NetworkInterface.getByName(linkProperties.interfaceName)?.index
+            } catch (_: Exception) {
+                null
             }
-            val interfaceIndex = try {
-                NetworkInterface.getByName(linkProperties.interfaceName).index
-            } catch (e: Exception) {
-                Thread.sleep(100)
-                return@repeat
+        } else null
+        if (linkProperties == null || interfaceIndex == null) {
+            if (attempt + 1 < INTERFACE_RETRY_ATTEMPTS) {
+                ifaceRetryHandler.postDelayed({
+                    tryReportInterface(listener, state, network, token, attempt + 1)
+                }, INTERFACE_RETRY_MS)
+            } else {
+                Logs.w("checkDefaultInterfaceUpdate exhausted retries for $network")
+                clearInterface(listener, state, token)
+                settle(state, token)
             }
-            val capabilities = SagerNet.connectivity.getNetworkCapabilities(network)
-            val isExpensive = capabilities?.let {
-                it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-                    !it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-            } ?: false
+            return
+        }
+        val capabilities = SagerNet.connectivity.getNetworkCapabilities(network)
+        val isExpensive = capabilities?.let {
+            it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+                !it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        } ?: false
+        var notify = false
+        var changed = false
+        synchronized(state) {
+            if (state.token != token) return
             val sameInterface = state.name == linkProperties.interfaceName && state.index == interfaceIndex &&
                 state.network == network
-            // Capability-change storms repeat the same interface; skip them without a JNI round trip. A metering change
-            // alone (a Wi-Fi marked metered) is still reported so the core re-reads its interfaces, but is no switch.
-            if (sameInterface && state.isExpensive == isExpensive) return
-            val changed = !sameInterface && state.reported
-            state.reported = true
-            state.name = linkProperties.interfaceName
-            state.index = interfaceIndex
-            state.network = network
-            state.isExpensive = isExpensive
+            // Capability-change storms repeat the same interface; skip them without a JNI round trip. A metering
+            // change alone (a Wi-Fi marked metered) is still reported so the core re-reads its interfaces, but is no switch.
+            if (!sameInterface || state.isExpensive != isExpensive) {
+                changed = !sameInterface && state.reported
+                state.reported = true
+                state.name = linkProperties.interfaceName
+                state.index = interfaceIndex
+                state.network = network
+                state.isExpensive = isExpensive
+                notify = true
+            }
+        }
+        if (notify) {
             listener.updateDefaultInterface(linkProperties.interfaceName, interfaceIndex, isExpensive, false)
             if (changed) onDefaultInterfaceChanged(network)
-            return
         }
-        Logs.w("checkDefaultInterfaceUpdate exhausted retries for $network")
-        clearInterface(listener, state)
+        settle(state, token)
     }
 
     // Every box in this process has its own listener, so the user's "reset on network change"
-    // switch is applied once per new network to the running VPN instance only.
+    // switch is applied once per new network to the running VPN instance only. The reset runs
+    // through BaseService's serialized action queue, never racing box close from a callback thread.
     private fun onDefaultInterfaceChanged(network: Network) {
         if (!DataStore.networkChangeResetConnections) return
         if (lastResetNetwork == network) return
         lastResetNetwork = network
-        DataStore.baseService?.data?.proxy?.boxOrNull?.resetNetwork()
+        DataStore.baseService?.data?.resetNetworkOnInterfaceChange()
     }
 
     override fun getInterfaces(): NetworkInterfaceIterator {
@@ -275,6 +356,12 @@ class NativeInterface : PlatformInterface {
 
     override fun cancelNotification(identifier: String, typeID: Int) {
         SagerNet.notification.cancel(identifier, typeID)
+    }
+
+    private companion object {
+        const val INTERFACE_RETRY_ATTEMPTS = 10
+        const val INTERFACE_RETRY_MS = 100L
+        const val INTERFACE_INITIAL_TIMEOUT_MS = 1500L
     }
 
 }

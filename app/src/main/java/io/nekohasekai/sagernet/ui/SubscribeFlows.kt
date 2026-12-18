@@ -167,9 +167,7 @@ object SubscribeFlows {
     }
 
     private fun importRoute(activity: FragmentActivity, link: String) {
-        if (activity is MainActivity) {
-            activity.importRouteLink(link)
-        } else if (activity is AppCompatActivity) {
+        if (activity is AppCompatActivity) {
             RouteImports.importLink(activity, link) {}
         }
     }
@@ -207,7 +205,6 @@ object SubscribeFlows {
                 val gid = SubscriptionClient.subscribeUrl(url, name, autoUpdate)
                 if (gid > 0) {
                     GroupRepo.setCurrent(gid)
-                    onMainDispatcher { (activity as? MainActivity)?.showGroup(gid) }
                 }
             } catch (e: Exception) {
                 Logs.w(e)
@@ -217,8 +214,7 @@ object SubscribeFlows {
     }
 
     /**
-     * ImportText into the group, then "Imported N profile(s)" unless MainActivity's report popup already said so, or
-     * why the group takes no imports.
+     * ImportText into the group, then "Imported N profile(s)", or why the group takes no imports.
      */
     private fun importInto(activity: FragmentActivity, content: String, gid: Long, fileName: String = "") =
         importInto(activity, listOf(ImportFile(content, fileName)), gid)
@@ -227,7 +223,6 @@ object SubscribeFlows {
         runOnDefaultDispatcher {
             val message = try {
                 val result = SubscriptionClient.importFiles(files, gid)
-                if (result.reported && activity is MainActivity) return@runOnDefaultDispatcher
                 result.refused ?: activity.getString(R.string.grp_imported_count, result.count)
             } catch (e: Exception) {
                 Logs.w(e)
@@ -240,8 +235,6 @@ object SubscribeFlows {
     private fun notify(activity: FragmentActivity, text: CharSequence) {
         if (activity.isFinishing || activity.isDestroyed) {
             Toast.makeText(app, text, Toast.LENGTH_LONG).show()
-        } else if (activity is MainActivity) {
-            activity.snackbar(text).show()
         } else {
             Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
         }

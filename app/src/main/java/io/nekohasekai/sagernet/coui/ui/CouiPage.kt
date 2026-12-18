@@ -263,6 +263,7 @@ fun CouiPage(
     floatingActionButtonPosition: FabPosition = FabPosition.End,
     isRefreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
+    bottomInset: Dp = 0.dp,
     overlays: @Composable () -> Unit = {},
     onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
     content: LazyListScope.() -> Unit,
@@ -291,7 +292,8 @@ fun CouiPage(
                     flingBehavior = rememberCOUIFlingBehavior(),
                 ) {
                     content()
-                    item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp)) }
+                    // One tail for every page: at least 32dp, or the shell's floating-bar inset plus a gap.
+                    item(key = "coui_page_tail") { Spacer(Modifier.height(max(32.dp, bottomInset + 24.dp))) }
                 }
             }
             if (onRefresh != null) {
@@ -354,7 +356,7 @@ fun CouiPageTopBar(
             IconButton(onClick = onBack) {
                 Icon(
                     imageVector = COUIIcons.Back,
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.navigation_back),
                     tint = colors.labelPrimary,
                 )
             }

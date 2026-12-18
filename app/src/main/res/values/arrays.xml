@@ -88,23 +88,6 @@
         -->
     </string-array>
 
-    <string-array name="xhttp_mode_entry">
-        <item>auto</item>
-        <item>packet-up</item>
-        <item>stream-up</item>
-        <item>stream-one</item>
-    </string-array>
-
-    <string-array name="xhttp_mode_value">
-        <item>auto</item>
-        <item>packet-up</item>
-        <item>stream-up</item>
-        <item>stream-one</item>
-    </string-array>
-
-
-
-
     <string-array name="night_mode">
         <item>@string/follow_system</item>
         <item>@string/enable</item>

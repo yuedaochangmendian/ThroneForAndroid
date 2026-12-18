@@ -32,11 +32,8 @@ fun BackupPage(
     busy: Boolean = false,
     busyText: String? = null,
     pendingRestore: BackupRestore.Loaded? = null,
-    resultMessage: String? = null,
-    resultTitle: String? = null,
     onConfirmRestore: (BackupRestore.Choice) -> Unit = {},
     onCancelRestore: () -> Unit = {},
-    onDismissResult: () -> Unit = {},
 ) {
     CouiPage(
         title = stringResource(R.string.settings_backup),
@@ -78,18 +75,6 @@ fun BackupPage(
                     cancelText = stringResource(android.R.string.cancel),
                     onConfirm = { if (available.any()) onConfirmRestore(available) else onCancelRestore() },
                     onDismiss = onCancelRestore,
-                )
-            }
-            val message = resultMessage
-            if (message != null) {
-                CouiConfirmDialog(
-                    show = true,
-                    title = resultTitle ?: stringResource(R.string.backup_restore_title),
-                    summary = message,
-                    confirmText = stringResource(android.R.string.ok),
-                    cancelText = null,
-                    onConfirm = onDismissResult,
-                    onDismiss = onDismissResult,
                 )
             }
         },

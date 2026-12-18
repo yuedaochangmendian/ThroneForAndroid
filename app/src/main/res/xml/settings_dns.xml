@@ -2,10 +2,10 @@
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
     <Preference
         app:icon="@drawable/ic_baseline_info_24"
-        app:isPreferenceVisible="false"
         app:key="dnsRouteOverride"
         app:persistent="false"
-        app:selectable="false" />
+        app:summary="@string/route_profiles_sum"
+        app:title="@string/route_profiles" />
     <PreferenceCategory
         app:key="dnsServers"
         app:title="@string/cag_dns_servers">

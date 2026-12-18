@@ -150,6 +150,7 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var apps by remember { mutableStateOf<List<PerAppEntry>>(emptyList()) }
     var snapshot by remember { mutableStateOf<PackageCache.Snapshot?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmDisable by remember { mutableStateOf(false) }
     var addNames by remember { mutableStateOf(false) }
     var autoSelect by remember { mutableStateOf(false) }
     val searchState = rememberTopAppBarSearchState(active = searching)
@@ -289,6 +290,25 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             )
         },
         overlays = {
+            if (confirmDisable) {
+                CouiConfirmDialog(
+                    show = true,
+                    title = stringResource(R.string.proxied_apps),
+                    summary = stringResource(R.string.confirm_disable_proxied_apps),
+                    confirmText = stringResource(R.string.disable),
+                    cancelText = stringResource(android.R.string.cancel),
+                    destructive = true,
+                    onConfirm = {
+                        confirmDisable = false
+                        proxyApps = false
+                        pageScope.launch {
+                            PerAppPrefsWriter.writeAndWait { DataStore.proxyApps = false }
+                            onBack()
+                        }
+                    },
+                    onDismiss = { confirmDisable = false },
+                )
+            }
             if (confirmClear) {
                 CouiConfirmDialog(
                     show = true, title = stringResource(R.string.delete),
@@ -354,14 +374,12 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                     SwitchPreference(
                                         checked = proxyApps,
                                         onCheckedChange = { enabled ->
-                                            proxyApps = enabled
                                             if (enabled) {
+                                                proxyApps = true
                                                 PerAppPrefsWriter.submit { DataStore.proxyApps = true }
                                             } else {
-                                                pageScope.launch {
-                                                    PerAppPrefsWriter.writeAndWait { DataStore.proxyApps = false }
-                                                    onBack()
-                                                }
+                                                // Turning the mode off is confirmed instead of silently leaving the page.
+                                                confirmDisable = true
                                             }
                                         },
                                         title = stringResource(R.string.proxied_apps),

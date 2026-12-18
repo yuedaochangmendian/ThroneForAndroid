@@ -239,8 +239,24 @@ func LiveInstance(ctx context.Context) context.Context {
 	return context.WithValue(ctx, liveInstanceKey{}, true)
 }
 
-// Dials carry a child of the batch context, not the per-request one, so cancelling the batch tears
-// them down -- and so does the closer, leaving none inside the outbound once the probe returns.
+// The per-request dial context is a child of the request context, cancelled as soon as either the
+// request (HTTP client timeout / caller cancellation) or the batch context ends. The batch context
+// stays active as a cancellation source so the closer and a batch cancellation still tear down dials
+// in flight.
+func mergeDialContext(requestCtx, batchCtx context.Context) (context.Context, context.CancelFunc) {
+	if requestCtx == nil {
+		requestCtx = context.Background()
+	}
+	merged, cancel := context.WithCancel(requestCtx)
+	stopBatch := context.AfterFunc(batchCtx, cancel)
+	return merged, func() {
+		stopBatch()
+		cancel()
+	}
+}
+
+// Dials carry a child of the per-request context and the batch context, so a single timed-out request
+// cancels its own dial, while cancelling the batch or closing the probe still tears every dial down.
 func outboundHTTPClient(ctx context.Context, i Box, tag string, outbound adapter.Outbound) (*http.Client, func()) {
 	dial, cancelDials := outboundDial(ctx, i, tag, outbound)
 	client, closeClient := dialerHTTPClient(dial, 0)
@@ -251,13 +267,15 @@ func outboundHTTPClient(ctx context.Context, i Box, tag string, outbound adapter
 }
 
 func outboundDial(ctx context.Context, i Box, tag string, outbound adapter.Outbound) (func(ctx context.Context, network, addr string) (net.Conn, error), context.CancelFunc) {
-	dialCtx, cancelDials := context.WithCancel(ctx)
-	dial := func(_ context.Context, network, addr string) (net.Conn, error) {
+	batchCtx, cancelDials := context.WithCancel(ctx)
+	dial := func(requestCtx context.Context, network, addr string) (net.Conn, error) {
+		dialCtx, cancel := mergeDialContext(requestCtx, batchCtx)
+		defer cancel()
 		return outbound.DialContext(dialCtx, "tcp", metadata.ParseSocksaddr(addr))
 	}
 	if endpoints := service.FromContext[adapter.EndpointManager](i.Context()); endpoints != nil && ctx.Value(liveInstanceKey{}) == nil {
 		if _, isEndpoint := endpoints.Get(tag); isEndpoint {
-			dial = tunnelResolvingDial(dialCtx, outbound)
+			dial = tunnelResolvingDial(batchCtx, outbound)
 		}
 	}
 	return dial, cancelDials
@@ -388,4 +406,3 @@ func getNetDialer(dialer func(ctx context.Context, network string, destination m
 		return dialer(ctx, network, metadata.ParseSocksaddr(address))
 	}
 }
-

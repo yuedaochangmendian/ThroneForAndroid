@@ -87,8 +87,10 @@ func (w *platformInterfaceWrapper) OpenInterface(options *tun.Options, platformO
 		return nil, E.Cause(err, "dup tun file descriptor")
 	}
 	options.FileDescriptor = dupFd
+	w.defaultInterfaceAccess.Lock()
 	w.myTunName = options.Name
 	w.myTunAddress = myTunAddress(options)
+	w.defaultInterfaceAccess.Unlock()
 	return tun.New(*options)
 }
 
@@ -108,7 +110,9 @@ func myTunAddress(options *tun.Options) []netip.Addr {
 }
 
 func (w *platformInterfaceWrapper) MyInterfaceAddress() []netip.Addr {
-	return w.myTunAddress
+	w.defaultInterfaceAccess.Lock()
+	defer w.defaultInterfaceAccess.Unlock()
+	return append([]netip.Addr(nil), w.myTunAddress...)
 }
 
 func (w *platformInterfaceWrapper) UsePlatformDefaultInterfaceMonitor() bool {
@@ -135,6 +139,8 @@ func (w *platformInterfaceWrapper) NetworkInterfaces() ([]adapter.NetworkInterfa
 	for _, netInterface := range iteratorToArray[*NetworkInterface](interfaceIterator) {
 		w.defaultInterfaceAccess.Lock()
 		isDefault := netInterface.Name != w.myTunName && w.defaultInterface != nil && int(netInterface.Index) == w.defaultInterface.Index
+		isExpensive := w.isExpensive
+		isConstrained := w.isConstrained
 		w.defaultInterfaceAccess.Unlock()
 		interfaces = append(interfaces, adapter.NetworkInterface{
 			Interface: control.Interface{
@@ -150,8 +156,8 @@ func (w *platformInterfaceWrapper) NetworkInterfaces() ([]adapter.NetworkInterfa
 				gateway, _ := netip.ParseAddr(it)
 				return gateway.Unmap().WithZone("")
 			}), netip.Addr.IsValid),
-			Expensive:   netInterface.Metered || isDefault && w.isExpensive,
-			Constrained: isDefault && w.isConstrained,
+			Expensive:   netInterface.Metered || isDefault && isExpensive,
+			Constrained: isDefault && isConstrained,
 		})
 	}
 	interfaces = common.UniqBy(interfaces, func(it adapter.NetworkInterface) string {

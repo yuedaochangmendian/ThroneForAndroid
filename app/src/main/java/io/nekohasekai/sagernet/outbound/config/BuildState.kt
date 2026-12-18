@@ -5,7 +5,6 @@ import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.link.Hosts
-import io.nekohasekai.sagernet.outbound.types.Custom
 import java.util.TreeMap
 
 /** The tag vocabulary of generate.cpp:43-74. */
@@ -19,7 +18,6 @@ internal object Tags {
     const val DNS_LOCAL = "dns-local"
     const val DNS_FAKE = "dns-fake"
     const val DNS_HOSTS = "dns-hosts"
-    const val DNS_VPN_PREFIX = "dns-vpn"
     const val DNS_ECH_PREFIX = "dns-ech"
 
     const val DNS_IN = "dns-in"
@@ -28,11 +26,7 @@ internal object Tags {
 
     const val MAIN_CHAIN_PREFIX = "config"
     const val ROUTE_CHAIN_PREFIX = "route"
-    const val POOL_CHAIN_PREFIX = "pool"
-    const val SELECTOR_UPSTREAM_PREFIX = "upstream"
-    const val CHAIN_SELECTOR = "auto-selector"
     const val TEST_CHAIN_PREFIX = "proxy"
-    const val BRIDGE_PREFIX = "bridge"
 }
 
 /** hopTag (generate.cpp:76). */
@@ -46,25 +40,6 @@ internal class DnsRace {
     val members = HashMap<String, List<String>>()
     var groups = 0
 }
-
-/**
- * bridgeTagFor (generate.cpp): the sing-box inbound a chain bridge [idx] lands on. Pool members bridging
- * into one shared upstream repeat its ingress tag, so a repeat takes the count of the ones before it as a suffix.
- */
-internal fun bridgeTagFor(singIngressTags: List<String>, idx: Int): String {
-    val ingress = singIngressTags[idx]
-    val repeats = (0 until idx).count { singIngressTags[it] == ingress }
-    val tag = "${Tags.BRIDGE_PREFIX}-$ingress"
-    return if (repeats == 0) tag else "$tag-$repeats"
-}
-
-/** coreBridgeConfig (generate.cpp:173-178). */
-internal class BridgeConfig(
-    val needed: Boolean = false,
-    val port: Int = -1,
-    val auth: String = "",
-    val host: String = "127.0.0.1",
-)
 
 /**
  * One resolved hop of a chain: the stored profile's outbound, or a synthetic one the generator created (the socks
@@ -150,6 +125,19 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
     var tunIPv4Cidr: String? = null
     val routeRuleOrigins = ArrayList<RouteRuleOrigin>()
 
+    /**
+     * The validated custom `dns_object` of this build (null for a test build, an empty setting, or generated DNS).
+     * Chains read it to omit dns-ech servers and resolver references the custom object does not define.
+     */
+    var customDnsObject: JsonObject? = null
+
+    /**
+     * The DNS server tag outbound/route domain resolution points at. Usually [Tags.DNS_DIRECT]; when a custom
+     * `dns_object` replaces the DNS section, it is the matching `dns-direct` server in that object or its first
+     * tagged server, and empty when the object declares none (so no resolver reference dangles).
+     */
+    var defaultDnsServerTag: String = Tags.DNS_DIRECT
+
     val failed: Boolean get() = error.isNotEmpty()
 
     /** collectEchQueryName (generate_chain.cpp): records the dns-ech server the hop's ECH resolver needs, if it has one. */
@@ -157,7 +145,4 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
         val resolver = hopEchResolver(hop)
         if (resolver.isNotEmpty()) echResolvers[echResolverTag(resolver)] = resolver
     }
-
-    /** bridgeIngressMismatch (generate.cpp:209-213): no bridges remain. */
-    fun bridgeIngressMismatch(): String = ""
 }

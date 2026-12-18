@@ -1,12 +1,9 @@
 package io.nekohasekai.sagernet.outbound.config
 
 import io.nekohasekai.sagernet.outbound.BuildContext
+import io.nekohasekai.sagernet.outbound.BuildResult
 import io.nekohasekai.sagernet.outbound.Outbound
-import io.nekohasekai.sagernet.outbound.json.JsonArray
-import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
-import io.nekohasekai.sagernet.outbound.types.Custom
-import io.nekohasekai.sagernet.outbound.types.Socks
 
 /** ChainBuildRequest (generate.cpp:1413-1428). */
 internal class ChainRequest(
@@ -50,11 +47,6 @@ internal class HopChainOptions(
     val tailResolvesViaDns: Boolean = false,
 )
 
-/** memberBridges (generate.cpp:1563-1574): no loopback bridges remain without a second core. */
-internal class MemberBridges {
-    val count: Int get() = 0
-}
-
 /** The endpoint types whose switch (the key) opens a TUN device of their own, as the pinned core's options name it. */
 private val SYSTEM_STACK_ENDPOINTS = mapOf(
     "masque" to "system", "masque-client" to "system", "masque-server" to "system", "tailscale" to "system_interface",
@@ -68,15 +60,6 @@ private class ChainScan {
     var hasCustomFullConfig = false
 }
 
-/** socksBridgeInbound (generate.cpp:340-351): the sing-box side of a chain bridge. */
-internal fun socksBridgeInbound(tag: String, bridge: BridgeConfig): JsonObject = jsonObjectOf(
-    "type" to "socks",
-    "tag" to tag,
-    "listen" to bridge.host,
-    "listen_port" to bridge.port,
-    "users" to JsonArray.of(jsonObjectOf("username" to bridge.auth, "password" to bridge.auth)),
-)
-
 /**
  * The hop-list machinery of generate.cpp:1204-1600: the sing-box chain builder and the built-in WARP hop
  * ([warp], resolved for [WarpHop.PROFILE_ID]).
@@ -88,16 +71,21 @@ internal class ChainBuilder(
     private val state: BuildState,
     private val warp: Outbound? = null,
 ) {
-    /** bridgesFor (:1576-1592): no bridges without a second core. */
-    fun bridgesFor(hopIds: List<Long>, tailIntoSing: Boolean = false): MemberBridges = MemberBridges()
-    /** fitsBeforeUpstream (generate.cpp): extra-core and full-config hops never fit. */
-    fun fitsBeforeUpstream(hopIds: List<Long>): Boolean {
-        for (id in hopIds) {
-            val hop = profiles.get(id) ?: return false
-            if (hop.isExtraCore()) return false
-        }
-        return true
+    /**
+     * One Build() per hop per builder: a test batch checks each candidate's hops with IsValid first and
+     * then builds the same profile as each candidate's chain/group proxy again. The cached JSON is a
+     * template; [buildSingboxChain] deep-copies it before setting per-chain tags and detours.
+     */
+    private class CachedBuild(val outbound: Outbound, val result: BuildResult)
+    private val buildCache = HashMap<Long, CachedBuild>()
+
+    private fun buildHop(hop: Hop): BuildResult {
+        buildCache[hop.id]?.takeIf { it.outbound === hop.outbound }?.let { return it.result }
+        val result = hop.outbound.buildChecked(ctx)
+        buildCache[hop.id] = CachedBuild(hop.outbound, result)
+        return result
     }
+
     /** unwrapChain (:1296-1308): the hop ids exit first, i.e. the stored in -> out list reversed. */
     fun unwrapChain(id: Long): List<Long> {
         val outbound = profiles.get(id) ?: return emptyList()
@@ -165,7 +153,7 @@ internal class ChainBuilder(
         if (scanError.isNotEmpty()) return scanError
         if (hops.isEmpty()) return "The profile has no hops"
         for (hop in hops) {
-            val result = hop.outbound.buildChecked(ctx)
+            val result = buildHop(hop)
             if (!result.ok) return result.error
         }
         return ""
@@ -210,7 +198,7 @@ internal class ChainBuilder(
      */
     private fun buildSingboxChain(hops: List<Hop>, opts: HopChainOptions) {
         // Off while a custom DNS object leaves out the dns-ech servers.
-        val echResolverServers = !customDnsObject(ctx, state)
+        val echResolverServers = !customDnsObject(state)
         for (idx in hops.indices) {
             var tag = hopTag(opts.prefix, opts.startSuffix + idx)
             val nextTag = if (idx < hops.size - 1) hopTag(opts.prefix, opts.startSuffix + idx + 1) else ""
@@ -218,12 +206,13 @@ internal class ChainBuilder(
             if (opts.warpWrap && idx == 1) tag = Tags.WARP_BYPASS
             if (opts.markIngress && idx == 0) state.singIngressTags.add(tag)
             val hop = hops[idx]
-            val result = hop.outbound.buildChecked(ctx)
+            val result = buildHop(hop)
             if (!result.ok) {
                 state.error += result.error
                 return
             }
-            val obj = result.json
+            // The cached BuildResult is shared by every use of the hop: never mutate its template JSON.
+            val obj = result.json.copy()
             // A system interface needs a TUN only the VpnService may open; the userspace stack runs the same endpoint.
             if (TypeAccess.asCustom(hop.outbound) != null) SYSTEM_STACK_ENDPOINTS[obj.string("type")]?.let { obj.remove(it) }
             obj["tag"] = tag
@@ -232,11 +221,11 @@ internal class ChainBuilder(
             if (echResolver.isNotEmpty()) {
                 val echTag = echResolverTag(echResolver)
                 state.echResolvers[echTag] = echResolver
-                obj["domain_resolver"] = directDomainResolver(ctx).also { it["server"] = echTag }
+                obj["domain_resolver"] = directDomainResolver(ctx, state.defaultDnsServerTag).also { it["server"] = echTag }
             }
             // Realm reads its STUN resolver off this key only; without it the hosts go through DNS rules (:1356-1358).
-            if (TypeAccess.realmActive(hop.outbound) && !obj.contains("domain_resolver")) {
-                obj["domain_resolver"] = jsonObjectOf("server" to Tags.DNS_DIRECT)
+            if (TypeAccess.realmActive(hop.outbound) && !obj.contains("domain_resolver") && state.defaultDnsServerTag.isNotEmpty()) {
+                obj["domain_resolver"] = jsonObjectOf("server" to state.defaultDnsServerTag)
             }
             val tail = nextTag.isEmpty() && opts.tailDetour.isNotEmpty()
             if (nextTag.isNotEmpty() && opts.link) obj["detour"] = nextTag
@@ -245,8 +234,8 @@ internal class ChainBuilder(
             // A detour gets the server hostname unresolved; endpoints look it up via DNS rules, which end at dns-remote over the proxy.
             val detourResolvesViaDns = if (tail) opts.tailResolvesViaDns
             else nextTag.isNotEmpty() && opts.link && resolvesHostnamesViaDnsRules(hops[idx + 1].outbound)
-            if (detourResolvesViaDns && !hop.outbound.isEndpoint() && !obj.contains("domain_resolver")) {
-                obj["domain_resolver"] = directDomainResolver(ctx)
+            if (detourResolvesViaDns && !hop.outbound.isEndpoint() && !obj.contains("domain_resolver") && state.defaultDnsServerTag.isNotEmpty()) {
+                obj["domain_resolver"] = directDomainResolver(ctx, state.defaultDnsServerTag)
             }
             if (hop.outbound.isEndpoint()) state.endpoints.add(obj) else state.outbounds.add(obj)
         }

@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.coui.ui
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +23,7 @@ import io.github.suqi8.coui.kmp.preference.CheckboxPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.test.ServiceCatalog
+import io.nekohasekai.sagernet.coui.state.ServiceCatalogCache
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.ui.test.CompoundPlan
@@ -50,11 +50,12 @@ fun CompoundTestPlanDialog(
     }
     var services by remember { mutableStateOf(SettingsRegistry.COMPOUND_TEST_SERVICES.read(store)) }
     var chosen by remember { mutableStateOf(SettingsRegistry.COMPOUND_TEST_SERVICE_IDS.read(store)) }
-    var catalog by remember { mutableStateOf(ServiceCatalog.saved()) }
+    var catalog by remember { mutableStateOf(ServiceCatalogCache.cached()) }
+    var catalogError by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        if (catalog == null) catalog = withContext(Dispatchers.IO) { ServiceCheckSelector.described() }
+        if (catalog == null) catalog = ServiceCatalogCache.load()
     }
 
     fun chosenNames(): List<String> {
@@ -94,6 +95,15 @@ fun CompoundTestPlanDialog(
                     color = COUITheme.colorScheme.labelSecondary,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
+                val problem = catalogError
+                if (problem != null) {
+                    Text(
+                        text = problem,
+                        style = COUITheme.textStyles.bodyS,
+                        color = COUITheme.colorScheme.red,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
                 CheckboxPreference(
                     title = stringResource(R.string.test_panel_kind_url),
                     checked = url,
@@ -126,14 +136,12 @@ fun CompoundTestPlanDialog(
                             picking = true
                         } else {
                             scope.launch {
-                                val loaded = withContext(Dispatchers.IO) { ServiceCheckSelector.described() }
+                                val loaded = ServiceCatalogCache.load(force = true)
+                                    ?: withContext(Dispatchers.IO) { ServiceCheckSelector.described() }
                                 if (loaded == null || loaded.checks.isEmpty()) {
-                                    Toast.makeText(
-                                        context,
-                                        R.string.service_check_services_unknown,
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
+                                    catalogError = context.getString(R.string.service_check_services_unknown)
                                 } else {
+                                    catalogError = null
                                     catalog = loaded
                                     picking = true
                                 }

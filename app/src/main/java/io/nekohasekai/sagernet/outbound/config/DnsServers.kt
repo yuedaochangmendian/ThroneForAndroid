@@ -6,14 +6,77 @@ import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.vtr
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.QtStrings
+import io.nekohasekai.sagernet.outbound.json.JsonArray
+import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.link.Hosts
 import java.security.MessageDigest
 
 /** directDomainResolver (generate.cpp:788-790). */
-internal fun directDomainResolver(ctx: BuildContext): JsonObject =
-    jsonObjectOf("server" to Tags.DNS_DIRECT, "strategy" to ctx.directDomainStrategy())
+internal fun directDomainResolver(ctx: BuildContext, server: String = Tags.DNS_DIRECT): JsonObject =
+    jsonObjectOf("server" to server, "strategy" to ctx.directDomainStrategy())
+
+/** Result of validating a custom `dns_object`: blank text is a fallback to generated DNS (dns null, error ""). */
+internal class CustomDnsObject(val dns: JsonObject? = null, val error: String = "")
+
+/**
+ * Validates the raw custom `dns_object` at generation time: an empty string falls back to the
+ * generated DNS section, while malformed/incomplete objects fail explicitly instead of silently
+ * dropping servers or leaving a dangling resolver. Every server needs a non-empty type and tag,
+ * tags are unique, and address-based transports need a server address.
+ */
+internal fun parseCustomDnsObject(text: String): CustomDnsObject {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return CustomDnsObject()
+    val parsed = JsonInput.parse(trimmed)
+    val root = parsed.value as? JsonObject
+    if (parsed.error != 0 || root == null) {
+        return CustomDnsObject(error = "dns_object is not a valid JSON object")
+    }
+    val serversValue = root["servers"]
+    if (serversValue !is JsonArray) {
+        return CustomDnsObject(error = "dns_object.servers must be a JSON array")
+    }
+    val tags = HashSet<String>()
+    for ((index, value) in serversValue.withIndex()) {
+        val server = value as? JsonObject
+            ?: return CustomDnsObject(error = "dns_object.servers[$index] must be a JSON object")
+        val type = server.string("type").trim()
+        if (type.isEmpty()) {
+            return CustomDnsObject(error = "dns_object.servers[$index] has no type")
+        }
+        val tag = server.string("tag").trim()
+        if (tag.isEmpty()) {
+            return CustomDnsObject(error = "dns_object.servers[$index] has no tag")
+        }
+        if (!tags.add(tag)) {
+            return CustomDnsObject(error = "dns_object has duplicate server tag \"$tag\"")
+        }
+        if (type in ADDRESS_DNS_SERVER_TYPES && server.string("server").trim().isEmpty()) {
+            return CustomDnsObject(error = "dns_object.servers[$index] ($type) has no server")
+        }
+    }
+    return CustomDnsObject(root)
+}
+
+private val ADDRESS_DNS_SERVER_TYPES = setOf("udp", "tcp", "tls", "quic", "https", "h3")
+
+/**
+ * The server tag a validated custom `dns_object` provides for outbound/route domain resolution: its `dns-direct`
+ * server when present, else its first tagged server, else empty when it declares no servers.
+ */
+internal fun customDnsServerTag(dns: JsonObject): String {
+    val servers = dns["servers"] as? JsonArray ?: return ""
+    var first = ""
+    for (entry in servers) {
+        val tag = (entry as? JsonObject)?.string("tag").orEmpty().trim()
+        if (tag.isEmpty()) continue
+        if (tag == Tags.DNS_DIRECT) return tag
+        if (first.isEmpty()) first = tag
+    }
+    return first
+}
 
 /** echResolverTag (generate_dns.cpp): named after the resolver, not numbered, so hops of chains built apart that share one name one server. */
 internal fun echResolverTag(resolver: String): String {
@@ -22,8 +85,8 @@ internal fun echResolverTag(resolver: String): String {
     return "${Tags.DNS_ECH_PREFIX}-$hex"
 }
 
-/** customDnsObject (generate_dns.cpp): the user's DNS object stands in for the whole section, so none of the servers hops name exist (run builds only). */
-internal fun customDnsObject(ctx: BuildContext, state: BuildState): Boolean = !state.forTest && !ctx.routeOwnsDns && ctx.useDnsObject
+/** customDnsObject (generate_dns.cpp): a validated custom DNS object stands in for the whole section (run builds only). */
+internal fun customDnsObject(state: BuildState): Boolean = state.customDnsObject != null
 
 /** echResolverServer (generate_dns.cpp). */
 internal fun echResolverServer(tag: String, resolver: String, forTest: Boolean): JsonObject =
@@ -283,29 +346,6 @@ object DnsServers {
         if (path.isNotEmpty()) res["path"] = path
         return res
     }
-
-    private val KNOWN_DOH = mapOf(
-        // Google
-        "8.8.8.8" to "https://8.8.8.8/dns-query",
-        "8.8.4.4" to "https://8.8.4.4/dns-query",
-        // Cloudflare
-        "1.1.1.1" to "https://1.1.1.1/dns-query",
-        "1.0.0.1" to "https://1.0.0.1/dns-query",
-        "1.1.1.2" to "https://1.1.1.2/dns-query",
-        "1.0.0.2" to "https://1.0.0.2/dns-query",
-        "1.1.1.3" to "https://1.1.1.3/dns-query",
-        "1.0.0.3" to "https://1.0.0.3/dns-query",
-        // Quad9
-        "9.9.9.9" to "https://9.9.9.9/dns-query",
-        "149.112.112.112" to "https://149.112.112.112/dns-query",
-        // AdGuard
-        "94.140.14.14" to "https://94.140.14.14/dns-query",
-        "94.140.15.15" to "https://94.140.15.15/dns-query",
-    )
-
-    /** upgradeUdpDnsToDoH: a known resolver keeps its address, anything else becomes Google's DoH. */
-    @JvmStatic
-    fun upgradeUdpDnsToDoH(server: String): String = KNOWN_DOH[server] ?: "https://8.8.8.8/dns-query"
 }
 
 /** PredefinedDNSEntry (generate.h:72-76). */

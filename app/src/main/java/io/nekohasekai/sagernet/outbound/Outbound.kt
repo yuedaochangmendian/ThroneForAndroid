@@ -229,7 +229,6 @@ abstract class Outbound(@JvmField var type: String) {
     open fun getMux(): Multiplex = Multiplex()
     open fun isEndpoint(): Boolean = false
     open fun supportsCredentialStrip(): Boolean = false
-    open fun stripCredentials() {}
 
 
     /** Base validate's server checks: types without a server of their own, and inputs (port ranges, realm, server lists) that supply it. */

@@ -35,16 +35,17 @@ class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interface? = 
 
     override fun close() {
         var closeError: Throwable? = null
+        // Stop the traffic looper before closing the box: its final collect() reads the core's stats,
+        // and it must not poll a closing box concurrently.
+        val currentLooper = looper
+        looper = null
         try {
-            super.close()
+            runBlocking { currentLooper?.stop() }
         } catch (error: Throwable) {
             closeError = error
         }
         try {
-            runBlocking {
-                looper?.stop()
-                looper = null
-            }
+            super.close()
         } catch (error: Throwable) {
             if (closeError == null) {
                 closeError = error

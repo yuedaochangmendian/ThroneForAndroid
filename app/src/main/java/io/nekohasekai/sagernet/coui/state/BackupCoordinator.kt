@@ -1,12 +1,10 @@
 package io.nekohasekai.sagernet.coui.state
 
 import android.content.Context
-import android.content.Intent
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.database.backup.ThrBackup
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.app
-import io.nekohasekai.sagernet.ktx.launchCustomTab
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.R
@@ -79,22 +77,6 @@ object BackupCoordinator {
     fun restoredWithWarnings(context: Context, complete: String, warnings: List<String>): String =
         complete + if (warnings.isEmpty()) "" else
             "\n\n" + warnings.joinToString("\n") { "• $it" }
-
-    /**
-     * Opens the release/help page in a Custom Tab when available, else an implicit browser intent;
-     * returns false when no browser could be found.
-     */
-    fun openExternalPage(context: Context, url: String): Boolean = try {
-        context.launchCustomTab(url)
-        true
-    } catch (_: Exception) {
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-            true
-        } catch (_: Exception) {
-            false
-        }
-    }
 
     /** Mirrors MainActivity.applyHideFromRecentApps for the settings row. */
     fun applyHideFromRecentApps(context: Context, hide: Boolean) {

@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,13 +66,30 @@ fun RouteProfilesPage(
     val context = LocalContext.current
     val serviceState = rememberServiceState()
     val scope = rememberCoroutineScope()
-    val profiles = remember(dataVersion, draftsRevision) { RouteManager.usable() }
-    val currentId = remember(dataVersion, draftsRevision) { DataStore.currentRouteId }
+    var profiles by remember { mutableStateOf<List<RouteProfile>>(emptyList()) }
+    var currentId by remember { mutableLongStateOf(-1L) }
+    var loaded by remember { mutableStateOf(false) }
+    var refreshKey by remember { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
     var deleteTarget by remember { mutableStateOf<RouteProfile?>(null) }
     var busy by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(dataVersion, draftsRevision, refreshKey) {
+        val result = withContext(Dispatchers.IO) {
+            runCatching { RouteManager.usable() to DataStore.currentRouteId }
+        }
+        result.onSuccess { (list, current) ->
+            profiles = list
+            currentId = current
+            loaded = true
+        }.onFailure { e ->
+            Logs.w(e)
+            error = e.message ?: e.toString()
+            loaded = true
+        }
+    }
 
     LaunchedEffect(error) {
         val message = error ?: return@LaunchedEffect
@@ -155,7 +174,11 @@ fun RouteProfilesPage(
                                 try {
                                     val deleted = withContext(Dispatchers.IO) { RouteManager.delete(target.id) }
                                     busy = false
-                                    if (!deleted) error = context.getString(R.string.route_delete_last)
+                                    if (!deleted) {
+                                        error = context.getString(R.string.route_delete_last)
+                                    } else {
+                                        refreshKey++
+                                    }
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -172,6 +195,18 @@ fun RouteProfilesPage(
         },
     ) {
         item(key = "cat") { PreferenceCategory(title = stringResource(R.string.route_profile)) }
+        if (!loaded) {
+            item(key = "loading") {
+                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                    CardListGroup {
+                        item(key = "loading-row") {
+                            io.github.suqi8.coui.kmp.basic.BasicComponent(title = stringResource(R.string.coui_loading))
+                        }
+                    }
+                }
+            }
+            return@CouiPage
+        }
         item(key = "list") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {

@@ -15,7 +15,6 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.bg.CoreForeground
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
-import io.nekohasekai.sagernet.utils.PlatformNotifications
 import kotlinx.coroutines.delay
 
 /** The progress notification of a running session ("<kind> · <scope>", n / N, Stop), shown through [CoreForeground]. */
@@ -26,10 +25,6 @@ internal class TestNotification(private val session: TestSession) {
 
     @Volatile
     var scope: String = session.spec.scopeLabel
-
-    /** The geo asset download in flight, empty when none. */
-    @Volatile
-    private var assetLine = ""
 
     private var receiver: BroadcastReceiver? = null
 
@@ -51,11 +46,6 @@ internal class TestNotification(private val session: TestSession) {
         dirty = true
     }
 
-    fun asset(line: String) {
-        assetLine = line
-        dirty = true
-    }
-
     /** Posts the latest state at most once per [REFRESH_MS] until cancelled. */
     suspend fun refreshLoop() {
         while (true) {
@@ -67,7 +57,7 @@ internal class TestNotification(private val session: TestSession) {
     }
 
     /** Ends the progress. */
-    fun finish(assetProblems: Collection<String>) {
+    fun finish() {
         receiver?.let { runCatching { app.unregisterReceiver(it) } }
         receiver = null
         CoreForeground.release(REASON)
@@ -91,7 +81,7 @@ internal class TestNotification(private val session: TestSession) {
         val total = session.total
         val done = session.doneCount.coerceAtMost(total)
         val progress = if (total <= 0) "" else app.getString(R.string.test_engine_progress_counts, done, total, session.okCount, session.failedCount)
-        val text = listOf(assetLine, progress).filter { it.isNotEmpty() }.joinToString("\n")
+        val text = progress
         val stop = PendingIntent.getBroadcast(
             app, 0, Intent(ACTION_STOP).setPackage(app.packageName),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

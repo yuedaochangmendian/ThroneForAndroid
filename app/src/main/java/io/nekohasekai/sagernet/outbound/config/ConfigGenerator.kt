@@ -12,6 +12,7 @@ import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.types.Chain
+import io.nekohasekai.sagernet.outbound.types.customFullConfigJsonError
 import io.nekohasekai.sagernet.route.OutboundIds
 import io.nekohasekai.sagernet.route.RouteProfile
 import io.nekohasekai.sagernet.route.RouteRule
@@ -68,7 +69,10 @@ class ConfigGenerator @JvmOverloads constructor(
         // A custom full config is the whole core config (:2320-2350), never wrapped in WARP.
         val custom = TypeAccess.asCustom(profile)
         if (custom != null && custom.isFullConfig()) {
-            val core = custom.build(buildContext).json
+            customFullConfigJsonError(custom.config).takeIf { it.isNotEmpty() }?.let {
+                return GeneratedConfig.failure(it)
+            }
+            val core = custom.configObject()
             if (core.isEmpty()) return GeneratedConfig.failure("Custom full config is not a valid JSON object")
             return GeneratedConfig(
                 coreConfig = core.toCompact(),
@@ -85,6 +89,14 @@ class ConfigGenerator @JvmOverloads constructor(
             ?: return GeneratedConfig.failure("Routing profile does not exist, try resetting the route profile in Routing Settings")
 
         val state = BuildState(forTest = false, ports)
+        if (!buildContext.routeOwnsDns && buildContext.useDnsObject) {
+            val parsedDns = parseCustomDnsObject(settings.dnsObject)
+            if (parsedDns.error.isNotEmpty()) return GeneratedConfig.failure(parsedDns.error)
+            parsedDns.dns?.let { dns ->
+                state.customDnsObject = dns
+                state.defaultDnsServerTag = customDnsServerTag(dns)
+            }
+        }
         val chains = ChainBuilder(reads, buildContext, state, ExitHop.outbound(settings))
         val landing = landingProxyId
         val front = frontProxyId
@@ -96,6 +108,7 @@ class ConfigGenerator @JvmOverloads constructor(
         buildNtpSection(state)
         buildCertificateSection(state)
         buildInboundSection(state)
+        if (state.failed) return GeneratedConfig.failure(state.error)
         val origin = HopOrigin(profile, listOf(ChainGroup(groupName, landing, front)))
         buildOutboundsSection(state, chains, reads, profile, profileId, groupId, landing, front, origin)
         if (state.failed) return GeneratedConfig.failure(state.error)
@@ -163,8 +176,12 @@ class ConfigGenerator @JvmOverloads constructor(
         pre.outboundMap[OutboundIds.WARP_BYPASS] = if (ExitHop.wraps(settings)) Tags.WARP_BYPASS else Tags.PROXY
 
         // Route outbounds (:580-618), each profile once (D12): a chain takes as many suffixes as it has hops.
+        // A positive default_outbound_id is a profile too: build its route chain and name its tag in route.final.
+        val routeOutboundIds = LinkedHashSet<Long>()
+        routeOutboundIds.addAll(route.usedOutboundIds())
+        if (route.default_outbound_id > 0) routeOutboundIds.add(route.default_outbound_id)
         var suffix = 0
-        for (id in route.usedOutboundIds()) {
+        for (id in routeOutboundIds) {
             if (id < 0) continue
             val needed = reads.get(id)
             if (needed == null) {
@@ -235,11 +252,6 @@ class ConfigGenerator @JvmOverloads constructor(
                 val server = if (entry.outbound == OutboundIds.DIRECT) Tags.DNS_DIRECT else Tags.DNS_REMOTE
                 pre.conditionalDns.add(Triple(server, entry.conditions, selectors))
             }
-        }
-
-        for (id in linkedSetOf(frontProxyId, landingProxyId)) {
-            if (id <= 0) continue
-            val groupProxy = reads.get(id) ?: continue
         }
 
         parseSelectorList(route.directIps()) { prefix, value -> if (prefix == "ip:") pre.directIpCidrs.add(value) }
@@ -329,21 +341,6 @@ class ConfigGenerator @JvmOverloads constructor(
         val lease = ports ?: PortLease()
         try {
             return buildTestLeased(candidates, lease)
-        } finally {
-            if (ports == null) lease.close()
-        }
-    }
-
-    /**
-     * The scan probe box of BuildScanTestConfig (generate_test.cpp): candidates built under `scan-<n>` without the
-     * candidate check, since the scan validated its base once; a failed build fails the whole box. Group hops come only
-     * from [ProfileProvider.groupOf], which the scan's synthetic clones do not have.
-     */
-    @JvmOverloads
-    fun buildScanTest(candidates: List<TestCandidate>, ports: PortLease? = null): GeneratedConfig {
-        val lease = ports ?: PortLease()
-        try {
-            return buildTestLeased(candidates, lease, TestBuildOptions(chainPrefix = "scan", validate = false))
         } finally {
             if (ports == null) lease.close()
         }
@@ -466,6 +463,11 @@ class ConfigGenerator @JvmOverloads constructor(
             }
             val customCandidate = TypeAccess.asCustom(outbound)
             if (customCandidate != null && customCandidate.isFullConfig()) {
+                val error = customFullConfigJsonError(customCandidate.config)
+                if (error.isNotEmpty()) {
+                    skipped[id] = error
+                    continue
+                }
                 // Passed through as its own config with the inbounds emptied (:2606-2612).
                 val obj = customCandidate.configObject()
                 obj["inbounds"] = JsonArray()
@@ -507,15 +509,13 @@ class ConfigGenerator @JvmOverloads constructor(
         state.outbounds.add(jsonObjectOf("type" to "direct", "tag" to Tags.DIRECT))
         state.coreConfig["outbounds"] = state.outbounds
         state.coreConfig["endpoints"] = state.endpoints
-        val mismatch = state.bridgeIngressMismatch()
-        if (mismatch.isNotEmpty()) return GeneratedConfig.failure(mismatch)
         val inbounds = JsonArray()
         val routeRules = JsonArray()
         // There is no route.final here, so an unrouted bridge would exit through the batch's first outbound.
         // A running tun owns the OS resolver, so the sidecar resolves against the probe box's dns-direct instead.
         val route = jsonObjectOf(
             "auto_detect_interface" to true,
-            "default_domain_resolver" to directDomainResolver(ctx),
+            "default_domain_resolver" to directDomainResolver(ctx, state.defaultDnsServerTag),
         )
         if (routeRules.isNotEmpty()) route["rules"] = routeRules
         state.coreConfig["route"] = route
@@ -593,8 +593,80 @@ class ConfigGenerator @JvmOverloads constructor(
             inbounds.add(mixed)
         }
         if (settings.vpnMode) inbounds.add(buildTunInbound(state))
-        for (item in JsonInput.parseObject(settings.customInboundJson).array("inbounds")) inbounds.add(item)
+        appendCustomInbounds(state, inbounds)
+        if (state.failed) return
         state.coreConfig["inbounds"] = inbounds
+    }
+
+    /** Validates the custom_inbound JSON before appending its inbounds: JSON shape, type, unique tags and listen endpoints. */
+    private fun appendCustomInbounds(state: BuildState, inbounds: JsonArray) {
+        val text = settings.customInboundJson.trim()
+        if (text.isEmpty()) return
+        val parsed = JsonInput.parse(text)
+        if (parsed.error != 0) {
+            state.error = "custom_inbound is not valid JSON"
+            return
+        }
+        val root = parsed.value as? JsonObject
+        if (root == null) {
+            state.error = "custom_inbound must be a JSON object"
+            return
+        }
+        val raw = root["inbounds"] ?: return
+        if (raw !is JsonArray) {
+            state.error = "custom_inbound.inbounds must be a list"
+            return
+        }
+        val usedTags = HashSet<String>()
+        val usedEndpoints = HashSet<String>()
+        fun endpointKey(obj: JsonObject): String {
+            if (!obj.contains("listen_port") || !obj.isNumber("listen_port")) return ""
+            val port = obj.int("listen_port")
+            if (port <= 0 || port > 65535) return ""
+            val listen = obj.string("listen").ifEmpty { "::" }
+            return "$listen:$port"
+        }
+        for (existing in inbounds) {
+            val e = existing as? JsonObject ?: continue
+            e.string("tag").takeIf { it.isNotEmpty() }?.let(usedTags::add)
+            endpointKey(e).takeIf { it.isNotEmpty() }?.let(usedEndpoints::add)
+        }
+        for (item in raw) {
+            if (item !is JsonObject) {
+                state.error = "custom_inbound entries must be JSON objects"
+                return
+            }
+            val type = item.string("type").trim()
+            if (type.isEmpty()) {
+                state.error = "custom_inbound inbound has no type"
+                return
+            }
+            val label = item.string("tag").ifEmpty { type }
+            val tag = item.string("tag")
+            if (tag.isNotEmpty() && !usedTags.add(tag)) {
+                state.error = "Duplicate inbound tag \"$tag\" in custom_inbound"
+                return
+            }
+            if (item.contains("listen_port")) {
+                if (!item.isNumber("listen_port")) {
+                    state.error = "custom_inbound inbound \"$label\" has an invalid listen_port"
+                    return
+                }
+                val port = item.int("listen_port")
+                if (port < 0 || port > 65535) {
+                    state.error = "custom_inbound inbound \"$label\" has an invalid listen_port"
+                    return
+                }
+                if (port > 0) {
+                    val key = endpointKey(item)
+                    if (key.isNotEmpty() && !usedEndpoints.add(key)) {
+                        state.error = "Duplicate inbound listen address $key in custom_inbound"
+                        return
+                    }
+                }
+            }
+        }
+        for (item in raw) inbounds.add(item)
     }
 
     /**
@@ -724,7 +796,6 @@ class ConfigGenerator @JvmOverloads constructor(
 
         var routeSuffix = 0
         val routeGroups = state.prerequisites.routeOutboundGroups
-        var fullConfigPortIdx = 0
         for (routeGroup in routeGroups) {
             // missingHopError asks the started profile's group first, then the others, among them this outbound's own.
             val routeOrigin = routeGroup.group?.let { HopOrigin(origin.profile, origin.groups + it) } ?: origin
@@ -739,12 +810,6 @@ class ConfigGenerator @JvmOverloads constructor(
             routeSuffix += hopIds.size
         }
 
-        // The chain bridges of the main and the route chains alike, hence after every chain.
-        val mismatch = state.bridgeIngressMismatch()
-        if (mismatch.isNotEmpty()) {
-            state.error = mismatch
-            return
-        }
         val inbounds = state.coreConfig.array("inbounds")
         state.coreConfig["inbounds"] = inbounds
 
@@ -777,8 +842,8 @@ class ConfigGenerator @JvmOverloads constructor(
      * values in [settings] are RouteDns::Current's; a routing profile with its own DNS also overrides the DNS object.
      */
     private fun buildDnsSection(state: BuildState, useDnsObj: Boolean) {
-        if (useDnsObj && customDnsObject(buildContext, state)) {
-            val dns = JsonInput.parseObject(settings.dnsObject)
+        if (useDnsObj && customDnsObject(state)) {
+            val dns = state.customDnsObject!!.copy()
             if (settings.deferRuleSets && dns.isArray("rules")) {
                 // As in appendDnsRoutingRules; a whole rule goes, since dropping only its rule_set would widen it.
                 val rules = JsonArray()
@@ -946,7 +1011,10 @@ class ConfigGenerator @JvmOverloads constructor(
     }
 
     // The desktop never stores a malformed duration (dialog_manage_routes.cpp:230-237) and the core rejects one.
-    private fun validDuration(text: String): String = QtStrings.trimmed(text).takeIf { isValidDuration(it) } ?: ""
+    private fun validDuration(text: String): String {
+        val t = QtStrings.trimmed(text)
+        return if (t.isEmpty() || !isValidDuration(t)) "" else t
+    }
 
     /**
      * appendDnsRoutingRules (:386-399): one rule-set rule and one inline rule that always carries all four keys, both
@@ -1040,11 +1108,6 @@ class ConfigGenerator @JvmOverloads constructor(
         val sourceIndexes = ArrayList<Int>()
         val profileRules = getRouteRules(state, route, sourceIndexes)
         if (state.failed) return
-        val mismatch = state.bridgeIngressMismatch()
-        if (mismatch.isNotEmpty()) {
-            state.error = mismatch
-            return
-        }
         val rules = JsonArray()
         val origins = state.routeRuleOrigins
         fun append(rule: JsonObject, kind: RouteRuleOriginKind, name: String = "") {
@@ -1082,9 +1145,15 @@ class ConfigGenerator @JvmOverloads constructor(
         val routeObj = JsonObject()
         routeObj["rules"] = rules
         routeObj["rule_set"] = buildRuleSetArray(state)
-        routeObj["final"] = finalTag
+        routeObj["final"] = if (defaultOutbound > 0) {
+            state.prerequisites.outboundMap[defaultOutbound] ?: OutboundIds.toName(defaultOutbound)
+        } else {
+            finalTag
+        }
         if (settings.trafficStats) routeObj["find_process"] = true
-        routeObj["default_domain_resolver"] = directDomainResolver(buildContext)
+        if (state.defaultDnsServerTag.isNotEmpty()) {
+            routeObj["default_domain_resolver"] = directDomainResolver(buildContext, state.defaultDnsServerTag)
+        }
         if (settings.vpnMode) routeObj["auto_detect_interface"] = true
         state.coreConfig["route"] = routeObj
     }
@@ -1267,7 +1336,10 @@ class ConfigGenerator @JvmOverloads constructor(
 
         /** IsValidDuration (generate.cpp): the sing-box duration grammar ([Validation.duration]), not negative, e.g. `1m30s`. */
         @JvmStatic
-        fun isValidDuration(text: String): Boolean = Validation.duration(text, Validation.DurationRule(Empty.Required)).isEmpty()
+        fun isValidDuration(text: String): Boolean {
+            if (QtStrings.trimmed(text).isEmpty()) return false
+            return Validation.duration(text, Validation.DurationRule(Empty.Required)).isEmpty()
+        }
     }
 }
 

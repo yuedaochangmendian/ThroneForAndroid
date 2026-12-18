@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.root
 
+import android.annotation.SuppressLint
 import io.throneproj.mobile.Mobile
 import kotlin.system.exitProcess
 
@@ -10,6 +11,7 @@ import kotlin.system.exitProcess
  */
 object RootHelper {
     @JvmStatic
+    @SuppressLint("UnsafeDynamicallyLoadedCode") // app_process helper loads the APK's own libthrone.so by path
     fun main(args: Array<String>) {
         if (args.size < 3) {
             System.err.println("usage: RootHelper <libthrone.so> <auto_redirect|ebpf> <arg>")

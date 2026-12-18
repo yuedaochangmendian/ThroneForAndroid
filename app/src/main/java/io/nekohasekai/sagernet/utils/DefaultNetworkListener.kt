@@ -64,7 +64,7 @@ object DefaultNetworkListener {
                 unregister()
             }
 
-            is NetworkMessage.Put -> {
+            is NetworkMessage.Put -> if (listeners.isNotEmpty()) {
                 // Diagnostics: network event timeline for night / airplane mode (compare with Go UpdateDefaultInterface)
                 // elapsed covers every listener, which run synchronously (the Unconfined actor runs on the callback thread)
                 val start = SystemClock.elapsedRealtime()
@@ -74,7 +74,7 @@ object DefaultNetworkListener {
                 listeners.values.forEach { it(network) }
                 Logs.i("DefaultNetworkListener Put network=${message.network} listeners=${listeners.size} elapsed=${SystemClock.elapsedRealtime() - start}ms thread=${Thread.currentThread().name}")
             }
-            is NetworkMessage.Update -> if (network == message.network) {
+            is NetworkMessage.Update -> if (listeners.isNotEmpty() && network == message.network) {
                 // This event storms (onCapabilitiesChanged) while switching networks or on a flaky signal: debug level
                 val start = SystemClock.elapsedRealtime()
                 listeners.values.forEach {
@@ -84,7 +84,11 @@ object DefaultNetworkListener {
                 }
                 Logs.d("DefaultNetworkListener Update network=${message.network} listeners=${listeners.size} elapsed=${SystemClock.elapsedRealtime() - start}ms thread=${Thread.currentThread().name}")
             }
-            is NetworkMessage.Lost -> if (network == message.network) {
+            is NetworkMessage.Lost -> if (listeners.isNotEmpty() && network == message.network) {
+                // Only the network currently held as default is cleared. The network stack may still abort
+                // sockets on the old default (upstream "use of closed network connection" / "software caused
+                // connection abort"); those come from the OS loss, while Core's reset path is serialized on
+                // BaseService's coreDispatcher so it cannot race box close.
                 val start = SystemClock.elapsedRealtime()
                 network = null
                 listeners.values.forEach { it(null) }

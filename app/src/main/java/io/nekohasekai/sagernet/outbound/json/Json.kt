@@ -55,7 +55,6 @@ class JsonObject : Iterable<Map.Entry<String, Any>> {
     fun string(key: String): String = JsonValues.toStringValue(map[key])
     fun int(key: String): Int = JsonValues.toInt(map[key])
     fun integer(key: String): Long = JsonValues.toInteger(map[key])
-    fun double(key: String): Double = JsonValues.toDouble(map[key])
     fun bool(key: String): Boolean = JsonValues.toBool(map[key])
     fun obj(key: String): JsonObject = map[key] as? JsonObject ?: JsonObject()
     fun array(key: String): JsonArray = map[key] as? JsonArray ?: JsonArray()

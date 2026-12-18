@@ -1405,10 +1405,5 @@ object Validation {
         @JvmOverloads
         fun list(split: Split, item: Rule?, empty: Empty = Empty.Allowed, echoItem: Boolean = true): Rule =
             { Validation.eachItem(it, split, item, empty, echoItem) }
-
-        @JvmStatic
-        fun allOf(vararg rules: Rule?): Rule = { text ->
-            rules.firstNotNullOfOrNull { rule -> rule?.invoke(text)?.takeIf { it.isNotEmpty() } } ?: ""
-        }
     }
 }

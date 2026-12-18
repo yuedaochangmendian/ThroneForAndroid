@@ -61,11 +61,15 @@ import io.nekohasekai.sagernet.coui.ui.isWideWindow
 import io.nekohasekai.sagernet.coui.ui.RuleSetPickerDialog
 import io.nekohasekai.sagernet.coui.ui.StoreSettingRow
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.RouteDnsSettings
 import io.nekohasekai.sagernet.database.RouteManager
+import io.nekohasekai.sagernet.group.RemoteRouteUpdater
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.matsuri.proxy.PreferenceBindingManager
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.outbound.config.DnsServers
 import io.nekohasekai.sagernet.route.OutboundIds
+import io.nekohasekai.sagernet.route.RouteDns
 import io.nekohasekai.sagernet.route.RouteProfile
 import io.nekohasekai.sagernet.route.RouteRule
 import io.nekohasekai.sagernet.route.RuleEnv
@@ -79,6 +83,7 @@ import io.nekohasekai.sagernet.ui.route.RouteTexts
 import io.nekohasekai.sagernet.ui.route.RuleSetLabels
 import io.nekohasekai.sagernet.utils.PackageCache
 import io.nekohasekai.sagernet.utils.WifiStateAccess
+import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
 import java.util.concurrent.atomic.AtomicBoolean
@@ -196,6 +201,9 @@ private class LoadedDraft(
     val appLabels: Map<String, String>,
     val catalog: RuleSetCatalog,
 )
+
+/** The route DNS text field being edited. */
+private enum class RouteDnsField { Remote, Direct }
 
 private fun loadRouteDraft(context: Context, routeId: Long): LoadedDraft? {
     val profile = if (routeId > 0L) RouteManager.get(routeId) else RouteProfile()
@@ -378,6 +386,13 @@ fun RouteEditPage(
     var confirmClose by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var ruleIssues by remember { mutableStateOf<Map<Int, List<RuleIssue>>>(emptyMap()) }
+    var currentName by remember { mutableStateOf<String?>(null) }
+    var globalDns by remember { mutableStateOf<RouteDns?>(null) }
+    var dnsFieldEdit by remember { mutableStateOf<RouteDnsField?>(null) }
+    var remoteUrlEdit by remember { mutableStateOf(false) }
+    var confirmFetch by remember { mutableStateOf(false) }
+    var fetching by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) { onDispose { disposed.set(true) } }
 
@@ -441,12 +456,30 @@ fun RouteEditPage(
         // RouteProfile.copy() deep-copies every rule; validate and save that snapshot so edits made while
         // the IO pass is running cannot race with the loop or bypass validation.
         val snapshot = p.copy()
+        if (snapshot.is_remote) snapshot.remote_url = snapshot.remote_url.trim()
+        if (snapshot.custom_dns && snapshot.dns == null) snapshot.dns = RouteDns()
+        snapshot.dns = snapshot.dns?.let {
+            it.copy(
+                remoteDns = DnsServers.normalizeDnsAddressList(it.remoteDns),
+                directDns = DnsServers.normalizeDnsAddressList(it.directDns),
+            )
+        }
         scope.launch {
             try {
                 val errors = withContext(Dispatchers.IO) {
                     val found = ArrayList<String>()
                     val nameProblem = Validation.required(snapshot.name)
                     if (nameProblem.isNotEmpty()) found.add("${context.getString(R.string.route_profile_name)}: $nameProblem")
+                    if (snapshot.is_remote) {
+                        val urlProblem = Validation.url(snapshot.remote_url, listOf("http", "https"), Empty.Required)
+                        if (urlProblem.isNotEmpty()) {
+                            found.add("${context.getString(R.string.route_profile_url)}: $urlProblem")
+                        }
+                    }
+                    if (snapshot.custom_dns) {
+                        val dnsProblem = (snapshot.dns ?: RouteDns()).problem()
+                        if (dnsProblem.isNotEmpty()) found.add(dnsProblem)
+                    }
                     val env = RuleEnv(catalog, RuleEnv.storedProfiles())
                     for (rule in snapshot.rules) {
                         if (rule.type == RuleType.ENDPOINT_PREFERRED_BY.id) continue
@@ -512,6 +545,82 @@ fun RouteEditPage(
         }
     }
 
+    fun currentDns(): RouteDns = profile?.dns ?: globalDns ?: RouteDns()
+
+    fun updateDns(change: (RouteDns) -> RouteDns) {
+        val p = profile ?: return
+        p.dns = change(p.dns ?: globalDns ?: RouteDns())
+        changed()
+    }
+
+    fun doFetchRemote() {
+        val p = profile ?: return
+        if (saving || fetching || disposed.get()) return
+        fetching = true
+        val copy = p.copy()
+        scope.launch {
+            try {
+                val warnings = ArrayList<String>()
+                val error = withContext(Dispatchers.IO) { RemoteRouteUpdater.fetchInto(copy, warnings) }
+                if (disposed.get()) {
+                    fetching = false
+                    return@launch
+                }
+                if (error != null) {
+                    fetching = false
+                    errorText = context.getString(R.string.route_profile_fetch_failed, error)
+                    return@launch
+                }
+                val packages = copy.rules.flatMap { rule ->
+                    rule.package_name.filter { it != RouteRule.UNKNOWN_PACKAGE }
+                }.distinct()
+                val resolved = withContext(Dispatchers.IO) {
+                    val labels = if (packages.isEmpty()) emptyMap() else {
+                        val cache = PackageCache.snapshot()
+                        packages.associateWith { cache.loadLabel(it) }
+                    }
+                    RouteServers.list() to labels
+                }
+                p.rules = copy.rules
+                p.default_outbound_id = copy.default_outbound_id
+                p.remote_last_update = copy.remote_last_update
+                if (p.name.isBlank()) p.name = copy.name
+                servers = resolved.first.toMap()
+                appLabels = resolved.second
+                fetching = false
+                changed()
+                val loaded = context.getString(R.string.route_profile_fetched, p.rules.count { it.remote })
+                snackbar.showSnackbar(
+                    if (warnings.isEmpty()) {
+                        context.getString(R.string.route_profile_fetched_title) + "\n" + loaded
+                    } else {
+                        context.getString(R.string.route_profile_fetched_warnings_title) + "\n" + loaded +
+                            "\n\n" + warnings.joinToString("\n")
+                    }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logs.w(e)
+                if (!disposed.get()) {
+                    fetching = false
+                    errorText = e.message ?: e.toString()
+                }
+            }
+        }
+    }
+
+    fun fetchRemote() {
+        val p = profile ?: return
+        if (saving || fetching || disposed.get()) return
+        val problem = Validation.url(p.remote_url.trim(), listOf("http", "https"), Empty.Required)
+        if (problem.isNotEmpty()) {
+            errorText = context.getString(R.string.route_profile_invalid_url)
+            return
+        }
+        if (p.rules.any { it.remote }) confirmFetch = true else doFetchRemote()
+    }
+
     BackHandler(enabled = loaded) {
         if (!saving) {
             if (dirty) confirmClose = true else closeNow()
@@ -519,11 +628,33 @@ fun RouteEditPage(
     }
 
     val rules = profile?.rules.orEmpty()
-    val currentName = remember(draftRevision, revision, quickPick) {
-        runCatching { RouteManager.usable().firstOrNull { it.id == DataStore.currentRouteId }?.name }.getOrNull()
+    LaunchedEffect(draftRevision, revision, quickPick) {
+        currentName = withContext(Dispatchers.IO) {
+            runCatching { RouteManager.usable().firstOrNull { it.id == DataStore.currentRouteId }?.name }.getOrNull()
+        }
     }
-    val env = remember(catalog, draftRevision) {
-        catalog?.let { RuleEnv(it, RuleEnv.storedProfiles()) }
+    LaunchedEffect(Unit) {
+        globalDns = withContext(Dispatchers.IO) { runCatching { RouteDnsSettings.global() }.getOrNull() }
+    }
+    LaunchedEffect(profile, catalog, revision, draftRevision) {
+        val p = profile ?: return@LaunchedEffect
+        val snapshot = p.copy()
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val e = catalog?.let { RuleEnv(it, RuleEnv.storedProfiles()) }
+                val issues = HashMap<Int, List<RuleIssue>>()
+                if (e != null) {
+                    snapshot.rules.forEachIndexed { index, rule ->
+                        if (rule.type == RuleType.ENDPOINT_PREFERRED_BY.id) return@forEachIndexed
+                        issues[index] = runCatching { rule.editorIssues(e) }.getOrDefault(emptyList())
+                    }
+                }
+                e to issues
+            }.getOrNull()
+        }
+        if (loaded != null) {
+            ruleIssues = loaded.second
+        }
     }
 
     CouiPage(
@@ -665,6 +796,51 @@ fun RouteEditPage(
                     onCancel = { if (!saving) confirmClose = false },
                 )
             }
+            if (remoteUrlEdit) {
+                val p = profile
+                if (p != null) {
+                    CouiTextInputDialog(
+                        title = stringResource(R.string.route_profile_url),
+                        initial = p.remote_url,
+                        summary = stringResource(R.string.route_profile_url_hint),
+                        onDismiss = { remoteUrlEdit = false },
+                        onSave = { p.remote_url = it.trim(); changed() },
+                    )
+                }
+            }
+            val dnsField = dnsFieldEdit
+            if (dnsField != null) {
+                val dns = currentDns()
+                CouiTextInputDialog(
+                    title = stringResource(
+                        if (dnsField == RouteDnsField.Remote) R.string.remote_dns else R.string.direct_dns,
+                    ),
+                    initial = if (dnsField == RouteDnsField.Remote) dns.remoteDns else dns.directDns,
+                    summary = stringResource(R.string.dns_address_dialog_message),
+                    multiline = true,
+                    onDismiss = { dnsFieldEdit = null },
+                    onSave = { text ->
+                        updateDns { d ->
+                            if (dnsField == RouteDnsField.Remote) d.copy(remoteDns = text) else d.copy(directDns = text)
+                        }
+                        dnsFieldEdit = null
+                    },
+                )
+            }
+            if (confirmFetch) {
+                CouiConfirmDialog(
+                    show = true,
+                    title = stringResource(R.string.route_profile_fetch),
+                    summary = stringResource(R.string.route_profile_fetch_confirm),
+                    confirmText = stringResource(R.string.route_profile_fetch),
+                    cancelText = stringResource(android.R.string.cancel),
+                    onConfirm = {
+                        confirmFetch = false
+                        doFetchRemote()
+                    },
+                    onDismiss = { confirmFetch = false },
+                )
+            }
             val message = errorText
             if (message != null) {
                 CouiMessageDialog(
@@ -713,15 +889,182 @@ fun RouteEditPage(
                     }
                 }
             }
+            if (profile?.is_raw != true) {
+                item(key = "cat-remote") { PreferenceCategory(title = stringResource(R.string.route_profile_remote_source)) }
+                item(key = "remote-card") {
+                    Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                        CardListGroup {
+                            item(key = "remote-toggle") {
+                                SwitchPreference(
+                                    checked = profile?.is_remote == true,
+                                    onCheckedChange = { on ->
+                                        profile?.let { p ->
+                                            p.is_remote = on
+                                            changed()
+                                        }
+                                    },
+                                    title = stringResource(R.string.route_profile_remote_source),
+                                    summary = stringResource(R.string.route_profile_remote_rules_note),
+                                    enabled = !saving,
+                                )
+                            }
+                            if (profile?.is_remote == true) {
+                                item(key = "remote-url") {
+                                    BasicComponent(
+                                        title = stringResource(R.string.route_profile_url),
+                                        summary = profile?.remote_url?.takeIf { it.isNotBlank() }
+                                            ?: stringResource(R.string.route_profile_url_hint),
+                                        enabled = !saving,
+                                        onClick = { remoteUrlEdit = true },
+                                    )
+                                }
+                                item(key = "remote-auto-update") {
+                                    SwitchPreference(
+                                        checked = profile?.auto_update == true,
+                                        onCheckedChange = { on ->
+                                            profile?.let { p ->
+                                                p.auto_update = on
+                                                changed()
+                                            }
+                                        },
+                                        title = stringResource(R.string.route_profile_auto_update),
+                                        summary = stringResource(R.string.route_profile_auto_update_sum),
+                                        enabled = !saving,
+                                    )
+                                }
+                                item(key = "remote-fetch") {
+                                    BasicComponent(
+                                        title = stringResource(
+                                            if (fetching) R.string.route_profile_fetching else R.string.route_profile_fetch,
+                                        ),
+                                        enabled = !saving && !fetching,
+                                        onClick = { fetchRemote() },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                item(key = "cat-dns") { PreferenceCategory(title = stringResource(R.string.route_dns_title)) }
+                item(key = "dns-card") {
+                    Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                        CardListGroup {
+                            item(key = "dns-custom") {
+                                SwitchPreference(
+                                    checked = profile?.custom_dns == true,
+                                    onCheckedChange = { on ->
+                                        profile?.let { p ->
+                                            p.custom_dns = on
+                                            if (on && p.dns == null) p.dns = globalDns ?: RouteDns()
+                                            changed()
+                                        }
+                                    },
+                                    title = stringResource(R.string.route_dns_custom),
+                                    summary = stringResource(R.string.route_dns_custom_sum),
+                                    enabled = !saving,
+                                )
+                            }
+                            if (profile?.custom_dns == true) {
+                                val dns = currentDns()
+                                item(key = "dns-remote") {
+                                    BasicComponent(
+                                        title = stringResource(R.string.remote_dns),
+                                        summary = dns.remoteDns.ifBlank { "—" },
+                                        enabled = !saving,
+                                        onClick = { dnsFieldEdit = RouteDnsField.Remote },
+                                    )
+                                }
+                                item(key = "dns-remote-ipv6") {
+                                    SwitchPreference(
+                                        checked = dns.remoteDnsDisableIpv6,
+                                        onCheckedChange = { updateDns { d -> d.copy(remoteDnsDisableIpv6 = it) } },
+                                        title = stringResource(R.string.remote_dns_disable_ipv6),
+                                        summary = stringResource(R.string.dns_disable_ipv6_sum),
+                                        enabled = !saving,
+                                    )
+                                }
+                                item(key = "dns-direct") {
+                                    BasicComponent(
+                                        title = stringResource(R.string.direct_dns),
+                                        summary = dns.directDns.ifBlank { "—" },
+                                        enabled = !saving,
+                                        onClick = { dnsFieldEdit = RouteDnsField.Direct },
+                                    )
+                                }
+                                item(key = "dns-direct-ipv6") {
+                                    SwitchPreference(
+                                        checked = dns.directDnsDisableIpv6,
+                                        onCheckedChange = { updateDns { d -> d.copy(directDnsDisableIpv6 = it) } },
+                                        title = stringResource(R.string.direct_dns_disable_ipv6),
+                                        summary = stringResource(R.string.dns_disable_ipv6_sum),
+                                        enabled = !saving,
+                                    )
+                                }
+                                item(key = "dns-final") {
+                                    BasicComponent(
+                                        title = stringResource(R.string.dns_final_out),
+                                        summary = stringResource(
+                                            if (dns.dnsFinalOut == "direct") R.string.direct_dns else R.string.remote_dns,
+                                        ),
+                                        enabled = !saving,
+                                        onClick = {
+                                            updateDns { d ->
+                                                d.copy(dnsFinalOut = if (d.dnsFinalOut == "direct") "remote" else "direct")
+                                            }
+                                        },
+                                    )
+                                }
+                                item(key = "dns-routing") {
+                                    SwitchPreference(
+                                        checked = dns.enableDnsRouting,
+                                        onCheckedChange = { updateDns { d -> d.copy(enableDnsRouting = it) } },
+                                        title = stringResource(R.string.enable_dns_routing),
+                                        summary = stringResource(R.string.dns_routing_message),
+                                        enabled = !saving,
+                                    )
+                                }
+                                item(key = "dns-fake") {
+                                    SwitchPreference(
+                                        checked = dns.fakeDns,
+                                        onCheckedChange = { updateDns { d -> d.copy(fakeDns = it) } },
+                                        title = stringResource(R.string.enable_fakedns),
+                                        summary = stringResource(R.string.fakedns_message),
+                                        enabled = !saving,
+                                    )
+                                }
+                                item(key = "dns-fake-ipv6") {
+                                    SwitchPreference(
+                                        checked = dns.fakeIpDisableIpv6,
+                                        onCheckedChange = { updateDns { d -> d.copy(fakeIpDisableIpv6 = it) } },
+                                        title = stringResource(R.string.fakeip_disable_ipv6),
+                                        summary = stringResource(R.string.fakeip_disable_ipv6_sum),
+                                        enabled = !saving && dns.fakeDns,
+                                    )
+                                }
+                                item(key = "dns-note") {
+                                    BasicComponent(summary = stringResource(R.string.route_dns_scope_note))
+                                }
+                            } else {
+                                val global = globalDns
+                                item(key = "dns-global") {
+                                    BasicComponent(
+                                        title = stringResource(R.string.route_dns_global),
+                                        summary = global?.let {
+                                            stringResource(R.string.route_dns_global_servers, it.remoteDns, it.directDns)
+                                        } ?: stringResource(R.string.route_dns_global_sum),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             item(key = "cat-rules") {
                 PreferenceCategory(title = stringResource(R.string.route_profile_rules, rules.size))
             }
             rules.forEachIndexed { index, rule ->
                 item(key = "rule-$index") {
-                    val issues = remember(revision, draftRevision, rule.disabled) {
-                        env?.let { envValue -> runCatching { rule.editorIssues(envValue) }.getOrDefault(emptyList()) }
-                            ?: emptyList<RuleIssue>()
-                    }
+                    val issues = ruleIssues[index].orEmpty()
                     val worst = issues.firstOrNull { it.severity == Severity.Error } ?: issues.firstOrNull()
                     val summary = buildString {
                         append(ruleActionText(context, rule, servers))
@@ -1134,6 +1477,18 @@ fun RouteRuleEditPage(
             )
         },
         overlays = {
+            val wifiPrompt = wifiFlow.prompt
+            if (wifiPrompt != null) {
+                CouiConfirmDialog(
+                    show = true,
+                    title = stringResource(R.string.wifi_permission_title),
+                    summary = stringResource(wifiPrompt.message),
+                    confirmText = stringResource(wifiPrompt.positive),
+                    cancelText = stringResource(R.string.not_now),
+                    onConfirm = { wifiFlow.confirm() },
+                    onDismiss = { wifiFlow.dismiss() },
+                )
+            }
             val key = menuKey
             if (key != null) {
                 val row = rowByKey[key]
@@ -1577,18 +1932,6 @@ private fun rememberWifiPermissionState(): WifiFlowState {
     LaunchedEffect(state.foregroundResult) { state.consumeForeground() }
     LaunchedEffect(state.backgroundResult) { state.consumeBackground() }
     LaunchedEffect(state.settingsResult) { state.consumeSettings() }
-    val prompt = state.prompt
-    if (prompt != null) {
-        CouiConfirmDialog(
-            show = true,
-            title = stringResource(R.string.wifi_permission_title),
-            summary = stringResource(prompt.message),
-            confirmText = stringResource(prompt.positive),
-            cancelText = stringResource(R.string.not_now),
-            onConfirm = { state.confirm() },
-            onDismiss = { state.dismiss() },
-        )
-    }
     return state
 }
 

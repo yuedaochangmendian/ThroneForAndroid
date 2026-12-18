@@ -78,11 +78,6 @@ object QtStrings {
     fun splitSkipEmpty(s: String, separator: String): MutableList<String> =
         s.split(separator).filterTo(ArrayList()) { it.isNotEmpty() }
 
-    /** xrayStreamSetting.cpp:17-23 splitList: comma separated, trimmed, blanks dropped. */
-    @JvmStatic
-    fun splitList(s: String): MutableList<String> =
-        s.split(',').map { it.trim() }.filterTo(ArrayList()) { it.isNotEmpty() }
-
     /** QString::section(sep, 0, 0, SectionSkipEmpty): the first non-empty field. */
     @JvmStatic
     fun sectionFirstSkipEmpty(s: String, separator: Char): String =

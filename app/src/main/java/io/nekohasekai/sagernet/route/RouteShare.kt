@@ -31,34 +31,6 @@ object RouteShare {
 
     class RemoteEntry(val url: String, val name: String)
 
-    /** ToShareObject for a structured profile; rules whose server is missing are left out. */
-    fun toShareObject(p: RouteProfile, profileName: (Long) -> String?): JsonObject {
-        val root = JsonObject()
-        root["kind"] = KIND
-        root["v"] = 1
-        root["name"] = p.name
-        p.activeDns()?.let { root["dns"] = it.toJson() }
-        root["default_outbound"] = OutboundIds.toName(p.default_outbound_id)
-        val rules = JsonArray()
-        for (rule in p.rules) {
-            val type = RuleType.ofId(rule.type)
-            if (type == RuleType.ENDPOINT_PREFERRED_BY) continue
-            if (type != RuleType.CUSTOM && rule.isEmpty()) continue
-            val obj = rule.toRuleJson(true, null, profileName)
-            if (obj.isEmpty()) continue
-            obj["name"] = rule.name
-            obj["type"] = type.token
-            if (rule.disabled) obj["disabled"] = true
-            rules.add(obj)
-        }
-        root["rules"] = rules
-        return root
-    }
-
-    /** ToShareLink: compact key-sorted JSON, base64url without padding. */
-    fun toShareLink(p: RouteProfile, profileName: (Long) -> String?): String =
-        ROUTE_LINK_PREFIX + Base64Strict.encode(JsonWriter.write(toShareObject(p, profileName)), urlSafe = true, padding = false)
-
     /**
      * FromShareInput: a throne://route link (any case), share JSON, base64url or standard base64 of it with or without
      * padding, or a legacy rule array. Raw profiles are refused; endpoints and endpoint rules are dropped with a

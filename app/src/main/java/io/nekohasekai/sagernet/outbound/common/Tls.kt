@@ -379,27 +379,6 @@ object TlsChecks {
     @JvmStatic
     fun clientCertificatePair(certificate: Boolean, key: Boolean): String =
         if (certificate == key) "" else vtr(R.string.validation_tls_client_pair)
-
-    /** [serverName] is the effective SNI: the TLS server name, else the server address. */
-    @JvmStatic
-    fun spoofServerName(spoof: String, serverName: String, disableSni: Boolean): String {
-        val fake = QtStrings.trimmed(spoof)
-        if (fake.isEmpty()) return ""
-        if (disableSni) return vtr(R.string.validation_tls_spoof_needs_sni)
-        var name = QtStrings.trimmed(serverName)
-        if (name.startsWith('[') && name.endsWith(']')) name = name.substring(1, name.length - 1)
-        // sing-box common/tls/client.go: no SNI for an empty or IP server name.
-        if (name.isEmpty() || Validation.ip(name).isEmpty()) return vtr(R.string.validation_tls_spoof_needs_domain)
-        if (fake.equals(name, ignoreCase = true)) return vtr(R.string.validation_tls_spoof_same_sni)
-        return ""
-    }
-
-    /** A uTLS client applies TLS fragment / record fragment and returns before it applies the spoof. */
-    @JvmStatic
-    fun spoofIgnored(spoof: Boolean, utls: Boolean, fragment: Boolean, recordFragment: Boolean): String {
-        if (!spoof || !utls || (!fragment && !recordFragment)) return ""
-        return vtr(R.string.validation_tls_spoof_ignored)
-    }
 }
 
 /** uTLS (TLS.h, TLS.cpp). */
@@ -732,12 +711,6 @@ class Tls {
     @JvmField var ech: Ech = Ech()
     @JvmField var utls: UTls = UTls()
     @JvmField var reality: Reality = Reality()
-
-    /** TLS.h saveFragmentState (0 = Keep Default, 1 = On, 2 = Off). */
-    fun saveFragmentState(state: Int) {
-        fragment = state == 1
-        fragment_unspecified = state == 0
-    }
 
     /** TLS.h getSpoofState (0 = Keep Default, 1 = On, 2 = Off). */
     fun getSpoofState(): Int = when {

@@ -1,7 +1,8 @@
 -repackageclasses ''
 -allowaccessmodification
 
--keep class io.nekohasekai.sagernet.matsuri.** { *;}
+# NativeInterface is called from the gomobile core through JNI
+-keep class io.nekohasekai.sagernet.matsuri.NativeInterface { *; }
 # OutboundFactory instantiates the profile types reflectively by class name
 -keep class io.nekohasekai.sagernet.outbound.types.** { *; }
 # PreferenceBinding reads and writes the public @JvmField members by name

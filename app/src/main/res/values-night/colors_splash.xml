@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark cold-start background: matches the COUI dark surface so no white flash appears. -->
+    <color name="splash_coui_bg">#000000</color>
+</resources>

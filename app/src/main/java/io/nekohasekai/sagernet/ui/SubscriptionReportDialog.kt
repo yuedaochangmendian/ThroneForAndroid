@@ -5,9 +5,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.widget.NestedScrollView
 import androidx.core.widget.TextViewCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.R
@@ -17,18 +14,13 @@ import io.nekohasekai.sagernet.database.SendHwid
 import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.dp2px
-import io.nekohasekai.sagernet.ktx.needReload
-import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.outbound.`import`.ReportAction
 import io.nekohasekai.sagernet.ui.profiles.GroupFields
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
- * The change window of a manual subscription update (GroupUpdater's MessageBoxScrollable "Change of <group>"),
- * and the observer that shows the queue's reports while the main window is started.
+ * The change window of a manual subscription update (GroupUpdater's MessageBoxScrollable "Change of <group>").
+ * The COUI shell observes the subscription queue itself and calls [show] when a report pops up.
  */
 object SubscriptionReportDialog {
 
@@ -88,51 +80,12 @@ object SubscriptionReportDialog {
                             val gid = SubscriptionClient.subscribeUrl(subscription.url, subscription.name, autoUpdate = true)
                             if (gid > 0) last = gid
                         }
-                        if (last > 0) {
-                            GroupRepo.setCurrent(last)
-                            onMainDispatcher { (context as? MainActivity)?.showGroup(last) }
-                        }
+                        if (last > 0) GroupRepo.setCurrent(last)
                     }
                 }
             } catch (e: Exception) {
                 Logs.w(e)
             }
-        }
-    }
-
-    /**
-     * While [activity] is started: popup reports open the change window; errors of the requests made from the UI and
-     * untitled status lines (the result of "Add profiles to this group") show a snackbar, a refresh that re-pointed
-     * routes of the running config the reload hint. Titled reports without a
-     * popup (automatic refreshes, URL-test follow-ups) are only logged, as on the desktop.
-     */
-    fun observe(activity: MainActivity) {
-        activity.lifecycleScope.launch {
-            activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                SubscriptionClient.reports.collect { report -> handle(activity, report) }
-            }
-        }
-    }
-
-    private suspend fun handle(activity: MainActivity, report: SubscriptionClient.Report) {
-        when {
-            report.reload -> activity.needReload()
-
-            report.error -> {
-                val message = report.text.ifBlank { report.title }
-                val groupName = withContext(Dispatchers.IO) { GroupRepo.get(report.gid)?.displayName() }
-                activity.snackbar(if (groupName != null) "$groupName: $message" else message).show()
-            }
-
-            report.popup -> {
-                val title = report.title.ifBlank {
-                    val groupName = withContext(Dispatchers.IO) { GroupRepo.get(report.gid)?.displayName() }
-                    activity.getString(R.string.grp_change_of, groupName.orEmpty())
-                }
-                show(activity, title, report.text, report.actions)
-            }
-
-            report.title.isEmpty() && report.text.isNotBlank() -> activity.snackbar(report.text).show()
         }
     }
 }

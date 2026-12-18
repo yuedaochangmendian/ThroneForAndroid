@@ -2,15 +2,10 @@
 
 package io.nekohasekai.sagernet.ktx
 
-import androidx.fragment.app.Fragment
-import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.*
 
 fun runOnDefaultDispatcher(block: suspend CoroutineScope.() -> Unit) =
     GlobalScope.launch(Dispatchers.Default, block = block)
-
-fun Fragment.runOnLifecycleDispatcher(block: suspend CoroutineScope.() -> Unit) =
-    lifecycleScope.launch(Dispatchers.Default, block = block)
 
 fun runOnIoDispatcher(block: suspend CoroutineScope.() -> Unit) =
     GlobalScope.launch(Dispatchers.IO, block = block)

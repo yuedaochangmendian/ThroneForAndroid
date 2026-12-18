@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.coui.page
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
@@ -18,10 +17,12 @@ import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.nekohasekai.sagernet.coui.state.ServiceBridge
 import io.nekohasekai.sagernet.coui.ui.CouiPage
+import io.nekohasekai.sagernet.coui.ui.CouiTextInputDialog
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.Key
@@ -42,9 +43,15 @@ import kotlinx.coroutines.withContext
 fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    fun showMessage(text: String) {
+        scope.launch { snackbar.showSnackbar(text) }
+    }
     var rootGlobalProxy by remember { mutableStateOf(DataStore.rootGlobalProxy) }
     var rootAutoRedirect by remember { mutableStateOf(DataStore.rootAutoRedirect) }
     var rootEbpf by remember { mutableStateOf(DataStore.rootEbpf) }
+    var rishPath by remember { mutableStateOf(DataStore.rootRishPath) }
+    var editRishPath by remember { mutableStateOf(false) }
     var availability by remember { mutableStateOf<RootShell.Availability?>(null) }
     var checking by remember { mutableStateOf(true) }
     var probeJob by remember { mutableStateOf<Job?>(null) }
@@ -56,7 +63,7 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         val running = DataStore.serviceState.canStop
         if (running) {
             ServiceBridge.stop()
-            Toast.makeText(context, R.string.root_needs_restart, Toast.LENGTH_SHORT).show()
+            showMessage(context.getString(R.string.root_needs_restart))
         }
         // Rebinding picks up a service-class change (VPN <-> proxy <-> root eBPF) even when idle.
         ServiceBridge.rebind()
@@ -107,7 +114,7 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     RootShell.Kind.RISH -> context.getString(R.string.root_status_rish)
                     RootShell.Kind.NONE -> context.getString(R.string.root_status_none)
                 }
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                snackbar.showSnackbar(message)
             }
         }
     }
@@ -115,7 +122,7 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     /** Gates enabling a root switch on the probed backend; never writes DataStore when unavailable. */
     fun hasAccess(needRoot: Boolean): Boolean {
         if (checking || availability == null) {
-            Toast.makeText(context, R.string.root_status_checking, Toast.LENGTH_SHORT).show()
+            showMessage(context.getString(R.string.root_status_checking))
             return false
         }
         val kind = availability!!.kind
@@ -130,7 +137,7 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             } else {
                 context.getString(R.string.root_status_none)
             }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            showMessage(message)
         }
         return ok
     }
@@ -142,6 +149,23 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier,
         onBack = onBack,
         wide = isWideWindow(),
+        snackbarHostState = snackbar,
+        overlays = {
+            if (editRishPath) {
+                CouiTextInputDialog(
+                    title = stringResource(R.string.root_rish_path_title),
+                    initial = rishPath,
+                    summary = stringResource(R.string.root_rish_path_sum),
+                    onDismiss = { editRishPath = false },
+                    onSave = { value ->
+                        rishPath = value.trim()
+                        DataStore.rootRishPath = rishPath
+                        editRishPath = false
+                        probe(force = true, announce = true)
+                    },
+                )
+            }
+        },
     ) {
         item(key = "cat") { PreferenceCategory(title = stringResource(R.string.root_section_title)) }
         item(key = "root-card") {
@@ -164,6 +188,14 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             onClick = { probe(force = true, announce = true) },
                         )
                     }
+                    item(key = "rish-path") {
+                        BasicComponent(
+                            title = stringResource(R.string.root_rish_path_title),
+                            summary = rishPath.ifBlank { stringResource(R.string.root_rish_path_sum) },
+                            enabled = !checking,
+                            onClick = { editRishPath = true },
+                        )
+                    }
                     item(key = "global-proxy") {
                         SwitchPreference(
                             checked = rootGlobalProxy,
@@ -182,7 +214,7 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                 } else if (hasAccess(needRoot = false)) {
                                     val conflict = RootRuntime.globalProxyConflict()
                                     if (conflict != null) {
-                                        Toast.makeText(context, conflict, Toast.LENGTH_LONG).show()
+                                        showMessage(conflict)
                                     } else {
                                         rootGlobalProxy = true
                                         DataStore.rootGlobalProxy = true
@@ -245,7 +277,7 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                         result.getOrNull()?.getOrNull() == true -> context.getString(R.string.root_restore_proxy_done)
                                         else -> context.getString(R.string.root_restore_proxy_none)
                                     }
-                                    Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+                                    snackbar.showSnackbar(text)
                                 }
                             },
                         )
