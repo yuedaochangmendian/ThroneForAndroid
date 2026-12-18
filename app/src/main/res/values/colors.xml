@@ -121,4 +121,8 @@
     <color name="dialog_button_brown">@color/material_brown_500</color>
     <color name="dialog_button_blue_grey">@color/material_blue_grey_500</color>
 
+    <!-- COUI Material base accent for the remaining legacy View screens and notifications. -->
+    <color name="coui_primary">#FF3482FF</color>
+    <color name="coui_primary_dark">#FF277AF7</color>
+
 </resources>

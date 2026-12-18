@@ -188,7 +188,7 @@ fun ServiceCheckResultsDialog(
                     .fillMaxWidth()
                     .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 24.dp),
             ) {
                 val checked = checkedText(context, result.checkedAt)
                 Text(
@@ -200,7 +200,7 @@ fun ServiceCheckResultsDialog(
                     Text(
                         text = result.error,
                         style = COUITheme.textStyles.bodyS,
-                        color = colors.red,
+                        color = colors.error,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 } else {
@@ -337,7 +337,7 @@ fun ServiceCatalogPickerDialog(
                     .fillMaxWidth()
                     .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 24.dp),
             ) {
                 sections.forEachIndexed { sectionIndex, (id, title) ->
                     val members = catalog.checks
@@ -347,17 +347,23 @@ fun ServiceCatalogPickerDialog(
                         text = title,
                         style = COUITheme.textStyles.bodyM,
                         color = COUITheme.colorScheme.labelSecondary,
-                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                        modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
                     )
-                    members.forEach { check ->
-                        CheckboxPreference(
-                            title = check.name,
-                            summary = check.id,
-                            checked = check.id in checked,
-                            onCheckedChange = { value ->
-                                checked = if (value) checked + check.id else checked - check.id
-                            },
-                        )
+                    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+                        CardListGroup {
+                            members.forEach { check ->
+                                item(key = check.id) {
+                                    CheckboxPreference(
+                                        title = check.name,
+                                        summary = check.id,
+                                        checked = check.id in checked,
+                                        onCheckedChange = { value ->
+                                            checked = if (value) checked + check.id else checked - check.id
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

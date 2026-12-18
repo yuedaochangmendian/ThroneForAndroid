@@ -25,7 +25,7 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.nekohasekai.sagernet.coui.state.PROFILE_RAW_JSON_KEY
-import io.nekohasekai.sagernet.coui.ui.CouiChoiceDialog
+import io.nekohasekai.sagernet.coui.ui.UnsavedChangesDialog
 import io.nekohasekai.sagernet.coui.ui.CouiCircleAction
 import io.nekohasekai.sagernet.coui.ui.CouiConfirmDialog
 import io.nekohasekai.sagernet.coui.ui.CouiPage
@@ -255,20 +255,21 @@ fun RawJsonEditorPage(
                 )
             }
             if (confirmDiscard) {
-                CouiChoiceDialog(
-                    show = true,
-                    title = stringResource(R.string.unsaved_changes_prompt),
-                    items = listOf(stringResource(R.string.save), stringResource(R.string.discard)),
-                    onPick = { i ->
-                        confirmDiscard = false
-                        if (i == 0) {
+                UnsavedChangesDialog(
+                    onSave = {
+                        if (!busy) {
+                            confirmDiscard = false
                             save()
-                        } else if (!busy) {
+                        }
+                    },
+                    onDiscard = {
+                        if (!busy) {
+                            confirmDiscard = false
                             DataStore.dirty = false
                             onBack()
                         }
                     },
-                    onDismiss = { confirmDiscard = false },
+                    onCancel = { confirmDiscard = false },
                 )
             }
         },

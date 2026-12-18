@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +39,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Notes
 import io.github.suqi8.coui.kmp.icon.extended.Pause
 import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.preference.StatusSwitchingPreference
+import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.theme.COUIRoundCorner
 import io.nekohasekai.sagernet.bg.BaseService
@@ -204,10 +204,8 @@ fun HomeStartCard(
             FloatingActionButton(
                 onClick = { if (state.canStop) ServiceBridge.stop() else onStartRequest() },
                 modifier = Modifier.size(56.dp),
-                material = false,
                 containerColor = if (state.canStop) colors.error else colors.primary,
                 contentColor = if (state.canStop) colors.onError else colors.onPrimary,
-                shadowElevation = 0.dp,
             ) {
                 Icon(
                     imageVector = if (state.canStop) COUIIcons.Pause else COUIIcons.Play,
@@ -247,7 +245,7 @@ private fun ToolCellItem(cell: ToolCell, modifier: Modifier = Modifier, onClick:
     Surface(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(COUIRoundCorner.L),
+        shape = SquircleShape(cornerRadius = COUIRoundCorner.L),
         color = Color.Transparent,
         contentColor = colors.labelPrimary,
     ) {

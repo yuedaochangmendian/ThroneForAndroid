@@ -31,7 +31,7 @@ import java.io.IOException
 import kotlin.coroutines.coroutineContext
 
 /**
- * Main-process updater state shared by [UpdateActivity] and the notifications: one check or download at a time
+ * Main-process updater state shared by the update page and the notifications: one check or download at a time
  * (the desktop's mu_download_update), download into noBackupFilesDir/update/, verify, install.
  */
 object UpdateManager {

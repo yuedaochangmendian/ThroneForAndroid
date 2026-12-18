@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.coui.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -9,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -16,6 +18,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
@@ -52,7 +56,7 @@ fun CompoundTestPlanDialog(
     var chosen by remember { mutableStateOf(SettingsRegistry.COMPOUND_TEST_SERVICE_IDS.read(store)) }
     var catalog by remember { mutableStateOf(ServiceCatalogCache.cached()) }
     var catalogError by remember { mutableStateOf<String?>(null) }
-    var picking by remember { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         if (catalog == null) catalog = ServiceCatalogCache.load()
@@ -87,7 +91,7 @@ fun CompoundTestPlanDialog(
             Column(
                 Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 24.dp),
             ) {
                 Text(
                     text = stringResource(R.string.compound_test_intro),
@@ -100,56 +104,68 @@ fun CompoundTestPlanDialog(
                     Text(
                         text = problem,
                         style = COUITheme.textStyles.bodyS,
-                        color = COUITheme.colorScheme.red,
+                        color = COUITheme.colorScheme.error,
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
-                CheckboxPreference(
-                    title = stringResource(R.string.test_panel_kind_url),
-                    checked = url,
-                    onCheckedChange = { url = it },
-                )
-                CheckboxPreference(
-                    title = stringResource(R.string.compound_test_remove_unavailable),
-                    summary = stringResource(R.string.compound_test_remove_unavailable_tip),
-                    checked = removeUnavailable && url,
-                    onCheckedChange = { if (url) removeUnavailable = it },
-                )
-                CheckboxPreference(
-                    title = stringResource(R.string.service_check),
-                    summary = stringResource(R.string.compound_test_services_tip),
-                    checked = services,
-                    onCheckedChange = { services = it },
-                )
-                BasicComponent(
-                    title = if (names.isEmpty()) {
-                        stringResource(R.string.compound_test_choose_services)
-                    } else {
-                        names.joinToString(", ")
-                    },
-                    summary = stringResource(R.string.service_check_services),
-                    enabled = services,
-                    onClick = {
-                        if (!services) return@BasicComponent
-                        val current = catalog
-                        if (current != null) {
-                            picking = true
-                        } else {
-                            scope.launch {
-                                val loaded = ServiceCatalogCache.load(force = true)
-                                    ?: withContext(Dispatchers.IO) { ServiceCheckSelector.described() }
-                                if (loaded == null || loaded.checks.isEmpty()) {
-                                    catalogError = context.getString(R.string.service_check_services_unknown)
-                                } else {
-                                    catalogError = null
-                                    catalog = loaded
-                                    picking = true
-                                }
-                            }
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    CardListGroup {
+                        item(key = "url") {
+                            CheckboxPreference(
+                                title = stringResource(R.string.test_panel_kind_url),
+                                checked = url,
+                                onCheckedChange = { url = it },
+                            )
                         }
-                    },
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+                        item(key = "remove-unavailable") {
+                            CheckboxPreference(
+                                title = stringResource(R.string.compound_test_remove_unavailable),
+                                summary = stringResource(R.string.compound_test_remove_unavailable_tip),
+                                checked = removeUnavailable && url,
+                                onCheckedChange = { if (url) removeUnavailable = it },
+                            )
+                        }
+                        item(key = "services") {
+                            CheckboxPreference(
+                                title = stringResource(R.string.service_check),
+                                summary = stringResource(R.string.compound_test_services_tip),
+                                checked = services,
+                                onCheckedChange = { services = it },
+                            )
+                        }
+                        item(key = "choose-services") {
+                            BasicComponent(
+                                title = if (names.isEmpty()) {
+                                    stringResource(R.string.compound_test_choose_services)
+                                } else {
+                                    names.joinToString(", ")
+                                },
+                                summary = stringResource(R.string.service_check_services),
+                                enabled = services,
+                                onClick = {
+                                    if (!services) return@BasicComponent
+                                    val current = catalog
+                                    if (current != null) {
+                                        picking = true
+                                    } else {
+                                        scope.launch {
+                                            val loaded = ServiceCatalogCache.load(force = true)
+                                                ?: withContext(Dispatchers.IO) { ServiceCheckSelector.described() }
+                                            if (loaded == null || loaded.checks.isEmpty()) {
+                                                catalogError =
+                                                    context.getString(R.string.service_check_services_unknown)
+                                            } else {
+                                                catalogError = null
+                                                catalog = loaded
+                                                picking = true
+                                            }
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
             }
         },
     ) {

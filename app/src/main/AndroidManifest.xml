@@ -70,7 +70,8 @@
             android:name="io.nekohasekai.sagernet.coui.MainActivity"
             android:configChanges="uiMode"
             android:exported="true"
-            android:launchMode="singleTask">
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.CouiStart">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
@@ -235,12 +236,6 @@
             android:process=":bg"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-        <activity
-            android:name="io.nekohasekai.sagernet.update.UpdateActivity"
-            android:configChanges="uiMode"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.SagerNet.Dialog" />
         <service
             android:name="io.nekohasekai.sagernet.bg.ProxyService"
             android:exported="false"

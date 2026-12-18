@@ -112,6 +112,32 @@ fun CouiChoiceDialog(
 }
 
 /**
+ * The unsaved-changes prompt shared by the editors: save (positive, primary), discard (neutral, drawn in the
+ * error colour as the destructive action) or keep editing (negative). Tapping outside cancels too.
+ */
+@Composable
+fun UnsavedChangesDialog(
+    onSave: () -> Unit,
+    onDiscard: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    CouiOverlayDialog(
+        title = stringResource(R.string.unsaved_changes_prompt),
+        onDismissRequest = onCancel,
+    ) {
+        DialogButtonBar(
+            negative = DialogButtonBarAction(text = stringResource(android.R.string.cancel), onClick = onCancel),
+            neutral = DialogButtonBarAction(text = stringResource(R.string.discard), onClick = onDiscard),
+            positive = DialogButtonBarAction(
+                text = stringResource(R.string.save),
+                recommended = true,
+                onClick = onSave,
+            ),
+        )
+    }
+}
+
+/**
  * The first-connect informed consent: what the VPN connection does, where profiles come from, and
  * the official "don't ask me again" checkbox. [onConfirm] receives the checkbox state.
  */

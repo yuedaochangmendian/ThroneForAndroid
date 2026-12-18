@@ -1,16 +1,19 @@
 package io.nekohasekai.sagernet.coui.page
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -22,6 +25,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.suqi8.coui.kmp.basic.Chip
+import io.github.suqi8.coui.kmp.basic.EmptyState
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
@@ -54,7 +58,7 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val snackbar = remember { SnackbarHostState() }
     var lines by remember { mutableStateOf<List<String>>(emptyList()) }
     var filter by remember { mutableIntStateOf(0) } // 0 all 1 info 2 warn 3 error
-    var confirmClear by remember { mutableStateOf(false) }
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -69,9 +73,9 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
     val shown = remember(lines, filter) {
-        lines.mapNotNull { line ->
+        lines.mapIndexedNotNull { index, line ->
             val level = levelOf(line)
-            if (level >= filter) LogLine(line, level) else null
+            if (level >= filter) LogLine(line, level, index) else null
         }
     }
     LaunchedEffect(shown) {
@@ -144,7 +148,10 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         item(key = "filters") {
             Row(
-                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp)
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf(
@@ -164,18 +171,28 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 }
             }
         }
-        itemsIndexed(shown, key = { index, line -> "$index:${line.text.hashCode()}" }) { _, line ->
-            val color = when (line.level) {
-                3 -> COUITheme.colorScheme.error
-                2 -> COUITheme.colorScheme.orange
-                else -> COUITheme.colorScheme.labelSecondary
+        if (shown.isEmpty()) {
+            item(key = "empty") {
+                EmptyState(
+                    title = stringResource(
+                        if (lines.isEmpty()) R.string.zz_ui_no_logs else R.string.coui_no_results,
+                    ),
+                )
             }
-            Text(
-                text = line.text,
-                style = COUITheme.textStyles.caption.copy(fontFamily = FontFamily.Monospace),
-                color = color,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp),
-            )
+        } else {
+            itemsIndexed(shown, key = { _, line -> "log-${line.sourceIndex}" }) { _, line ->
+                val color = when (line.level) {
+                    3 -> COUITheme.colorScheme.error
+                    2 -> COUITheme.colorScheme.orange
+                    else -> COUITheme.colorScheme.labelSecondary
+                }
+                Text(
+                    text = line.text,
+                    style = COUITheme.textStyles.caption.copy(fontFamily = FontFamily.Monospace),
+                    color = color,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp),
+                )
+            }
         }
     }
 }
@@ -183,7 +200,7 @@ fun LogsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
 private val logLevelPrefix = Regex("""^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}\s+\[([^\]]+)]""")
 
 /** One displayed log line with its level resolved once (not per recomposition). */
-private class LogLine(val text: String, val level: Int)
+private class LogLine(val text: String, val level: Int, val sourceIndex: Int)
 
 /** 0 debug/trace, 1 info, 2 warn, 3 error/fatal/panic. Reads the bracketed level at the head of the line. */
 private fun levelOf(line: String): Int {

@@ -13,15 +13,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
@@ -48,6 +51,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.route.RouteRule
 import io.nekohasekai.sagernet.utils.PackageCache
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -70,15 +74,37 @@ fun AppPickerPage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     var loaded by remember { mutableStateOf(false) }
     var apps by remember { mutableStateOf<List<AppPickerEntry>>(emptyList()) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var showSystem by remember { mutableStateOf(false) }
+    var appliedQuery by remember { mutableStateOf("") }
+    LaunchedEffect(query) {
+        val next = query.trim()
+        if (next.isEmpty()) {
+            appliedQuery = ""
+            return@LaunchedEffect
+        }
+        delay(120)
+        appliedQuery = next
+    }
+    var showSystem by rememberSaveable { mutableStateOf(false) }
     var chosen by remember { mutableStateOf(selected.distinct().toCollection(LinkedHashSet())) }
     val searchState = rememberTopAppBarSearchState(active = searching)
     val contentListState = rememberLazyListState()
     val resultsListState = rememberLazyListState()
+    // Hide the IME when either list starts scrolling.
+    LaunchedEffect(resultsListState) {
+        snapshotFlow { resultsListState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling) focusManager.clearFocus()
+        }
+    }
+    LaunchedEffect(contentListState) {
+        snapshotFlow { contentListState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling) focusManager.clearFocus()
+        }
+    }
 
     LaunchedEffect(Unit) {
         val entries = withContext(Dispatchers.IO) {
@@ -119,12 +145,17 @@ fun AppPickerPage(
     val available = remember(apps, showSystem, chosen) {
         apps.filter { entry -> entry.unknown || showSystem || !entry.system || entry.packageName in chosen }
     }
-    val visible = remember(available, query) {
-        if (query.isBlank()) available
-        else available.filter { entry ->
-            entry.unknown ||
-                entry.label.contains(query, ignoreCase = true) ||
-                entry.packageName.contains(query, ignoreCase = true)
+    val visible by remember(available) {
+        derivedStateOf {
+            if (appliedQuery.isBlank()) {
+                available
+            } else {
+                available.filter { entry ->
+                    entry.unknown ||
+                        entry.label.contains(appliedQuery, ignoreCase = true) ||
+                        entry.packageName.contains(appliedQuery, ignoreCase = true)
+                }
+            }
         }
     }
 
@@ -138,10 +169,19 @@ fun AppPickerPage(
         title = stringResource(R.string.select_apps),
         modifier = modifier,
         subtitle = stringResource(R.string.picker_selected, chosen.size),
-        onBack = onBack,
+        onBack = {
+            focusManager.clearFocus()
+            onBack()
+        },
         wide = isWideWindow(),
         actions = {
-            TextButton(text = stringResource(android.R.string.ok), onClick = { onDone(chosen.toList()) })
+            TextButton(
+                text = stringResource(android.R.string.ok),
+                onClick = {
+                    focusManager.clearFocus()
+                    onDone(chosen.toList())
+                },
+            )
         },
         topBarSearchState = searchState,
         topBarBottomContent = {
@@ -149,7 +189,13 @@ fun AppPickerPage(
                 query = query,
                 onQueryChange = { query = it },
                 expanded = searching,
-                onExpandedChange = { searching = it; if (!it) query = "" },
+                onExpandedChange = {
+                    searching = it
+                    if (!it) {
+                        query = ""
+                        focusManager.clearFocus()
+                    }
+                },
                 cancelText = stringResource(android.R.string.cancel),
                 label = stringResource(R.string.search_apps),
             )
@@ -186,7 +232,10 @@ fun AppPickerPage(
                         AppPickerAppCard(
                             entry = entry,
                             checked = entry.packageName in chosen,
-                            onCheckedChange = { checked -> togglePackage(entry.packageName, checked) },
+                            onCheckedChange = { checked ->
+                                focusManager.clearFocus()
+                                togglePackage(entry.packageName, checked)
+                            },
                         )
                     }
                     item(key = "tail") { Spacer(Modifier.height(32.dp)) }
@@ -219,7 +268,10 @@ fun AppPickerPage(
                                 AppPickerAppCard(
                                     entry = entry,
                                     checked = entry.packageName in chosen,
-                                    onCheckedChange = { checked -> togglePackage(entry.packageName, checked) },
+                                    onCheckedChange = { checked ->
+                                        focusManager.clearFocus()
+                                        togglePackage(entry.packageName, checked)
+                                    },
                                 )
                             }
                         }

@@ -218,8 +218,8 @@ fun GraphsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 CardListGroup {
                     item(key = "totals-row") {
                         BasicComponent(
-                            title = "Σ ↑ ${formatBytes(speed.txTotal)}",
-                            summary = "Σ ↓ ${formatBytes(speed.rxTotal)}",
+                            title = stringResource(R.string.zz_live_graph_total_up, formatBytes(speed.txTotal)),
+                            summary = stringResource(R.string.zz_live_graph_total_down, formatBytes(speed.rxTotal)),
                         )
                     }
                 }
@@ -252,14 +252,14 @@ fun GraphsContent(modifier: Modifier = Modifier, compact: Boolean = false, activ
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "↑ ${formatRate(speed.txRateProxy)}",
+                text = stringResource(R.string.zz_live_graph_rate_up, formatRate(speed.txRateProxy)),
                 style = rateStyle,
                 color = colors.labelPrimary,
                 maxLines = 1,
             )
             Spacer(Modifier.width(10.dp))
             Text(
-                text = "↓ ${formatRate(speed.rxRateProxy)}",
+                text = stringResource(R.string.zz_live_graph_rate_down, formatRate(speed.rxRateProxy)),
                 style = rateStyle,
                 color = colors.labelPrimary,
                 maxLines = 1,
@@ -268,7 +268,11 @@ fun GraphsContent(modifier: Modifier = Modifier, compact: Boolean = false, activ
             // Session totals sit on the right: muted and one step smaller than the current rates, in
             // the compact home card as well as on the graphs page.
             Text(
-                text = "Σ ↑ ${formatBytes(speed.txTotal)}  ↓ ${formatBytes(speed.rxTotal)}",
+                text = stringResource(
+                    R.string.zz_live_graph_totals,
+                    formatBytes(speed.txTotal),
+                    formatBytes(speed.rxTotal),
+                ),
                 style = COUITheme.textStyles.caption,
                 color = colors.labelSecondary,
                 maxLines = 1,
@@ -308,14 +312,14 @@ private fun DirectTrafficContent(modifier: Modifier = Modifier) {
             )
             Spacer(Modifier.weight(1f))
             Text(
-                text = "↑ ${formatRate(speed.txRateDirect)}",
+                text = stringResource(R.string.zz_live_graph_rate_up, formatRate(speed.txRateDirect)),
                 style = rateStyle,
                 color = colors.labelPrimary,
                 maxLines = 1,
             )
             Spacer(Modifier.width(10.dp))
             Text(
-                text = "↓ ${formatRate(speed.rxRateDirect)}",
+                text = stringResource(R.string.zz_live_graph_rate_down, formatRate(speed.rxRateDirect)),
                 style = rateStyle,
                 color = colors.labelPrimary,
                 maxLines = 1,
@@ -358,7 +362,7 @@ private fun CoreProcessContent(modifier: Modifier = Modifier) {
             Spacer(Modifier.height(4.dp))
             CoreMetric(
                 label = stringResource(R.string.live_graph_cpu),
-                value = formatCpu(latest?.cpu),
+                value = formatCpu(latest?.cpu) ?: stringResource(R.string.zz_ui_dash),
                 points = points,
                 field = { it.cpu },
                 color = colors.green,
@@ -366,7 +370,7 @@ private fun CoreProcessContent(modifier: Modifier = Modifier) {
             )
             CoreMetric(
                 label = stringResource(R.string.live_graph_ram),
-                value = formatMemory(latest?.memory),
+                value = formatMemory(latest?.memory) ?: stringResource(R.string.zz_ui_dash),
                 points = points,
                 field = { it.memory },
                 color = colors.blue,
@@ -374,7 +378,7 @@ private fun CoreProcessContent(modifier: Modifier = Modifier) {
             )
             CoreMetric(
                 label = stringResource(R.string.live_graph_connections),
-                value = formatConnections(latest?.connections),
+                value = formatConnections(latest?.connections) ?: stringResource(R.string.zz_ui_dash),
                 points = points,
                 field = { it.connections },
                 color = colors.violet,
@@ -426,7 +430,7 @@ private fun CoreMetric(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "—",
+                    text = stringResource(R.string.zz_ui_dash),
                     style = COUITheme.textStyles.caption,
                     color = colors.labelSecondary,
                 )
@@ -502,16 +506,16 @@ private fun Sparkline(
                     }
                 }
             }
-            drawPath(path, s.color, style = Stroke(width = 3f))
+            drawPath(path, s.color, style = Stroke(width = 2.dp.toPx()))
         }
     }
 }
 
-private fun formatCpu(value: Float?): String =
-    if (value == null || !value.isFinite()) "—" else String.format(Locale.US, "%.1f%%", value.toDouble())
+private fun formatCpu(value: Float?): String? =
+    if (value == null || !value.isFinite()) null else String.format(Locale.US, "%.1f%%", value.toDouble())
 
-private fun formatMemory(value: Float?): String =
-    if (value == null || !value.isFinite()) "—" else formatBytes(value.roundToLong())
+private fun formatMemory(value: Float?): String? =
+    if (value == null || !value.isFinite()) null else formatBytes(value.roundToLong())
 
-private fun formatConnections(value: Float?): String =
-    if (value == null || !value.isFinite()) "—" else value.roundToInt().toString()
+private fun formatConnections(value: Float?): String? =
+    if (value == null || !value.isFinite()) null else value.roundToInt().toString()

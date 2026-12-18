@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,7 +14,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.TextField
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
@@ -40,23 +44,30 @@ fun AddSubscriptionDialog(
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 24.dp),
             ) {
                 CouiInputField(
                     value = url,
                     onValueChange = { url = it },
                     label = stringResource(R.string.grp_url),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
                 CouiInputField(
                     value = name,
                     onValueChange = { name = it },
                     label = stringResource(R.string.grp_name),
                 )
-                SwitchPreference(
-                    checked = autoUpdate,
-                    onCheckedChange = { autoUpdate = it },
-                    title = stringResource(R.string.grp_auto_update),
-                )
+                Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    CardListGroup {
+                        item(key = "auto-update") {
+                            SwitchPreference(
+                                checked = autoUpdate,
+                                onCheckedChange = { autoUpdate = it },
+                                title = stringResource(R.string.grp_auto_update),
+                            )
+                        }
+                    }
+                }
             }
         },
     ) {
@@ -82,6 +93,7 @@ private fun CouiInputField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
 ) {
     TextField(
         value = value,
@@ -89,6 +101,7 @@ private fun CouiInputField(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         label = label,
         singleLine = true,
+        keyboardOptions = keyboardOptions,
         showClearButton = true,
     )
 }

@@ -2,6 +2,8 @@ package io.nekohasekai.sagernet.coui.page
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -16,9 +18,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.BasicComponentDefaults
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.coui.ui.CouiPage
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
@@ -90,7 +95,8 @@ fun UpdatePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         )
                     }
                     item(key = "status") {
-                        val text = when (val s = state) {
+                        val s = state
+                        val text = when (s) {
                             is UpdateManager.State.Checking -> stringResource(R.string.update_checking)
                             is UpdateManager.State.UpToDate -> stringResource(R.string.update_up_to_date)
                             is UpdateManager.State.Available -> stringResource(R.string.update_new_version, s.offer.versionName)
@@ -100,7 +106,35 @@ fun UpdatePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             is UpdateManager.State.Failed -> s.message
                             else -> ""
                         }
-                        BasicComponent(title = text)
+                        val colors = COUITheme.colorScheme
+                        val failed = s is UpdateManager.State.Failed
+                        val busy = s is UpdateManager.State.Checking ||
+                            s is UpdateManager.State.Downloading ||
+                            s is UpdateManager.State.Verifying ||
+                            s is UpdateManager.State.Installing
+                        val progress = (s as? UpdateManager.State.Downloading)?.let { downloading ->
+                            if (downloading.total > 0L) {
+                                (downloading.done.toFloat() / downloading.total).coerceIn(0f, 1f)
+                            } else {
+                                null
+                            }
+                        }
+                        Column(Modifier.fillMaxWidth()) {
+                            BasicComponent(
+                                title = text,
+                                titleColor = BasicComponentDefaults.titleColor(
+                                    color = if (failed) colors.error else colors.labelPrimary,
+                                ),
+                            )
+                            if (busy) {
+                                LinearProgressIndicator(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                    progress = progress,
+                                )
+                            }
+                        }
                     }
                     val offer = availableOffer
                     if (offer != null) {

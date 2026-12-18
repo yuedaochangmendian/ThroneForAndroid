@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="zz_ui_no_subscriptions">No subscriptions yet</string>
+    <string name="zz_ui_no_profiles_in_group">No profiles in this group</string>
+    <string name="zz_ui_no_logs">No logs yet</string>
+    <string name="zz_ui_current_group">Current group</string>
+    <string name="zz_ui_running_profile">Running</string>
+</resources>

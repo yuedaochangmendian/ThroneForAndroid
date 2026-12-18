@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 设置页「通用 / 外观 / 测试 / 备份 / 关于 / 更新」卡片的分类标题，避免与首行「通用」重名。 -->
+    <string name="settings_group_more">更多</string>
+</resources>

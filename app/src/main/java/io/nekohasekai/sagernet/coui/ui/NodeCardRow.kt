@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.coui.ui
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -19,6 +20,7 @@ import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Edit
 import io.github.suqi8.coui.kmp.icon.extended.More
+import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.theme.Colors
 import io.nekohasekai.sagernet.R
@@ -130,11 +132,11 @@ fun NodeCardRow(
             )
             if (running) {
                 Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "▶",
-                    style = COUITheme.textStyles.bodyS,
-                    color = colors.primary,
-                    maxLines = 1,
+                Icon(
+                    imageVector = COUIIcons.Play,
+                    contentDescription = stringResource(R.string.zz_ui_running_profile),
+                    tint = colors.primary,
+                    modifier = Modifier.size(12.dp),
                 )
             }
         }

@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.coui.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -10,19 +11,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.preference.PreferenceDataStore
 import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextField
+import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
+import io.github.suqi8.coui.kmp.layout.DialogDefaults
+import io.github.suqi8.coui.kmp.overlay.OverlayDialog
+import io.github.suqi8.coui.kmp.overlay.OverlayInputDialog
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
-import io.github.suqi8.coui.kmp.preference.InputPreference
 import io.github.suqi8.coui.kmp.preference.ListPreferenceEntry
 import io.github.suqi8.coui.kmp.preference.MultiSelectListPreference
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
@@ -44,6 +49,67 @@ internal fun settingDisabled(row: SettingRow): Boolean {
     return !SettingValues.boolValue(dependency, false)
 }
 
+/** The XML row's 24dp leading icon, tinted with the COUI primary colour. */
+@Composable
+internal fun SettingRowIcon(res: Int, modifier: Modifier = Modifier) {
+    Icon(
+        painter = painterResource(id = res),
+        contentDescription = null,
+        modifier = modifier.size(24.dp),
+        tint = COUITheme.colorScheme.primary,
+    )
+}
+
+/** A row's leading-icon slot, or null when the XML row carries no icon. */
+@Composable
+internal fun settingStartAction(row: SettingRow): (@Composable () -> Unit)? {
+    val res = row.iconRes ?: return null
+    return { SettingRowIcon(res) }
+}
+
+/** The shared COUI dialog frame for the editors below; an error summary uses the COUI error colour. */
+@Composable
+private fun SettingDialog(
+    title: String,
+    summary: String?,
+    error: String?,
+    onDismissRequest: () -> Unit,
+    customContent: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    val blur = panelBlur(MaterialBlurDefaults::dialog)
+    OverlayDialog(
+        show = true,
+        backgroundModifier = blur?.backgroundModifier ?: Modifier,
+        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
+        materialStroke = blur != null,
+        title = title,
+        summary = summary,
+        summaryColor = if (error != null) COUITheme.colorScheme.error else DialogDefaults.summaryColor(),
+        onDismissRequest = onDismissRequest,
+        customContent = customContent,
+    ) { content() }
+}
+
+/** A single-line COUI text field for dialog content (no preference-row padding of its own). */
+@Composable
+private fun CouiLineField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+) {
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        label = label,
+        singleLine = true,
+        keyboardOptions = keyboardOptions,
+    )
+}
+
 /**
  * A multi-line editor for the dialogs below: the COUI [TextField] grown to [minLines] and scrolling past [maxLines].
  * [InputPreference] is hard-wired to one line, so list/JSON/DNS editors cannot use it.
@@ -56,6 +122,7 @@ internal fun CouiMultilineField(
     modifier: Modifier = Modifier,
     minLines: Int = 3,
     maxLines: Int = 8,
+    monospace: Boolean = false,
 ) {
     TextField(
         value = value,
@@ -65,6 +132,11 @@ internal fun CouiMultilineField(
         singleLine = false,
         minLines = minLines,
         maxLines = maxLines,
+        textStyle = if (monospace) {
+            COUITheme.textStyles.bodyM.copy(fontFamily = FontFamily.Monospace)
+        } else {
+            COUITheme.textStyles.bodyM
+        },
     )
 }
 
@@ -97,49 +169,55 @@ internal fun SettingTextDialog(
         numeric || SettingsBehavior.isNumeric(row.key) -> KeyboardOptions(keyboardType = KeyboardType.Number)
         else -> KeyboardOptions.Default
     }
-    CouiOverlayDialog(
-        title = row.title,
-        summary = error ?: row.dialogMessage ?: row.summary,
-        onDismissRequest = onDismiss,
-        customContent = {
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                if (multiline) {
+    val submit: () -> Unit = {
+        val key = row.key
+        val text = if (password) value else value.trim()
+        val problem = SettingsBehavior.validate(row, value)
+        if (problem != null) {
+            error = problem
+        } else if (key != null && VirtualSettings.handles(key)) {
+            // Validate only; the caller's onSave performs the single write.
+            if (VirtualSettings.accepts(key, text)) onSave(text) else error = invalid
+        } else {
+            onSave(text)
+        }
+    }
+    val summary = error ?: row.dialogMessage ?: row.summary
+    if (multiline) {
+        SettingDialog(
+            title = row.title,
+            summary = summary,
+            error = error,
+            onDismissRequest = onDismiss,
+            customContent = {
+                Column(Modifier.padding(horizontal = 24.dp)) {
                     CouiMultilineField(value = value, onValueChange = { value = it; error = null }, label = row.title)
-                } else {
-                    InputPreference(
-                        value = value,
-                        onValueChange = { value = it; error = null },
-                        title = row.title,
-                        keyboardOptions = keyboard,
-                        showPasswordToggle = password,
-                        visualTransformation = if (password) {
-                            PasswordVisualTransformation()
-                        } else {
-                            VisualTransformation.None
-                        },
-                    )
                 }
-            }
-        },
-    ) {
-        DialogButtonBar(
+            },
+        ) {
+            DialogButtonBar(
+                negative = DialogButtonBarAction(text = cancel, onClick = onDismiss),
+                positive = DialogButtonBarAction(text = ok, recommended = true, onClick = submit),
+            )
+        }
+    } else {
+        val blur = panelBlur(MaterialBlurDefaults::dialog)
+        OverlayInputDialog(
+            show = true,
+            value = value,
+            onValueChange = { value = it; error = null },
+            backgroundModifier = blur?.backgroundModifier ?: Modifier,
+            backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
+            materialStroke = blur != null,
+            title = row.title,
+            summary = summary,
+            summaryColor = if (error != null) COUITheme.colorScheme.error else DialogDefaults.summaryColor(),
+            label = row.title,
+            showPasswordToggle = password,
+            keyboardOptions = keyboard,
             negative = DialogButtonBarAction(text = cancel, onClick = onDismiss),
-            positive = DialogButtonBarAction(
-                text = ok, recommended = true,
-                onClick = {
-                    val key = row.key
-                    val text = if (password) value else value.trim()
-                    val problem = SettingsBehavior.validate(row, value)
-                    if (problem != null) {
-                        error = problem
-                    } else if (key != null && VirtualSettings.handles(key)) {
-                        // Validate only; the caller's onSave performs the single write.
-                        if (VirtualSettings.accepts(key, text)) onSave(text) else error = invalid
-                    } else {
-                        onSave(text)
-                    }
-                },
-            ),
+            positive = DialogButtonBarAction(text = ok, recommended = true, onClick = submit),
+            onDismissRequest = onDismiss,
         )
     }
 }
@@ -182,6 +260,7 @@ internal fun SettingMultiRow(
         summary = summary.ifEmpty { row.summary },
         confirmButtonText = confirm,
         cancelButtonText = cancel,
+        startAction = settingStartAction(row),
         enabled = enabled,
     )
 }
@@ -198,12 +277,13 @@ internal fun SettingDnsDialog(
     val cancel = stringResource(android.R.string.cancel)
     val ok = stringResource(android.R.string.ok)
     val hint = stringResource(R.string.dns_server_list_race)
-    CouiOverlayDialog(
+    SettingDialog(
         title = row.title,
         summary = error ?: row.dialogMessage ?: row.summary,
+        error = error,
         onDismissRequest = onDismiss,
         customContent = {
-            Column(Modifier.padding(horizontal = 16.dp)) {
+            Column(Modifier.padding(horizontal = 24.dp)) {
                 CouiMultilineField(value = value, onValueChange = { value = it; error = null }, label = row.title)
                 Text(
                     text = hint,
@@ -251,18 +331,20 @@ internal fun SettingJsonDialog(
     val cancel = stringResource(android.R.string.cancel)
     val ok = stringResource(android.R.string.ok)
     val invalid = stringResource(R.string.raw_json_invalid)
-    CouiOverlayDialog(
+    SettingDialog(
         title = row.title,
         summary = error ?: row.dialogMessage ?: row.summary,
+        error = error,
         onDismissRequest = onDismiss,
         customContent = {
-            Column(Modifier.padding(horizontal = 16.dp)) {
+            Column(Modifier.padding(horizontal = 24.dp)) {
                 CouiMultilineField(
                     value = value,
                     onValueChange = { value = it; error = null },
                     label = row.title,
                     minLines = 4,
                     maxLines = 10,
+                    monospace = true,
                 )
             }
         },
@@ -297,21 +379,25 @@ internal fun SettingUrlTestDialog(
     val invalid = stringResource(R.string.invalid_value, "")
     val concurrencyLabel = stringResource(R.string.test_concurrency)
     val timeoutLabel = stringResource(R.string.connection_test_timeout)
-    CouiOverlayDialog(
+    SettingDialog(
         title = row.title,
         summary = error ?: row.dialogMessage ?: row.summary,
+        error = error,
         onDismissRequest = onDismiss,
         customContent = {
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                InputPreference(value = url, onValueChange = { url = it; error = null }, title = row.title)
-                InputPreference(
+            Column(Modifier.padding(horizontal = 24.dp)) {
+                CouiLineField(
+                    value = url, onValueChange = { url = it; error = null }, label = row.title,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+                CouiLineField(
                     value = concurrent, onValueChange = { concurrent = it; error = null },
-                    title = concurrencyLabel,
+                    label = concurrencyLabel,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
-                InputPreference(
+                CouiLineField(
                     value = timeout, onValueChange = { timeout = it; error = null },
-                    title = timeoutLabel,
+                    label = timeoutLabel,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
             }
@@ -354,6 +440,7 @@ internal fun StoreSettingRow(
     onCheckedChange: ((Boolean) -> Unit)? = null,
 ) {
     val key = row.key ?: return
+    val startAction = settingStartAction(row)
     when (row.kind) {
         SettingRow.Kind.SWITCH -> {
             val checked = remember(revision, key) { StoreValues.bool(store, key, row.defaultValue == "true") }
@@ -364,13 +451,20 @@ internal fun StoreSettingRow(
                 },
                 title = row.title,
                 summary = summaryOverride ?: row.summary,
+                startAction = startAction,
                 enabled = enabled,
             )
         }
         SettingRow.Kind.MENU -> {
             val value = summaryOverride
                 ?: remember(revision, key) { StoreValues.menuSummary(store, row) }
-            BasicComponent(title = row.title, summary = value, enabled = enabled, onClick = { onClick?.invoke() })
+            BasicComponent(
+                title = row.title,
+                summary = value,
+                startAction = startAction,
+                enabled = enabled,
+                onClick = { onClick?.invoke() },
+            )
         }
         SettingRow.Kind.TEXT, SettingRow.Kind.LIST_TEXT, SettingRow.Kind.NUMBER -> {
             val value = summaryOverride
@@ -378,6 +472,7 @@ internal fun StoreSettingRow(
             BasicComponent(
                 title = row.title,
                 summary = value.ifEmpty { row.summary ?: "" },
+                startAction = startAction,
                 enabled = enabled,
                 onClick = { onClick?.invoke() },
             )
@@ -386,11 +481,17 @@ internal fun StoreSettingRow(
             ArrowPreference(
                 title = row.title,
                 summary = summaryOverride ?: row.summary,
+                startAction = startAction,
                 enabled = enabled,
                 onClick = { onClick?.invoke() },
             )
         }
-        else -> BasicComponent(title = row.title, summary = summaryOverride ?: row.summary, enabled = enabled)
+        else -> BasicComponent(
+            title = row.title,
+            summary = summaryOverride ?: row.summary,
+            startAction = startAction,
+            enabled = enabled,
+        )
     }
 }
 
@@ -410,26 +511,44 @@ internal fun CouiTextInputDialog(
     var value by remember { mutableStateOf(initial) }
     val cancel = stringResource(android.R.string.cancel)
     val ok = stringResource(android.R.string.ok)
-    CouiOverlayDialog(
-        title = title,
-        summary = summary,
-        onDismissRequest = onDismiss,
-        customContent = {
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                if (multiline) {
+    if (multiline) {
+        SettingDialog(
+            title = title,
+            summary = summary,
+            error = null,
+            onDismissRequest = onDismiss,
+            customContent = {
+                Column(Modifier.padding(horizontal = 24.dp)) {
                     CouiMultilineField(value = value, onValueChange = { value = it }, label = title)
-                } else {
-                    InputPreference(value = value, onValueChange = { value = it }, title = title)
                 }
-            }
-        },
-    ) {
-        DialogButtonBar(
+            },
+        ) {
+            DialogButtonBar(
+                negative = DialogButtonBarAction(text = cancel, onClick = onDismiss),
+                positive = DialogButtonBarAction(
+                    text = ok, recommended = true,
+                    onClick = { onSave(value); onDismiss() },
+                ),
+            )
+        }
+    } else {
+        val blur = panelBlur(MaterialBlurDefaults::dialog)
+        OverlayInputDialog(
+            show = true,
+            value = value,
+            onValueChange = { value = it },
+            backgroundModifier = blur?.backgroundModifier ?: Modifier,
+            backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
+            materialStroke = blur != null,
+            title = title,
+            summary = summary,
+            label = title,
             negative = DialogButtonBarAction(text = cancel, onClick = onDismiss),
             positive = DialogButtonBarAction(
                 text = ok, recommended = true,
                 onClick = { onSave(value); onDismiss() },
             ),
+            onDismissRequest = onDismiss,
         )
     }
 }

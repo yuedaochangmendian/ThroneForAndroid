@@ -14,19 +14,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.BasicComponentDefaults
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.EmptyState
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
+import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.coui.state.rememberServiceState
 import io.nekohasekai.sagernet.coui.state.ServiceBridge
-import io.nekohasekai.sagernet.coui.ui.CouiChoiceDialog
 import io.nekohasekai.sagernet.coui.ui.CouiPage
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
 import io.nekohasekai.sagernet.R
@@ -56,7 +59,6 @@ fun CoreGroupsPage(
     var loading by remember { mutableStateOf(true) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var modePick by remember { mutableStateOf(false) }
 
     LaunchedEffect(serviceState, refreshKey) {
         loading = true
@@ -140,29 +142,6 @@ fun CoreGroupsPage(
                 )
             }
         },
-        overlays = {
-            if (modePick) {
-                CouiChoiceDialog(
-                    show = true,
-                    title = stringResource(R.string.clash_mode),
-                    items = clash.modes,
-                    onPick = { index ->
-                        modePick = false
-                        val picked = clash.modes.getOrNull(index) ?: return@CouiChoiceDialog
-                        if (busy || picked == clash.mode) return@CouiChoiceDialog
-                        busy = true
-                        scope.launch {
-                            val failure = withContext(Dispatchers.IO) {
-                                ServiceBridge.setCoreClashMode(picked)
-                            }
-                            busy = false
-                            if (failure.isNotEmpty()) showMessage(failure) else refreshKey++
-                        }
-                    },
-                    onDismiss = { modePick = false },
-                )
-            }
-        },
     ) {
         if (loading) {
             item(key = "loading") {
@@ -183,6 +162,9 @@ fun CoreGroupsPage(
                             BasicComponent(
                                 title = stringResource(R.string.coui_update_retry),
                                 summary = failure,
+                                summaryColor = BasicComponentDefaults.summaryColor(
+                                    color = COUITheme.colorScheme.error,
+                                ),
                                 onClick = { refreshKey++ },
                             )
                         }
@@ -209,16 +191,11 @@ fun CoreGroupsPage(
         val hasClash = clash.mode.isNotEmpty() || clash.modes.isNotEmpty()
         if (groups.isEmpty() && !hasClash) {
             item(key = "empty") {
-                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                    CardListGroup {
-                        item(key = "empty-row") {
-                            BasicComponent(
-                                title = stringResource(R.string.core_groups),
-                                summary = stringResource(R.string.core_groups_empty),
-                            )
-                        }
-                    }
-                }
+                EmptyState(
+                    title = stringResource(R.string.core_groups),
+                    subtitle = stringResource(R.string.core_groups_empty),
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
+                )
             }
             return@CouiPage
         }
@@ -228,11 +205,30 @@ fun CoreGroupsPage(
                 Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                     CardListGroup {
                         item(key = "clash-row") {
-                            BasicComponent(
+                            OverlayDropdownPreference(
+                                items = clash.modes,
+                                selectedIndex = clash.modes.indexOf(clash.mode),
                                 title = stringResource(R.string.clash_mode),
-                                summary = clash.mode.ifEmpty { clash.modes.joinToString(", ") },
+                                summary = if (clash.mode.isEmpty() && clash.modes.isNotEmpty()) {
+                                    clash.modes.joinToString(", ")
+                                } else {
+                                    null
+                                },
                                 enabled = clash.modes.isNotEmpty() && !busy,
-                                onClick = { if (clash.modes.isNotEmpty() && !busy) modePick = true },
+                                onSelectedIndexChange = { index ->
+                                    clash.modes.getOrNull(index)?.let { picked ->
+                                        if (!busy && picked != clash.mode) {
+                                            busy = true
+                                            scope.launch {
+                                                val failure = withContext(Dispatchers.IO) {
+                                                    ServiceBridge.setCoreClashMode(picked)
+                                                }
+                                                busy = false
+                                                if (failure.isNotEmpty()) showMessage(failure) else refreshKey++
+                                            }
+                                        }
+                                    }
+                                },
                             )
                         }
                     }

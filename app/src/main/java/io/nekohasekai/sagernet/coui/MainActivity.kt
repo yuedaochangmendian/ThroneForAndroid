@@ -9,15 +9,23 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
@@ -26,7 +34,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.suqi8.coui.kmp.basic.Scaffold
 import io.github.suqi8.coui.kmp.basic.SnackbarHost
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
+import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalCOUIMaterialEffectEnabled
+import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
+import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
 import io.github.suqi8.coui.kmp.nav.core.NavController
 import io.github.suqi8.coui.kmp.nav.core.NavDisplay
 import io.github.suqi8.coui.kmp.nav.core.rememberNavController
@@ -48,7 +59,6 @@ import io.nekohasekai.sagernet.coui.page.JsonEditPage
 import io.nekohasekai.sagernet.coui.page.LogsPage
 import io.nekohasekai.sagernet.coui.page.PerAppPage
 import io.nekohasekai.sagernet.coui.page.ProfileSelectPage
-import io.nekohasekai.sagernet.coui.page.ProfilesPage
 import io.nekohasekai.sagernet.coui.page.ProtocolEditorPage
 import io.nekohasekai.sagernet.coui.page.RawJsonEditorPage
 import io.nekohasekai.sagernet.coui.page.RootPage
@@ -79,6 +89,10 @@ import io.nekohasekai.sagernet.coui.ui.CouiConfirmDialog
 import io.nekohasekai.sagernet.coui.ui.CouiFirstStart
 import io.nekohasekai.sagernet.coui.ui.FirstConnectDialog
 import io.nekohasekai.sagernet.coui.ui.LocalCouiBlurEnabled
+import io.nekohasekai.sagernet.coui.ui.LocalPageBackdrop
+import io.nekohasekai.sagernet.coui.ui.rememberMaterialBackdropProvider
+import io.nekohasekai.sagernet.coui.ui.rememberPageBackdrop
+import io.nekohasekai.sagernet.coui.ui.rememberPopupMaterialBlur
 import io.nekohasekai.sagernet.coui.ui.ServiceChecksPage
 import io.nekohasekai.sagernet.coui.ui.SubscriptionQueueStore
 import io.nekohasekai.sagernet.coui.ui.SubscriptionReportOverlay
@@ -247,8 +261,20 @@ class MainActivity : FragmentActivity() {
         setContent {
             val mode = rememberCouiSchemeMode()
             val blur = rememberCouiBlurEnabled()
-            val controller = remember(mode) { ThemeController(mode) }
+            val darkStyle by CouiAppearance.darkStyle.collectAsStateWithLifecycle()
+            val controller = remember(mode, darkStyle) { ThemeController(mode, darkStyle = darkStyle) }
             COUITheme(controller = controller) {
+                // Compose resolves ColorSchemeMode.System via isSystemInDarkTheme(), which updates on
+                // configuration changes even with configChanges="uiMode". Sync the system bar icons with
+                // the resolved COUI scheme (forced light/dark, battery saver, system switch alike).
+                val composeView = LocalView.current
+                val isDark = COUITheme.colorScheme.isDark
+                SideEffect {
+                    WindowCompat.getInsetsController(this@MainActivity.window, composeView).apply {
+                        isAppearanceLightStatusBars = !isDark
+                        isAppearanceLightNavigationBars = !isDark
+                    }
+                }
                 CompositionLocalProvider(
                     LocalCouiBlurEnabled provides blur,
                     // COUI 2.2.0's RuntimeShader material effects (edge light, caustics, shadows) follow
@@ -397,7 +423,7 @@ class MainActivity : FragmentActivity() {
         LaunchedEffect(nav, pendingOpenBackup) {
             if (pendingOpenBackup) {
                 pendingOpenBackup = false
-                nav.push(Route.Backup)
+                nav.pushUnique(Route.Backup)
             }
         }
         // A connection started elsewhere (notification, tile, widget) clears the denied notice too.
@@ -412,9 +438,29 @@ class MainActivity : FragmentActivity() {
             rootSnackbar.showSnackbar(message)
         }
         Scaffold(
-            snackbarHost = { SnackbarHost(rootSnackbar) },
+            snackbarHost = {
+                SnackbarHost(
+                    rootSnackbar,
+                    modifier = Modifier.navigationBarsPadding().imePadding(),
+                )
+            },
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
         ) { _ ->
+        // The root page records the whole shell so root-level dialogs/overlays can blur it. They are
+        // siblings of the recording box below, never inside it (no self-sampling).
+        val backdrop = rememberPageBackdrop()
+        val materialBackdrop = rememberMaterialBackdropProvider(backdrop)
+        val popupBlur = rememberPopupMaterialBlur(backdrop)
+        val importClipboard: () -> Unit = {
+            val clip = SagerNet.clipboard.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()
+            if (!clip.isNullOrBlank()) SubscribeFlows.importText(this@MainActivity, clip)
+        }
+        Box(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(
+            LocalPageBackdrop provides backdrop,
+            LocalPopupMaterialBlur provides popupBlur,
+            LocalMaterialBackdrop provides materialBackdrop,
+        ) {
         if (pendingImportUrl) {
             ImportUrlDialog(
                 onDismiss = { pendingImportUrl = false },
@@ -425,14 +471,14 @@ class MainActivity : FragmentActivity() {
         if (pe != null) {
             LaunchedEffect(pe) {
                 pendingProtocolEdit = null
-                nav.push(Route.ProtocolEditCompose(pe.first, pe.second))
+                nav.pushUnique(Route.ProtocolEditCompose(pe.first, pe.second))
             }
         }
         val re = pendingRawJsonEdit
         if (re != null) {
             LaunchedEffect(re) {
                 pendingRawJsonEdit = null
-                nav.push(Route.RawJsonEdit(re.first, re.second))
+                nav.pushUnique(Route.RawJsonEdit(re.first, re.second))
             }
         }
         if (pendingPickType) {
@@ -443,7 +489,10 @@ class MainActivity : FragmentActivity() {
                 items = types.map { type ->
                     ProtocolBindings.labelRes(type).takeIf { it != 0 }?.let { getString(it) } ?: ProtocolBindings.label(type)
                 },
-                onPick = { i -> pendingPickType = false; nav.push(Route.ProfileEdit(0L, types.getOrElse(i) { "" })) },
+                onPick = { i ->
+                    pendingPickType = false
+                    navigateProfileEditor(nav, 0L, types.getOrElse(i) { "" })
+                },
                 onDismiss = { pendingPickType = false },
             )
         }
@@ -499,14 +548,17 @@ class MainActivity : FragmentActivity() {
             )
             null -> Unit
         }
-        UnsupportedProfileCleanupDialogs(onLaunchSave = { name ->
-            try {
-                unsupportedCleanupSave.launch(name)
-            } catch (e: Exception) {
-                Logs.w(e)
-                UnsupportedProfileCleanupFlow.onBackupSaved(null)
-            }
-        })
+        UnsupportedProfileCleanupDialogs(
+            onLaunchSave = { name ->
+                try {
+                    unsupportedCleanupSave.launch(name)
+                } catch (e: Exception) {
+                    Logs.w(e)
+                    UnsupportedProfileCleanupFlow.onBackupSaved(null)
+                }
+            },
+            onMessage = { message -> showMessage(message) },
+        )
         val importConfirm = pendingProfileImport
         if (importConfirm != null) {
             CouiConfirmDialog(
@@ -575,10 +627,17 @@ class MainActivity : FragmentActivity() {
                 onDismiss = { dismissBackupResult() },
             )
         }
-        val importClipboard: () -> Unit = {
-            val clip = SagerNet.clipboard.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()
-            if (!clip.isNullOrBlank()) SubscribeFlows.importText(this@MainActivity, clip)
         }
+        Box(
+            Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+        ) {
+            CompositionLocalProvider(
+                LocalPageBackdrop provides backdrop,
+                LocalPopupMaterialBlur provides popupBlur,
+                // Nothing inside the recording may sample it: components that blur their own
+                // recorded node recurse in hwui (see CouiPage.kt).
+                LocalMaterialBackdrop provides null,
+            ) {
         NavDisplay(navController = nav) {
                 entry<Route.Home> {
                     MainShell(
@@ -618,7 +677,7 @@ class MainActivity : FragmentActivity() {
                                 }
                             )
                         },
-                        onEditProfile = { profile -> nav.push(Route.ProfileEdit(profile.id, profile.type)) },
+                        onEditProfile = { profile -> navigateProfileEditor(nav, profile.id, profile.type) },
                         onAddProfile = { pendingPickType = true },
                         onImportClipboard = importClipboard,
                         onImportUrl = { pendingImportUrl = true },
@@ -662,25 +721,6 @@ class MainActivity : FragmentActivity() {
                         onBack = { nav.pop() },
                         onSaved = { nav.pop() },
                         entryDirty = route.dirty,
-                    )
-                }
-                entry<Route.ProfileEdit> { route ->
-                    LaunchedEffect(route) {
-                        openProfileEditor(route.profileId, route.type)
-                        nav.pop()
-                    }
-                }
-                entry<Route.Profiles> {
-                    ProfilesPage(
-                        onBack = { nav.pop() },
-                        onEdit = { nav.push(Route.ProfileEdit(it.id, it.type)) },
-                        onAdd = { pendingPickType = true },
-                        onImportClipboard = importClipboard,
-                        onImportUrl = { pendingImportUrl = true },
-                        onImportFile = { importFile.launch(arrayOf("*/*")) },
-                        onScan = { nav.push(Route.Scanner) },
-                        onOpenTestPanel = { nav.push(Route.TestPanel) },
-                        onOpenServiceChecks = { nav.push(Route.ServiceChecks) },
                     )
                 }
                 entry<Route.Scanner> {
@@ -844,6 +884,9 @@ class MainActivity : FragmentActivity() {
                     )
                 }
             }
+            }
+        }
+        }
         }
     }
 
@@ -943,7 +986,7 @@ class MainActivity : FragmentActivity() {
 
     private fun openBackupPage() {
         val nav = pendingNav
-        if (nav != null) nav.push(Route.Backup) else pendingOpenBackup = true
+        if (nav != null) nav.pushUnique(Route.Backup) else pendingOpenBackup = true
     }
 
     private fun confirmBackupRestore(choice: BackupRestore.Choice) {
@@ -1095,10 +1138,10 @@ class MainActivity : FragmentActivity() {
         when {
             intent.getBooleanExtra(EXTRA_SWITCH, false) -> {
                 pendingSwitchFinish = true
-                nav.push(Route.ProfileSelect())
+                nav.pushUnique(Route.ProfileSelect)
             }
-            intent.getBooleanExtra(EXTRA_UPDATE, false) -> nav.push(Route.Update)
-            intent.getBooleanExtra(EXTRA_SCAN, false) -> nav.push(Route.Scanner)
+            intent.getBooleanExtra(EXTRA_UPDATE, false) -> nav.pushUnique(Route.Update)
+            intent.getBooleanExtra(EXTRA_SCAN, false) -> nav.pushUnique(Route.Scanner)
         }
     }
 
@@ -1444,15 +1487,20 @@ class MainActivity : FragmentActivity() {
      * Opens the COUI protocol editor for a supported type, the whole-JSON editor for a type this build cannot model
      * (tailscale, unknown types), or the type picker for a new profile. The View editors are never launched.
      */
-    private fun openProfileEditor(profileId: Long, type: String) {
+    private fun navigateProfileEditor(nav: NavController, profileId: Long, type: String) {
         val effectiveType = if (profileId > 0) {
             ProfileManager.getProfile(profileId)?.type ?: type
         } else type
         when {
             effectiveType.isEmpty() -> pendingPickType = true
-            effectiveType in ProtocolBindings.SUPPORTED -> pendingProtocolEdit = Pair(profileId, effectiveType)
-            else -> pendingRawJsonEdit = Pair(profileId, effectiveType)
+            effectiveType in ProtocolBindings.SUPPORTED -> nav.pushUnique(Route.ProtocolEditCompose(profileId, effectiveType))
+            else -> nav.pushUnique(Route.RawJsonEdit(profileId, effectiveType))
         }
+    }
+
+    /** Notification / deep-link pushes never stack an identical target twice. */
+    private fun NavController.pushUnique(route: Route) {
+        if (backStack.lastOrNull() != route) push(route)
     }
 
     private var pendingPickType by mutableStateOf(false)

@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,14 +17,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.InstallLoadState
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextField
+import io.github.suqi8.coui.kmp.basic.cardListPositionOf
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.preference.CheckboxPreference
 import io.github.suqi8.coui.kmp.preference.LoadInstallProgressPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.database.RouteRepo
@@ -129,7 +133,7 @@ internal fun RuleSetPickerDialog(
         summary = stringResource(R.string.picker_selected, selected.size),
         onDismissRequest = onDismiss,
         customContent = {
-            Column(Modifier.padding(horizontal = 16.dp)) {
+            Column(Modifier.padding(horizontal = 24.dp)) {
                 TextField(
                     value = query,
                     onValueChange = { query = it },
@@ -140,52 +144,50 @@ internal fun RuleSetPickerDialog(
                 val current = catalog
                 val refreshError = error
                 if (refreshError != null && current != null && current.size > 0) {
-                    Text(
-                        text = stringResource(R.string.route_repo_failed, refreshError),
-                        style = COUITheme.textStyles.caption,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+                    PickerError(stringResource(R.string.route_repo_failed, refreshError))
                 }
                 if (current == null) {
                     if (refreshError != null) {
-                        Text(
-                            text = stringResource(R.string.route_repo_failed, refreshError),
-                            style = COUITheme.textStyles.caption,
-                            modifier = Modifier.padding(vertical = 12.dp),
-                        )
+                        PickerError(stringResource(R.string.route_repo_failed, refreshError))
                     } else {
-                        Text(stringResource(R.string.coui_loading), Modifier.padding(vertical = 12.dp))
+                        PickerMessage(stringResource(R.string.coui_loading))
                     }
                 } else if (current.size == 0) {
                     // Nothing to pick from: offer the same repository download the View picker pointed at.
-                    Text(
-                        text = emptyText,
-                        style = COUITheme.textStyles.caption,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+                    PickerMessage(emptyText)
                     // The repository download as the official progress row: Updating while it runs,
                     // Retry after a failure (the error text stays in the summary).
-                    LoadInstallProgressPreference(
-                        title = stringResource(R.string.route_update_rule_sets),
-                        summary = refreshError?.let { stringResource(R.string.route_repo_failed, it) },
-                        progressText = stringResource(
-                            when {
-                                refreshing -> R.string.coui_update_running
-                                refreshError != null -> R.string.coui_update_retry
-                                else -> R.string.coui_update_now
-                            },
-                        ),
-                        state = when {
-                            refreshing -> InstallLoadState.Loading
-                            refreshError != null -> InstallLoadState.Failed
-                            else -> InstallLoadState.Idle
-                        },
-                        enabled = !refreshing,
-                        onProgressClick = { refreshCatalog() },
-                    )
+                    Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        CardListGroup {
+                            item(key = "update") {
+                                LoadInstallProgressPreference(
+                                    title = stringResource(R.string.route_update_rule_sets),
+                                    summary = refreshError?.let { stringResource(R.string.route_repo_failed, it) },
+                                    progressText = stringResource(
+                                        when {
+                                            refreshing -> R.string.coui_update_running
+                                            refreshError != null -> R.string.coui_update_retry
+                                            else -> R.string.coui_update_now
+                                        },
+                                    ),
+                                    state = when {
+                                        refreshing -> InstallLoadState.Loading
+                                        refreshError != null -> InstallLoadState.Failed
+                                        else -> InstallLoadState.Idle
+                                    },
+                                    enabled = !refreshing,
+                                    onProgressClick = { refreshCatalog() },
+                                )
+                            }
+                        }
+                    }
                 } else {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
-                        items(rows, key = { "${it.kind}:${it.entry}" }) { row ->
+                    val total = rows.size + 1
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        flingBehavior = rememberCOUIFlingBehavior(),
+                    ) {
+                        itemsIndexed(rows, key = { _, row -> "${row.kind}:${row.entry}" }) { index, row ->
                             CheckboxPreference(
                                 title = if (row.kind == RuleSetKind.URL) RuleSetLabels.shortName(row.entry) else row.entry,
                                 summary = when (row.kind) {
@@ -199,6 +201,7 @@ internal fun RuleSetPickerDialog(
                                     if (checked) next.add(row.entry) else next.remove(row.entry)
                                     selected = next
                                 },
+                                cardListPosition = cardListPositionOf(index, total),
                             )
                         }
                         item(key = "custom") {
@@ -206,6 +209,7 @@ internal fun RuleSetPickerDialog(
                                 title = customLabel,
                                 summary = stringResource(R.string.one_per_line),
                                 onClick = { custom = true },
+                                cardListPosition = cardListPositionOf(rows.size, total),
                             )
                         }
                     }
@@ -221,6 +225,26 @@ internal fun RuleSetPickerDialog(
             ),
         )
     }
+}
+
+@Composable
+private fun PickerMessage(text: String) {
+    Text(
+        text = text,
+        style = COUITheme.textStyles.bodyS,
+        color = COUITheme.colorScheme.labelSecondary,
+        modifier = Modifier.padding(vertical = 12.dp),
+    )
+}
+
+@Composable
+private fun PickerError(text: String) {
+    Text(
+        text = text,
+        style = COUITheme.textStyles.bodyS,
+        color = COUITheme.colorScheme.error,
+        modifier = Modifier.padding(top = 8.dp),
+    )
 }
 
 /**

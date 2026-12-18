@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.coui.page
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -8,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.nekohasekai.sagernet.coui.ui.CouiConfirmDialog
@@ -85,7 +88,15 @@ fun BackupPage(
                 Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                     CardListGroup {
                         item(key = "busy-text") {
-                            BasicComponent(title = status, enabled = false)
+                            Column(Modifier.fillMaxWidth()) {
+                                BasicComponent(title = status, enabled = false)
+                                LinearProgressIndicator(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                    progress = null,
+                                )
+                            }
                         }
                     }
                 }

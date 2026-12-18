@@ -5,6 +5,7 @@ import android.content.Context
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -15,6 +16,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -23,14 +25,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.BasicComponentDefaults
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
+import io.github.suqi8.coui.kmp.basic.TextField
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
-import io.github.suqi8.coui.kmp.preference.InputPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.coui.state.BackupCoordinator
 import io.nekohasekai.sagernet.coui.state.SettingsRevision
 import io.nekohasekai.sagernet.coui.ui.CouiChoiceDialog
@@ -87,7 +94,7 @@ fun WebDavPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var detailEntry by remember { mutableStateOf<WebDavBackup.Entry?>(null) }
     var pendingRestore by remember { mutableStateOf<BackupRestore.Loaded?>(null) }
     var restoring by remember { mutableStateOf(false) }
-    var recreateAfterMessage by remember { mutableStateOf(false) }
+    var recreateAfterMessage by rememberSaveable { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     // Latest downloaded-but-unconfirmed backup, so dispose drops it even after recomposition.
@@ -269,7 +276,6 @@ fun WebDavPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     title = stringResource(field.titleRes),
                     initial = remember(field) { field.read() },
                     password = field == WebDavField.Password,
-                    hint = if (field == WebDavField.DeviceName) defaultDeviceName else null,
                     validate = if (field == WebDavField.Server) ({ value -> webDavServerProblem(context, value) }) else null,
                     onDismiss = { editField = null },
                     onSave = { value ->
@@ -410,25 +416,43 @@ fun WebDavPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         }
                     } else if (listLoading) {
                         item(key = "loading") {
-                            BasicComponent(
-                                title = stringResource(R.string.webdav_listing),
-                                enabled = false,
-                            )
+                            Column(Modifier.fillMaxWidth()) {
+                                BasicComponent(
+                                    title = stringResource(R.string.webdav_listing),
+                                    enabled = false,
+                                )
+                                LinearProgressIndicator(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                    progress = null,
+                                )
+                            }
                         }
                     } else {
                         val error = listError
                         if (restoring) {
                             item(key = "restoring") {
-                                BasicComponent(
-                                    title = stringResource(R.string.webdav_downloading),
-                                    enabled = false,
-                                )
+                                Column(Modifier.fillMaxWidth()) {
+                                    BasicComponent(
+                                        title = stringResource(R.string.webdav_downloading),
+                                        enabled = false,
+                                    )
+                                    LinearProgressIndicator(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                        progress = null,
+                                    )
+                                }
                             }
                         } else if (error != null) {
                             item(key = "error") {
                                 BasicComponent(
                                     title = stringResource(R.string.webdav_restore_failed, error),
-                                    enabled = false,
+                                    titleColor = BasicComponentDefaults.titleColor(
+                                        color = COUITheme.colorScheme.error,
+                                    ),
                                 )
                             }
                         } else if (backupsLoaded && backups.isEmpty()) {
@@ -506,7 +530,6 @@ private fun WebDavTextDialog(
     title: String,
     initial: String,
     password: Boolean,
-    hint: String? = null,
     validate: ((String) -> String?)? = null,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
@@ -520,13 +543,20 @@ private fun WebDavTextDialog(
         summary = error,
         onDismissRequest = onDismiss,
         customContent = {
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                InputPreference(
+            Column(Modifier.padding(horizontal = 24.dp)) {
+                TextField(
                     value = value,
                     onValueChange = { value = it; error = null },
-                    title = title,
-                    hint = hint ?: "",
+                    modifier = Modifier.fillMaxWidth(),
+                    label = title,
+                    singleLine = true,
+                    showClearButton = true,
                     showPasswordToggle = password,
+                    keyboardOptions = if (password) {
+                        KeyboardOptions(keyboardType = KeyboardType.Password)
+                    } else {
+                        KeyboardOptions(keyboardType = KeyboardType.Uri)
+                    },
                     visualTransformation = if (password) {
                         PasswordVisualTransformation()
                     } else {

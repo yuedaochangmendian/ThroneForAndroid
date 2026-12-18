@@ -22,6 +22,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
@@ -31,13 +33,13 @@ import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextField
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Play
+import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.CoreServiceClient
 import io.nekohasekai.sagernet.bg.RouteTester
 import io.nekohasekai.sagernet.coui.state.rememberDataVersion
 import io.nekohasekai.sagernet.coui.state.rememberServiceState
-import io.nekohasekai.sagernet.coui.ui.CouiChoiceDialog
 import io.nekohasekai.sagernet.coui.ui.CouiCircleAction
 import io.nekohasekai.sagernet.coui.ui.CouiPage
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
@@ -115,8 +117,6 @@ fun RouteTesterPage(
     var draftName by remember { mutableStateOf<String?>(null) }
     var draftJson by remember { mutableStateOf<String?>(null) }
     var targetId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var targetPick by remember { mutableStateOf(false) }
-    var protocolPick by remember { mutableStateOf(false) }
     var pickingApp by rememberSaveable { mutableStateOf(false) }
     var app by rememberSaveable { mutableStateOf("") }
     var domain by rememberSaveable { mutableStateOf("") }
@@ -128,7 +128,7 @@ fun RouteTesterPage(
     var errorText by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<RouteTestOutcome?>(null) }
-    var pendingRetest by remember { mutableStateOf(false) }
+    var pendingRetest by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(dataVersion) {
         val loaded = withContext(Dispatchers.IO) {
@@ -193,7 +193,6 @@ fun RouteTesterPage(
         context.getString(R.string.route_tester_protocol_auto),
         context.getString(R.string.route_tester_protocol_none),
     ) + SNIFFERS.map { it.second }
-    val protocolLabel = protocolLabels.getOrElse(protocolValues.indexOf(protocol)) { protocol }
     val selectedTargetLabel = targets.firstOrNull { it.id == targetId }?.label.orEmpty()
     val targetHint = if (targetId == TARGET_RUNNING) {
         val name = routes.firstOrNull { it.id == runningRouteId }?.name?.takeIf { it.isNotBlank() }
@@ -338,47 +337,29 @@ fun RouteTesterPage(
                 onClick = { runTest() },
             )
         },
-        overlays = {
-            if (targetPick) {
-                CouiChoiceDialog(
-                    show = true,
-                    title = stringResource(R.string.route_tester_target),
-                    items = targets.map { it.label },
-                    onPick = { index ->
-                        targetPick = false
-                        targetId = targets.getOrNull(index)?.id
-                    },
-                    onDismiss = { targetPick = false },
-                )
-            }
-            if (protocolPick) {
-                CouiChoiceDialog(
-                    show = true,
-                    title = stringResource(R.string.route_tester_protocol),
-                    items = protocolLabels,
-                    onPick = { index ->
-                        protocolPick = false
-                        protocolValues.getOrNull(index)?.let { protocol = it }
-                    },
-                    onDismiss = { protocolPick = false },
-                )
-            }
-        },
     ) {
         item(key = "form") {
             val colors = COUITheme.colorScheme
+            val targetLabels = targets.map { it.label }
+            val targetIndex = targets.indexOfFirst { it.id == targetId }.takeIf { it >= 0 } ?: 0
+            val protocolIndex = protocolValues.indexOf(protocol).takeIf { it >= 0 } ?: 0
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    BasicComponent(
+                // Explicit zero row inset: the preference rows keep their own 16dp inside margin; only
+                // the plain fields and captions get horizontal padding here.
+                Column(Modifier.fillMaxWidth()) {
+                    OverlayDropdownPreference(
                         title = stringResource(R.string.route_tester_target),
-                        summary = selectedTargetLabel.ifEmpty { "—" },
-                        onClick = { targetPick = true },
+                        items = targetLabels.ifEmpty { listOf("—") },
+                        selectedIndex = targetIndex,
+                        onSelectedIndexChange = { index ->
+                            targets.getOrNull(index)?.let { targetId = it.id }
+                        },
                     )
                     Text(
                         text = targetHint,
                         style = COUITheme.textStyles.caption,
                         color = colors.labelSecondary,
-                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
                     )
                     RouteTesterField(
                         value = app,
@@ -404,25 +385,29 @@ fun RouteTesterPage(
                         value = port,
                         onValueChange = { port = it },
                         label = stringResource(R.string.route_rule_port),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.route_rule_network),
                         style = COUITheme.textStyles.bodyS,
                         color = colors.labelPrimary,
-                        modifier = Modifier.padding(vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(vertical = 4.dp),
                     )
                     ChipTabRow(
                         tabs = listOf("TCP", "UDP"),
                         selectedTabIndex = if (network == "udp") 1 else 0,
                         onTabSelected = { network = if (it == 1) "udp" else "tcp" },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     )
                     Spacer(Modifier.height(8.dp))
-                    BasicComponent(
+                    OverlayDropdownPreference(
                         title = stringResource(R.string.route_tester_protocol),
-                        summary = protocolLabel,
-                        onClick = { protocolPick = true },
+                        items = protocolLabels,
+                        selectedIndex = protocolIndex,
+                        onSelectedIndexChange = { index ->
+                            protocolValues.getOrNull(index)?.let { protocol = it }
+                        },
                     )
                     RouteTesterField(
                         value = inbound,
@@ -433,20 +418,22 @@ fun RouteTesterPage(
                         text = stringResource(R.string.route_tester_inbound_field_hint),
                         style = COUITheme.textStyles.caption,
                         color = colors.labelSecondary,
-                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp),
                     )
                     val error = errorText
                     if (error != null) {
                         Text(
                             text = error,
                             style = COUITheme.textStyles.bodyS,
-                            color = colors.red,
-                            modifier = Modifier.padding(top = 8.dp),
+                            color = colors.error,
+                            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp),
                         )
                     }
                     if (busy) {
                         LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, top = 12.dp),
                             progress = null,
                         )
                     }
@@ -471,7 +458,7 @@ fun RouteTesterPage(
                                 Text(
                                     text = result.message,
                                     style = COUITheme.textStyles.bodyM,
-                                    color = colors.red,
+                                    color = colors.error,
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                                 )
                             }
@@ -557,14 +544,16 @@ private fun RouteTesterField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
 ) {
     TextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         label = label,
         singleLine = true,
         showClearButton = true,
+        keyboardOptions = keyboardOptions,
     )
 }
 

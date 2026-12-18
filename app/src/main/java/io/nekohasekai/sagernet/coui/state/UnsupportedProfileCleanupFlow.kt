@@ -7,11 +7,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
+import io.github.suqi8.coui.kmp.layout.DialogDefaults
+import io.github.suqi8.coui.kmp.overlay.OverlayLoadingDialog
 import io.nekohasekai.sagernet.coui.ui.CouiConfirmDialog
 import io.nekohasekai.sagernet.coui.ui.CouiOverlayDialog
+import io.nekohasekai.sagernet.coui.ui.panelBlur
 import io.nekohasekai.sagernet.database.backup.BackupExport
 import io.nekohasekai.sagernet.database.backup.ThrBackup
 import io.nekohasekai.sagernet.database.backup.WebDavBackup
@@ -50,6 +55,14 @@ object UnsupportedProfileCleanupFlow {
         private set
     var deleteError by mutableStateOf<String?>(null)
         private set
+
+    /** Set when the cleanup finished; the host shows it as a snackbar (or the fallback toast). */
+    var completionMessage by mutableStateOf<String?>(null)
+        private set
+
+    fun consumeCompletionMessage() {
+        completionMessage = null
+    }
 
     @Volatile
     private var started = false
@@ -182,9 +195,7 @@ object UnsupportedProfileCleanupFlow {
                 result.onSuccess { outcome ->
                     if (outcome.ok) {
                         Logs.i("Unsupported profile cleanup: deleted ${outcome.deleted.size} profiles [$labels], backup=$location")
-                        Toast.makeText(
-                            app, app.getString(R.string.upgrade_cleanup_deleted, outcome.deleted.size), Toast.LENGTH_LONG
-                        ).show()
+                        completionMessage = app.getString(R.string.upgrade_cleanup_deleted, outcome.deleted.size)
                         stage = null
                     } else {
                         val kept = outcome.kept.map { id ->
@@ -257,12 +268,26 @@ object UnsupportedProfileCleanupFlow {
  * [UnsupportedProfileCleanupFlow.onBackupSaved].
  */
 @Composable
-fun UnsupportedProfileCleanupDialogs(onLaunchSave: (String) -> Unit) {
+fun UnsupportedProfileCleanupDialogs(
+    onLaunchSave: (String) -> Unit,
+    onMessage: ((String) -> Unit)? = null,
+) {
     val stage = UnsupportedProfileCleanupFlow.stage
+    val completion = UnsupportedProfileCleanupFlow.completionMessage
     LaunchedEffect(stage) {
         if (stage == UnsupportedProfileCleanupFlow.Stage.NEED_SAF) {
             UnsupportedProfileCleanupFlow.onSafLaunched()
             onLaunchSave(BackupFragment.fileName())
+        }
+    }
+    LaunchedEffect(completion) {
+        val message = completion ?: return@LaunchedEffect
+        UnsupportedProfileCleanupFlow.consumeCompletionMessage()
+        if (onMessage != null) {
+            onMessage(message)
+        } else {
+            // Fallback until the host passes its root snackbar host; see the integration note in the report.
+            Toast.makeText(app, message, Toast.LENGTH_LONG).show()
         }
     }
     when (stage) {
@@ -310,17 +335,22 @@ fun UnsupportedProfileCleanupDialogs(onLaunchSave: (String) -> Unit) {
         UnsupportedProfileCleanupFlow.Stage.UPLOADING,
         UnsupportedProfileCleanupFlow.Stage.DELETING,
         -> {
-            CouiOverlayDialog(
-                title = stringResource(R.string.upgrade_cleanup_title),
-                summary = stringResource(
+            val blur = panelBlur(MaterialBlurDefaults::dialog)
+            OverlayLoadingDialog(
+                show = true,
+                backgroundModifier = blur?.backgroundModifier ?: Modifier,
+                text = stringResource(
                     if (stage == UnsupportedProfileCleanupFlow.Stage.UPLOADING) {
                         R.string.webdav_uploading
                     } else {
                         R.string.coui_loading
                     }
                 ),
+                backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
                 onDismissRequest = {},
-            ) {}
+                materialStroke = blur != null,
+                title = stringResource(R.string.upgrade_cleanup_title),
+            )
         }
 
         else -> Unit

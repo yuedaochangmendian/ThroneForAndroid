@@ -8,9 +8,7 @@ import android.provider.Settings
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -19,15 +17,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SlideSelectPreference
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.theme.DarkStyle
 import io.nekohasekai.sagernet.coui.state.CouiAppearance
 import io.nekohasekai.sagernet.coui.state.SettingRow
 import io.nekohasekai.sagernet.coui.state.SettingsRevision
 import io.nekohasekai.sagernet.coui.state.SettingsXml
 import io.nekohasekai.sagernet.coui.state.SettingValues
-import io.nekohasekai.sagernet.coui.ui.CouiChoiceDialog
 import io.nekohasekai.sagernet.coui.ui.CouiPage
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
 import io.nekohasekai.sagernet.coui.ui.SettingMultiRow
@@ -48,6 +48,17 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val night by CouiAppearance.night.collectAsStateWithLifecycle()
     val monet by CouiAppearance.monet.collectAsStateWithLifecycle()
     val blur by CouiAppearance.blur.collectAsStateWithLifecycle()
+    val darkStyle by CouiAppearance.darkStyle.collectAsStateWithLifecycle()
+    // COUI 2.2 exposes the platform dark style only where the device defines one (null = hidden row).
+    val systemDarkStyle = COUITheme.systemDarkStyle
+    val darkStyleOptions = remember { listOf<DarkStyle?>(null, DarkStyle.Enhanced, DarkStyle.Medium, DarkStyle.Gentle) }
+    val darkStyleLabels = listOf(
+        stringResource(R.string.coui_dark_style_follow_system),
+        stringResource(R.string.coui_dark_style_enhanced),
+        stringResource(R.string.coui_dark_style_medium),
+        stringResource(R.string.coui_dark_style_gentle),
+    )
+    val darkStyleIndex = darkStyleOptions.indexOf(darkStyle).coerceAtLeast(0)
 
     // 0 follow system / 1 dark / 2 light / 3 follow battery saver — the upstream night_mode array order.
     val nightOptions = listOf(
@@ -65,31 +76,13 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             .map { section -> section.copy(rows = section.rows.filter { it.key in APPEARANCE_KEYS }) }
             .filter { it.rows.isNotEmpty() }
     }
-    val languageIndex = remember(languageValues) { languageValues.indexOf(DataStore.appLanguage).coerceAtLeast(0) }
-    var pickLanguage by remember { mutableStateOf(false) }
+    val languageIndex = languageValues.indexOf(DataStore.appLanguage).coerceAtLeast(0)
 
     CouiPage(
         title = stringResource(R.string.settings_appearance),
         modifier = modifier,
         onBack = onBack,
         wide = isWideWindow(),
-        overlays = {
-            if (pickLanguage) {
-                CouiChoiceDialog(
-                    show = true,
-                    title = stringResource(R.string.language),
-                    items = languageEntries,
-                    onPick = { i ->
-                        languageValues.getOrNull(i)?.let { tag ->
-                            DataStore.appLanguage = tag
-                            AppLocale.apply(tag)
-                        }
-                        pickLanguage = false
-                    },
-                    onDismiss = { pickLanguage = false },
-                )
-            }
-        },
     ) {
         item(key = "cat-theme") { PreferenceCategory(title = stringResource(R.string.theme)) }
         item(key = "theme") {
@@ -103,6 +96,20 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             summary = stringResource(R.string.coui_tab_cycle_hint),
                             onClick = { CouiAppearance.setNight((night + 1) % nightOptions.size) },
                         )
+                    }
+                    if (systemDarkStyle != null) {
+                        item(key = "dark-style") {
+                            SlideSelectPreference(
+                                title = stringResource(R.string.coui_dark_style),
+                                selectionText = darkStyleLabels.getOrElse(darkStyleIndex) { "" },
+                                summary = stringResource(R.string.coui_tab_cycle_hint),
+                                onClick = {
+                                    CouiAppearance.setDarkStyle(
+                                        darkStyleOptions[(darkStyleIndex + 1) % darkStyleOptions.size]
+                                    )
+                                },
+                            )
+                        }
                     }
                     item(key = "monet") {
                         SwitchPreference(
@@ -121,10 +128,16 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         )
                     }
                     item(key = "language") {
-                        BasicComponent(
+                        OverlayDropdownPreference(
                             title = stringResource(R.string.language),
-                            summary = languageEntries.getOrElse(languageIndex) { "" },
-                            onClick = { pickLanguage = true },
+                            items = languageEntries,
+                            selectedIndex = languageIndex,
+                            onSelectedIndexChange = { i ->
+                                languageValues.getOrNull(i)?.let { tag ->
+                                    DataStore.appLanguage = tag
+                                    AppLocale.apply(tag)
+                                }
+                            },
                         )
                     }
                 }

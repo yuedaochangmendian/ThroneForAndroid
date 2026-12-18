@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.SagerNet.Monet" parent="Theme.SagerNet">
-        <item name="colorPrimary">@color/monet_primary</item>
-        <item name="colorPrimaryDark">@color/monet_primary_variant</item>
-        <item name="colorAccent">@color/monet_secondary</item>
-        <item name="cardElevatedSurfaceColor">@color/monet_card_elevated</item>
-    </style>
 
-    <style name="Theme.SagerNet.Dialog.Monet" parent="Theme.SagerNet.Dialog">
-        <item name="colorPrimary">@color/monet_primary</item>
-        <item name="colorPrimaryDark">@color/monet_primary_variant</item>
-        <item name="colorAccent">@color/monet_secondary</item>
-        <item name="cardElevatedSurfaceColor">@color/monet_card_elevated</item>
+
+    <!-- Android 12+ system splash for MainActivity; the background colour follows values-night/colors_splash. -->
+    <style name="Theme.CouiStart" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/splash_coui_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_coui_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
     </style>
 
 </resources>

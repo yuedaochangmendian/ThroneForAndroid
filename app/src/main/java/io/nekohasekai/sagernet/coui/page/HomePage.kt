@@ -1,6 +1,10 @@
+@file:OptIn(ExperimentalScrollBarApi::class)
+
 package io.nekohasekai.sagernet.coui.page
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,7 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -30,9 +34,11 @@ import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.ListDetailLayout
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.TopTips
-import io.github.suqi8.coui.kmp.blur.LayerBackdrop
+import io.github.suqi8.coui.kmp.basic.VerticalScrollBar
+import io.github.suqi8.coui.kmp.basic.rememberScrollBarAdapter
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Info
+import io.github.suqi8.coui.kmp.interfaces.ExperimentalScrollBarApi
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
 import io.nekohasekai.sagernet.bg.BaseService
@@ -64,13 +70,14 @@ fun HomeTabPage(
     onDismissVpnDenied: () -> Unit = {},
     bottomInset: Dp = 0.dp,
     active: Boolean = true,
-    onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
+    snackbarHostState: SnackbarHostState? = null,
 ) {
     val wide = isWideWindow()
     val state = rememberServiceState()
     val error by ServiceBridge.error.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
+    val localSnackbar = remember { SnackbarHostState() }
+    val snackbar = snackbarHostState ?: localSnackbar
     val showMessage: (String) -> Unit = { message ->
         coroutineScope.launch { snackbar.showSnackbar(message) }
     }
@@ -111,10 +118,11 @@ fun HomeTabPage(
     CouiPageScaffold(
         title = stringResource(R.string.app_name),
         modifier = modifier,
-        topBarStyle = CouiTopBarStyle.SettingsHome,
+        // The home page has no top-bar search, so use the default collapsing large title instead of
+        // the 116dp ColorOS Settings home bar (which leaves an empty gap without a search capsule).
+        topBarStyle = CouiTopBarStyle.Large,
         wide = wide,
-        snackbarHostState = snackbar,
-        onBackdrop = onBackdrop,
+        snackbarHostState = if (snackbarHostState == null) snackbar else null,
     ) { scope ->
         val notice = @Composable {
             TopTips(
@@ -149,30 +157,47 @@ fun HomeTabPage(
         if (wide) {
             ListDetailLayout(
                 list = {
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(scope.contentPadding)
-                            .verticalScroll(rememberScrollState())
-                            .nestedScroll(scope.scrollBehavior.nestedScrollConnection),
-                    ) {
-                        notice()
-                        PreferenceCategory(title = stringResource(R.string.live_graphs))
-                        HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) }, active = active)
-                        HomeStartCard(onStartRequest = onStartRequest, onMessage = showMessage)
-                        feedback()
-                        Spacer(Modifier.height(bottomInset + 24.dp))
+                    val listScroll = rememberScrollState()
+                    Box(Modifier.fillMaxSize()) {
+                        Column(
+                            Modifier
+                                .couiPageScroll(scope)
+                                .fillMaxWidth()
+                                .padding(scope.contentPadding)
+                                .verticalScroll(listScroll),
+                        ) {
+                            notice()
+                            PreferenceCategory(title = stringResource(R.string.live_graphs))
+                            HomeGraphCard(onOpen = { onTools(ToolTarget.Graphs) }, active = active)
+                            HomeStartCard(onStartRequest = onStartRequest, onMessage = showMessage)
+                            feedback()
+                            Spacer(Modifier.height(bottomInset + 24.dp))
+                        }
+                        VerticalScrollBar(
+                            adapter = rememberScrollBarAdapter(listScroll),
+                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                            trackPadding = scope.contentPadding,
+                        )
                     }
                 },
                 detail = {
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(scope.contentPadding)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        HomeToolsGrid(onTools = onTools)
-                        Spacer(Modifier.height(bottomInset + 24.dp))
+                    val detailScroll = rememberScrollState()
+                    Box(Modifier.fillMaxSize()) {
+                        Column(
+                            Modifier
+                                .couiPageScroll(scope)
+                                .fillMaxWidth()
+                                .padding(scope.contentPadding)
+                                .verticalScroll(detailScroll),
+                        ) {
+                            HomeToolsGrid(onTools = onTools)
+                            Spacer(Modifier.height(bottomInset + 24.dp))
+                        }
+                        VerticalScrollBar(
+                            adapter = rememberScrollBarAdapter(detailScroll),
+                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                            trackPadding = scope.contentPadding,
+                        )
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -203,13 +228,18 @@ fun formatRate(bytesPerSecond: Long): String = formatScaled(bytesPerSecond, "/s"
 /** Bytes as a short size string. */
 fun formatBytes(bytes: Long): String = formatScaled(bytes)
 
+private const val UNIT_GB = "GB"
+private const val UNIT_MB = "MB"
+private const val UNIT_KB = "KB"
+private const val UNIT_B = "B"
+
 private fun formatScaled(value: Long, suffix: String = ""): String {
     val b = value.coerceAtLeast(0)
     return when {
-        b >= 1_000_000_000 -> String.format(Locale.US, "%.1f GB$suffix", b / 1_000_000_000.0)
-        b >= 1_000_000 -> String.format(Locale.US, "%.1f MB$suffix", b / 1_000_000.0)
-        b >= 1_000 -> String.format(Locale.US, "%.1f KB$suffix", b / 1_000.0)
-        else -> "$b B$suffix"
+        b >= 1_000_000_000 -> String.format(Locale.US, "%.1f $UNIT_GB$suffix", b / 1_000_000_000.0)
+        b >= 1_000_000 -> String.format(Locale.US, "%.1f $UNIT_MB$suffix", b / 1_000_000.0)
+        b >= 1_000 -> String.format(Locale.US, "%.1f $UNIT_KB$suffix", b / 1_000.0)
+        else -> "$b $UNIT_B$suffix"
     }
 }
 

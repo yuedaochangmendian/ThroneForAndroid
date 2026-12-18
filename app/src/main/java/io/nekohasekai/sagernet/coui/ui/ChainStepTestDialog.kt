@@ -153,7 +153,7 @@ internal fun ChainStepTestDialog(
         customContent = {
             Column(
                 Modifier
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 24.dp)
                     .heightIn(max = 380.dp)
                     .verticalScroll(rememberScrollState()),
             ) {

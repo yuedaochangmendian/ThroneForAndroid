@@ -15,8 +15,8 @@ import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
-import io.github.suqi8.coui.kmp.preference.SlideSelectPreference
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.preference.SwitchWithDividerPreference
 import io.nekohasekai.sagernet.coui.state.SettingRow
@@ -25,11 +25,11 @@ import io.nekohasekai.sagernet.coui.state.SettingsRevision
 import io.nekohasekai.sagernet.coui.state.SettingsXml
 import io.nekohasekai.sagernet.coui.state.SettingValues
 import io.nekohasekai.sagernet.coui.state.VirtualSettings
-import io.nekohasekai.sagernet.coui.ui.CouiChoiceDialog
 import io.nekohasekai.sagernet.coui.ui.CouiConfirmDialog
 import io.nekohasekai.sagernet.coui.ui.CouiPage
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
 import io.nekohasekai.sagernet.coui.ui.settingDisabled
+import io.nekohasekai.sagernet.coui.ui.settingStartAction
 import io.nekohasekai.sagernet.coui.ui.SettingDnsDialog
 import io.nekohasekai.sagernet.coui.ui.SettingJsonDialog
 import io.nekohasekai.sagernet.coui.ui.SettingMultiRow
@@ -57,7 +57,6 @@ fun XmlSettingsPage(
     val revision by SettingsRevision.version.collectAsStateWithLifecycle()
     val sections = remember(xmlRes) { SettingsXml.parse(context, xmlRes) }
     var textEdit by remember { mutableStateOf<SettingRow?>(null) }
-    var menuPick by remember { mutableStateOf<SettingRow?>(null) }
     var dnsEdit by remember { mutableStateOf<SettingRow?>(null) }
     var jsonEdit by remember { mutableStateOf<SettingRow?>(null) }
     var urlTestEdit by remember { mutableStateOf<SettingRow?>(null) }
@@ -71,25 +70,6 @@ fun XmlSettingsPage(
         onBack = onBack,
         wide = isWideWindow(),
         overlays = {
-            val menu = menuPick
-            if (menu != null) {
-                val values = menu.entryValues.ifEmpty { menu.entries }
-                CouiChoiceDialog(
-                    show = true,
-                    title = menu.title,
-                    items = menu.entries.ifEmpty { values },
-                    onPick = { i ->
-                        val key = menu.key
-                        val value = values.getOrNull(i)
-                        if (key != null && value != null) {
-                            val problem = SettingsBehavior.validateKey(key, value, menu)
-                            if (problem != null) settingsError = problem else SettingValues.setRaw(key, value)
-                        }
-                        menuPick = null
-                    },
-                    onDismiss = { menuPick = null },
-                )
-            }
             val text = textEdit
             if (text != null) {
                 SettingTextDialog(
@@ -182,7 +162,6 @@ fun XmlSettingsPage(
                                     disabled = settingDisabled(row),
                                     onAction = { onAction(row) },
                                     onEdit = { textEdit = row },
-                                    onMenu = { menuPick = row },
                                     onDns = { dnsEdit = row },
                                     onJson = { jsonEdit = row },
                                     onUrlTest = { urlTestEdit = row },
@@ -204,12 +183,12 @@ private fun SettingRowView(
     disabled: Boolean,
     onAction: () -> Unit,
     onEdit: () -> Unit,
-    onMenu: () -> Unit,
     onDns: () -> Unit,
     onJson: () -> Unit,
     onUrlTest: () -> Unit,
     onError: (String) -> Unit,
 ) {
+    val startAction = settingStartAction(row)
     when (row.kind) {
         SettingRow.Kind.SWITCH -> {
             val default = row.defaultValue == "true"
@@ -230,6 +209,7 @@ private fun SettingRowView(
                     },
                     title = row.title,
                     summary = row.summary,
+                    startAction = startAction,
                     enabled = !disabled,
                     onClick = onAction,
                 )
@@ -245,39 +225,35 @@ private fun SettingRowView(
                 },
                 title = row.title,
                 summary = row.summary,
+                startAction = startAction,
                 enabled = !disabled,
             )
         }
         SettingRow.Kind.MENU -> {
-            val value = remember(revision, row.key) { SettingValues.menuSummary(row) }
-            // Two- and three-value menus cycle in place (the official slide-select row); longer lists
-            // keep the choice dialog. The cycle only runs when the stored value is one of the entries,
-            // so a foreign value is never silently replaced by entry 0.
+            // Every menu row is a COUI dropdown preference: the selected entry is shown by the row itself,
+            // and the choice is validated through the same SettingsBehavior rules before it is written.
             val values = row.entryValues.ifEmpty { row.entries }
             val index = remember(revision, row.key) { SettingValues.menuIndex(row) }
-            if (row.entries.size in 2..3 && row.key !in MENU_ALWAYS_DIALOG &&
-                values.size == row.entries.size && index >= 0
-            ) {
-                SlideSelectPreference(
-                    title = row.title,
-                    selectionText = value ?: row.summary,
-                    enabled = !disabled,
-                    onClick = {
-                        val key = row.key ?: return@SlideSelectPreference
-                        values.getOrNull((index + 1) % values.size)?.let { value ->
-                            val problem = SettingsBehavior.validateKey(key, value, row)
-                            if (problem != null) onError(problem) else SettingValues.setRaw(key, value)
-                        }
-                    },
-                )
-            } else {
-                BasicComponent(
-                    title = row.title,
-                    summary = value ?: row.summary,
-                    enabled = !disabled,
-                    onClick = onMenu,
-                )
+            val foreign = remember(revision, row.key, index) {
+                if (index < 0) SettingValues.rawValue(row.key ?: "", row.defaultValue) else null
             }
+            OverlayDropdownPreference(
+                items = row.entries.ifEmpty { values },
+                selectedIndex = index,
+                title = row.title,
+                summary = if (index < 0) foreign else row.summary,
+                startAction = startAction,
+                enabled = !disabled,
+                showValue = index >= 0,
+                onSelectedIndexChange = { i ->
+                    val key = row.key
+                    val value = values.getOrNull(i)
+                    if (key != null && value != null) {
+                        val problem = SettingsBehavior.validateKey(key, value, row)
+                        if (problem != null) onError(problem) else SettingValues.setRaw(key, value)
+                    }
+                },
+            )
         }
         SettingRow.Kind.TEXT, SettingRow.Kind.LIST_TEXT, SettingRow.Kind.NUMBER -> {
             val virtual = VirtualSettings.handles(row.key)
@@ -296,6 +272,7 @@ private fun SettingRowView(
 
                     else -> value.ifEmpty { row.summary ?: "" }
                 },
+                startAction = startAction,
                 enabled = !disabled && (!virtual || VirtualSettings.enabled(row.key!!)),
                 onClick = onEdit,
             )
@@ -319,13 +296,33 @@ private fun SettingRowView(
             BasicComponent(
                 title = row.title,
                 summary = summary,
+                startAction = startAction,
                 enabled = !disabled,
                 onClick = onClick,
             )
         }
         SettingRow.Kind.MULTI -> SettingMultiRow(row = row, enabled = !disabled, revision = revision)
         SettingRow.Kind.ACTION -> {
-            ArrowPreference(title = row.title, summary = row.summary, enabled = !disabled, onClick = onAction)
+            // Only rows that push a sub-page get the jump chevron; reset / permission / external
+            // settings rows are plain actions (the MainActivity handler owns the actual behaviour).
+            val navigates = row.fragment != null || row.key in NAVIGATE_ACTION_KEYS
+            if (navigates) {
+                ArrowPreference(
+                    title = row.title,
+                    summary = row.summary,
+                    startAction = startAction,
+                    enabled = !disabled,
+                    onClick = onAction,
+                )
+            } else {
+                BasicComponent(
+                    title = row.title,
+                    summary = row.summary,
+                    startAction = startAction,
+                    enabled = !disabled,
+                    onClick = onAction,
+                )
+            }
         }
         SettingRow.Kind.COLOR -> { /* no colour rows exist in the COUI settings XMLs */ }
         SettingRow.Kind.CATEGORY -> { /* headers are sections */ }
@@ -335,5 +332,16 @@ private fun SettingRowView(
 /** Switch rows whose body also navigates, rendered as the official divided switch row. */
 private val SWITCH_OPENS_PAGE = setOf("proxyApps")
 
-/** Short menus that still open the dialog (a wrong tap must not silently change the log level). */
-private val MENU_ALWAYS_DIALOG = setOf("log_level")
+/**
+ * Action rows whose `onAction` pushes a COUI sub-page (the matching branches of
+ * MainActivity.handleSettingsAction). Every other ACTION row runs an in-place action or opens
+ * system settings, so it is rendered without a chevron.
+ */
+private val NAVIGATE_ACTION_KEYS = setOf(
+    "settingsWarp",
+    "dnsAdvanced",
+    "dnsRouteOverride",
+    "routeProfiles",
+    "currentRouteProfile",
+    "service_check_services",
+)

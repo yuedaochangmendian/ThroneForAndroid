@@ -1,17 +1,21 @@
 package io.nekohasekai.sagernet.coui.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.InstallLoadState
 import io.github.suqi8.coui.kmp.basic.SwipeActionItem
 import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.preference.LoadInstallProgressPreference
@@ -177,7 +181,6 @@ fun SubscriptionQueueRow(
             InstallLoadState.Idle -> R.string.coui_update_now
         },
     )
-    val rowColor = COUITheme.colorScheme.cardBackground
     val swipeState = rememberSwipeActionItemState()
     SwipeActionItem(
         actions = emptyList(),
@@ -187,11 +190,22 @@ fun SubscriptionQueueRow(
         deleteContentDescription = stringResource(R.string.delete),
     ) {
         LoadInstallProgressPreference(
-            modifier = Modifier.background(rowColor),
-            title = group.displayName() + if (current) " ✓" else "",
+            title = group.displayName(),
             summary = summary,
             progressText = progressText,
             state = state,
+            startAction = if (current) {
+                {
+                    Icon(
+                        imageVector = COUIIcons.Ok,
+                        contentDescription = stringResource(R.string.zz_ui_current_group),
+                        tint = COUITheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            } else {
+                null
+            },
             onProgressClick = { queue.retry(group.id) },
             onClick = onEdit,
         )

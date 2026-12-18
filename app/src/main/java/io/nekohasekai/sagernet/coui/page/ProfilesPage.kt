@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.coui.page
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -20,6 +19,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.BasicComponentDefaults
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.ChipTabRow
@@ -29,7 +29,6 @@ import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
 import io.github.suqi8.coui.kmp.basic.SwipeAction
 import io.github.suqi8.coui.kmp.basic.SwipeActionItem
-import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
 import io.github.suqi8.coui.kmp.icon.extended.More
@@ -108,13 +107,14 @@ fun ProfilesPage(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     bottomInset: Dp = 0.dp,
-    onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
+    snackbarHostState: SnackbarHostState? = null,
     onOpenTestPanel: () -> Unit = {},
     onOpenServiceChecks: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
+    val localSnackbar = remember { SnackbarHostState() }
+    val snackbar = snackbarHostState ?: localSnackbar
     val dataVersion = rememberDataVersion()
     val selectionVersion = rememberSelectionVersion()
     val serviceState = rememberServiceState()
@@ -131,7 +131,7 @@ fun ProfilesPage(
     var selectedId by remember { mutableLongStateOf(-1L) }
     var runningId by remember { mutableLongStateOf(-1L) }
     var deleteTarget by remember { mutableStateOf<ProxyEntity?>(null) }
-    var addMenu by remember { mutableStateOf(false) }
+    var addMenu by rememberSaveable { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var retryKey by remember { mutableIntStateOf(0) }
     var rowMenuProfile by remember { mutableStateOf<ProxyEntity?>(null) }
@@ -370,8 +370,7 @@ fun ProfilesPage(
         modifier = modifier,
         onBack = onBack,
         wide = isWideWindow(),
-        onBackdrop = onBackdrop,
-        snackbarHostState = snackbar,
+        snackbarHostState = if (snackbarHostState == null) snackbar else null,
         bottomInset = bottomInset,
         isRefreshing = refreshing,
         onRefresh = {
@@ -607,7 +606,7 @@ fun ProfilesPage(
                             }
                         }
                     },
-                    modifier = Modifier.padding(bottom = 12.dp),
+                    modifier = Modifier.padding(bottom = 16.dp),
                 )
             }
         }
@@ -623,6 +622,9 @@ fun ProfilesPage(
                             BasicComponent(
                                 title = stringResource(R.string.coui_update_retry),
                                 summary = error,
+                                summaryColor = BasicComponentDefaults.summaryColor(
+                                    color = COUITheme.colorScheme.error,
+                                ),
                                 onClick = {
                                     loadError = null
                                     retryKey++
@@ -660,10 +662,9 @@ fun ProfilesPage(
         } else {
             // One lazy item per member: a group of hundreds never composes every row at once.
             items(profiles, key = { profile -> "p-${profile.id}" }) { profile ->
-                val rowColor = COUITheme.colorScheme.cardBackground
                 val swipeState = rememberSwipeActionItemState()
                 val editLabel = stringResource(R.string.edit)
-                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                     CardListGroup {
                         item(key = "p-${profile.id}") {
                             SwipeActionItem(
@@ -679,7 +680,6 @@ fun ProfilesPage(
                                 deleteContentDescription = stringResource(R.string.delete),
                             ) {
                                 NodeCardRow(
-                                    modifier = Modifier.background(rowColor),
                                     profile = profile,
                                     selected = profile.id == selectedId,
                                     running = profile.id == runningId,

@@ -1,41 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
-    <PreferenceCategory app:title="@string/theme">
-        <SwitchPreference
-            app:defaultValue="false"
-            app:icon="@drawable/ic_baseline_color_lens_24"
-            app:key="useSystemTheme"
-            app:summary="@string/use_system_theme_summary"
-            app:title="@string/use_system_theme" />
-        <io.nekohasekai.sagernet.matsuri.ui.ColorPickerPreference
-            android:title="@string/theme"
-            app:icon="@drawable/ic_baseline_color_lens_24"
-            app:key="appTheme" />
-        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:defaultValue="0"
-            app:entries="@array/night_mode"
-            app:entryValues="@array/int_array_4"
-            app:icon="@drawable/ic_baseline_wb_sunny_24"
-            app:key="nightTheme"
-            app:title="@string/night_mode"
-            app:useSimpleSummaryProvider="true" />
-        <SwitchPreference
-            app:defaultValue="false"
-            app:icon="@drawable/ic_baseline_contrast_24"
-            app:key="amoledTheme"
-            app:summary="@string/amoled_theme_summary"
-            app:title="@string/amoled_theme" />
-        <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:defaultValue=""
-            app:entries="@array/language_entries"
-            app:entryValues="@array/language_values"
-            app:icon="@drawable/baseline_translate_24"
-            app:key="appLanguage"
-            app:title="@string/language"
-            app:useSimpleSummaryProvider="true" />
-    </PreferenceCategory>
-
+    <!-- Theme / appearance controls are owned by the COUI AppearancePage (night mode, Monet, blur,
+         dark style, language); the retired View-only theme rows (appTheme, amoledTheme, ...) are gone. -->
     <PreferenceCategory app:title="@string/cag_notification">
         <SwitchPreference
             app:defaultValue="true"

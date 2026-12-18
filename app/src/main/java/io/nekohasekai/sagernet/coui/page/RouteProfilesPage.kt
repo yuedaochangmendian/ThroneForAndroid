@@ -103,6 +103,8 @@ fun RouteProfilesPage(
         onBack = onBack,
         wide = isWideWindow(),
         snackbarHostState = snackbarHostState,
+        // Keep the last card clear of the 56dp FAB and its 16dp gap.
+        bottomInset = 72.dp,
         actions = {
             CouiCircleAction(
                 icon = COUIIcons.Refresh,

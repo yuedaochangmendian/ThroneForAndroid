@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.coui.page
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
@@ -19,9 +18,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.BasicComponentDefaults
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.ChipTabRow
+import io.github.suqi8.coui.kmp.basic.EmptyState
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -183,7 +184,7 @@ fun ProfileSelectPage(
                             }
                         }
                     },
-                    modifier = Modifier.padding(bottom = 12.dp),
+                    modifier = Modifier.padding(bottom = 16.dp),
                 )
             }
         }
@@ -196,6 +197,9 @@ fun ProfileSelectPage(
                             BasicComponent(
                                 title = stringResource(R.string.coui_update_retry),
                                 summary = error,
+                                summaryColor = BasicComponentDefaults.summaryColor(
+                                    color = COUITheme.colorScheme.error,
+                                ),
                                 onClick = {
                                     loadError = null
                                     retryKey++
@@ -218,14 +222,17 @@ fun ProfileSelectPage(
                     }
                 }
             }
+        } else if (profiles.isEmpty()) {
+            item(key = "empty") {
+                EmptyState(title = stringResource(R.string.zz_ui_no_profiles_in_group))
+            }
         } else {
             // One lazy item per member so a large group does not compose every row at once.
             items(profiles, key = { profile -> "p-${profile.id}" }) { profile ->
-                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+                Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                     CardListGroup {
                         item(key = "p-${profile.id}") {
                             NodeCardRow(
-                                modifier = Modifier.background(COUITheme.colorScheme.cardBackground),
                                 profile = profile,
                                 selected = profile.id == selectedId,
                                 running = profile.id == runningId,

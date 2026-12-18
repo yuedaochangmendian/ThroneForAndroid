@@ -24,12 +24,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.BasicComponentDefaults
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.coui.ui.CouiPage
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
@@ -147,7 +149,9 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             val finishing = elapsed >= total || stopping
             item(key = "running") {
                 Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    // BasicComponent already applies the 16dp preference-row inset; only the progress
+                    // bar needs its own horizontal padding (no extra Column padding around the row).
+                    Column(Modifier.fillMaxWidth()) {
                         BasicComponent(
                             title = if (finishing) {
                                 stringResource(R.string.diagnostics_finishing)
@@ -159,7 +163,9 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             onClick = { DiagnosticsCapture.stop() },
                         )
                         LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                             progress = if (finishing) null else (elapsed.toFloat() / total).coerceIn(0f, 1f),
                         )
                     }
@@ -183,6 +189,15 @@ fun DiagnosticsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                     )
                                 },
                                 summary = error,
+                                summaryColor = if (error != null) {
+                                    BasicComponentDefaults.summaryColor(
+                                        color = COUITheme.colorScheme.error,
+                                    )
+                                } else {
+                                    BasicComponentDefaults.summaryColor(
+                                        color = COUITheme.colorScheme.labelSecondary,
+                                    )
+                                },
                             )
                         }
                         if (error == null && last != null) {

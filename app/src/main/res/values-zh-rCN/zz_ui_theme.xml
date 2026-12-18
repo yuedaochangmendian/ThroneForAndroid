@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="coui_dark_style">深色样式</string>
+    <string name="coui_dark_style_follow_system">跟随系统</string>
+    <string name="coui_dark_style_enhanced">增强</string>
+    <string name="coui_dark_style_medium">适中</string>
+    <string name="coui_dark_style_gentle">柔和</string>
+</resources>

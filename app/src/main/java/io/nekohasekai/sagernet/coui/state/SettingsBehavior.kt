@@ -64,7 +64,7 @@ object SettingsBehavior {
         "skip_delete_confirmation", "show_config_security", "alwaysShowAddress", "compactProfileRows",
         "compactGroupCards", "appLanguage", "appTheme", "useSystemTheme", "nightTheme", "amoledTheme",
         "notificationActions", "showDirectSpeed", "showGroupInNotification", "notificationPermission",
-        CouiAppearance.KEY_BLUR, "backup_parts",
+        CouiAppearance.KEY_BLUR, CouiAppearance.KEY_DARK_STYLE, "backup_parts",
         // testing / app-request / subscription-client preferences (not in the core config)
         "test_url", "direct_test_url", "exit_country_lookup", "exit_lookup_provider", "service_check_services",
         "user_agent2", "net_use_proxy", "net_insecure", "appTLSVersion",

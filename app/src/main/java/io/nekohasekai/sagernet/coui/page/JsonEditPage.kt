@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -31,10 +32,10 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.coui.state.PROFILE_RAW_JSON_KEY
 import io.nekohasekai.sagernet.coui.state.ProtocolBindings
 import io.nekohasekai.sagernet.coui.state.RawJsonOutbound
-import io.nekohasekai.sagernet.coui.ui.CouiChoiceDialog
+import io.nekohasekai.sagernet.coui.ui.UnsavedChangesDialog
 import io.nekohasekai.sagernet.coui.ui.CouiCircleAction
 import io.nekohasekai.sagernet.coui.ui.CouiConfirmDialog
-import io.nekohasekai.sagernet.coui.ui.CouiPage
+import io.nekohasekai.sagernet.coui.ui.CouiPageScaffold
 import io.nekohasekai.sagernet.coui.ui.CouiTopBarStyle
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
 import io.nekohasekai.sagernet.database.DataStore
@@ -438,7 +439,7 @@ fun JsonEditPage(
     // Swallow back while loading (or on a failed load) so the parent's pending edits are never dropped.
     BackHandler(enabled = true) { requestBack() }
 
-    CouiPage(
+    CouiPageScaffold(
         title = stringResource(R.string.edit_as_json),
         subtitle = if (fromRaw) type else "",
         modifier = modifier,
@@ -485,45 +486,53 @@ fun JsonEditPage(
                 )
             }
             if (confirmDiscard) {
-                CouiChoiceDialog(
-                    show = true,
-                    title = stringResource(R.string.unsaved_changes_prompt),
-                    items = listOf(stringResource(R.string.save), stringResource(R.string.discard)),
-                    onPick = { i ->
+                UnsavedChangesDialog(
+                    onSave = {
                         if (!busy) {
                             confirmDiscard = false
-                            if (i == 0) save() else close()
+                            save()
                         }
                     },
-                    onDismiss = { confirmDiscard = false },
+                    onDiscard = {
+                        if (!busy) {
+                            confirmDiscard = false
+                            close()
+                        }
+                    },
+                    onCancel = { confirmDiscard = false },
                 )
             }
         },
-    ) {
-        if (!loaded) {
-            item(key = "loading") { BasicComponent(title = stringResource(R.string.coui_loading)) }
-        } else {
-            item(key = "editor") {
-                Box(
-                    Modifier
-                        .fillParentMaxHeight()
+    ) { scope ->
+        Box(Modifier.fillMaxSize().padding(scope.contentPadding)) {
+            if (!loaded) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .padding(bottom = 16.dp)
+                        .padding(bottom = 16.dp),
                 ) {
-                    Card(modifier = Modifier.fillMaxSize()) {
-                        TextField(
-                            value = text,
-                            onValueChange = { text = it },
-                            modifier = Modifier.fillMaxSize().padding(8.dp),
-                            label = stringResource(R.string.edit_as_json),
-                            singleLine = false,
-                            // A tall field with the default minLines centres its text; asking for as many lines as
-                            // fit keeps the document at the top like a code editor.
-                            minLines = 40,
-                            maxLines = Int.MAX_VALUE,
-                            textStyle = COUITheme.textStyles.bodyS.copy(fontFamily = FontFamily.Monospace),
-                        )
-                    }
+                    BasicComponent(title = stringResource(R.string.coui_loading))
+                }
+            } else {
+                Card(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 16.dp),
+                ) {
+                    TextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        modifier = Modifier.fillMaxSize().padding(8.dp),
+                        label = stringResource(R.string.edit_as_json),
+                        singleLine = false,
+                        // A tall field with the default minLines centres its text; asking for as many lines as
+                        // fit keeps the document at the top like a code editor.
+                        minLines = 40,
+                        maxLines = Int.MAX_VALUE,
+                        textStyle = COUITheme.textStyles.bodyS.copy(fontFamily = FontFamily.Monospace),
+                    )
                 }
             }
         }

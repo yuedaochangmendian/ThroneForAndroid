@@ -18,9 +18,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,7 +37,6 @@ import io.github.suqi8.coui.kmp.basic.TopAppBarSearchBar
 import io.github.suqi8.coui.kmp.basic.topAppBarSearchContent
 import io.github.suqi8.coui.kmp.basic.topAppBarSearchResults
 import io.github.suqi8.coui.kmp.basic.VerticalScrollBar
-import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.interfaces.ExperimentalScrollBarApi
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
@@ -69,17 +70,28 @@ fun SettingsTabPage(
     onOpenProfiles: () -> Unit,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
-    onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
     onOpenProfile: (ProxyEntity) -> Unit = {},
 ) {
     val dataVersion = rememberDataVersion()
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
 
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val searchState = rememberTopAppBarSearchState(active = searching)
     val contentListState = rememberLazyListState()
     val resultsListState = rememberLazyListState()
+    // Hide the IME when a list starts scrolling, like the ColorOS settings search.
+    LaunchedEffect(resultsListState) {
+        snapshotFlow { resultsListState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling) focusManager.clearFocus()
+        }
+    }
+    LaunchedEffect(contentListState) {
+        snapshotFlow { contentListState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling) focusManager.clearFocus()
+        }
+    }
     // The official search-history panel: the last committed queries, persisted across restarts.
     val historyPrefs = remember { context.getSharedPreferences("coui_search", Context.MODE_PRIVATE) }
     var history by remember {
@@ -155,14 +167,19 @@ fun SettingsTabPage(
         modifier = modifier,
         topBarStyle = CouiTopBarStyle.SettingsHome,
         wide = isWideWindow(),
-        onBackdrop = onBackdrop,
         topBarSearchState = searchState,
         topBarBottomContent = {
             TopAppBarSearchBar(
                 query = query,
                 onQueryChange = { query = it },
                 expanded = searching,
-                onExpandedChange = { searching = it; if (!it) query = "" },
+                onExpandedChange = {
+                    searching = it
+                    if (!it) {
+                        query = ""
+                        focusManager.clearFocus()
+                    }
+                },
                 cancelText = stringResource(android.R.string.cancel),
                 label = stringResource(R.string.search_hint),
             )
@@ -180,13 +197,25 @@ fun SettingsTabPage(
                         PreferenceCategory(title = stringResource(R.string.shell_group_network))
                     }
                     item(key = "network") {
-                        SettingsCard(items = networkItems, onSettings = onSettings)
+                        SettingsCard(
+                            items = networkItems,
+                            onSettings = { target ->
+                                focusManager.clearFocus()
+                                onSettings(target)
+                            },
+                        )
                     }
                     item(key = "cat-general") {
-                        PreferenceCategory(title = stringResource(R.string.settings_general))
+                        PreferenceCategory(title = stringResource(R.string.settings_group_more))
                     }
                     item(key = "general") {
-                        SettingsCard(items = generalItems, onSettings = onSettings)
+                        SettingsCard(
+                            items = generalItems,
+                            onSettings = { target ->
+                                focusManager.clearFocus()
+                                onSettings(target)
+                            },
+                        )
                     }
                     item(key = "shell_tail") { Spacer(Modifier.height(bottomInset + 24.dp)) }
                 }
@@ -246,6 +275,7 @@ fun SettingsTabPage(
                                         title = item.label,
                                         onClick = {
                                             rememberQuery(query)
+                                            focusManager.clearFocus()
                                             searching = false
                                             query = ""
                                             val target = item.target

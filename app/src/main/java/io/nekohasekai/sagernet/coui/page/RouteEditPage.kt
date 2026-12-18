@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -45,6 +46,7 @@ import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.preference.ListPreferenceEntry
 import io.github.suqi8.coui.kmp.preference.MultiSelectListPreference
+import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.nekohasekai.sagernet.Action
@@ -60,6 +62,7 @@ import io.nekohasekai.sagernet.coui.ui.CouiTextInputDialog
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
 import io.nekohasekai.sagernet.coui.ui.RuleSetPickerDialog
 import io.nekohasekai.sagernet.coui.ui.StoreSettingRow
+import io.nekohasekai.sagernet.coui.ui.UnsavedChangesDialog
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.RouteDnsSettings
 import io.nekohasekai.sagernet.database.RouteManager
@@ -132,6 +135,11 @@ private val LINE_KEYS = REGEX_KEYS + setOf("process_path", "wifi_ssid", "rule_se
 
 /** Android names apps by package: these desktop fields show only when a desktop rule brought a value. */
 private val DESKTOP_ONLY_KEYS = listOf("process_name", "process_path", "process_path_regex")
+
+/** Simple-menu rows of `route_rule_preferences.xml` rendered as COUI dropdown rows. */
+private val RULE_MENU_KEYS = setOf(
+    "action", "outbound_id", "reject_method", "strategy", "network", "protocol", "ip_version", FRAGMENT_KEY,
+)
 
 /**
  * The in-memory edit state between the route profile list, its rule editor and the app picker, mirroring the View
@@ -378,20 +386,19 @@ fun RouteEditPage(
     var catalog by remember { mutableStateOf<RuleSetCatalog?>(null) }
     var appLabels by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var dirty by remember { mutableStateOf(false) }
-    var nameEdit by remember { mutableStateOf(false) }
-    var outboundPick by remember { mutableStateOf(false) }
-    var quickPick by remember { mutableStateOf(false) }
+    var nameEdit by rememberSaveable { mutableStateOf(false) }
+    var quickPick by rememberSaveable { mutableStateOf(false) }
     var quickChoices by remember { mutableStateOf<List<RouteProfile>>(emptyList()) }
-    var deleteIndex by remember { mutableStateOf<Int?>(null) }
-    var confirmClose by remember { mutableStateOf(false) }
+    var deleteIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    var confirmClose by rememberSaveable { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var ruleIssues by remember { mutableStateOf<Map<Int, List<RuleIssue>>>(emptyMap()) }
     var currentName by remember { mutableStateOf<String?>(null) }
     var globalDns by remember { mutableStateOf<RouteDns?>(null) }
     var dnsFieldEdit by remember { mutableStateOf<RouteDnsField?>(null) }
-    var remoteUrlEdit by remember { mutableStateOf(false) }
-    var confirmFetch by remember { mutableStateOf(false) }
+    var remoteUrlEdit by rememberSaveable { mutableStateOf(false) }
+    var confirmFetch by rememberSaveable { mutableStateOf(false) }
     var fetching by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) { onDispose { disposed.set(true) } }
@@ -628,6 +635,17 @@ fun RouteEditPage(
     }
 
     val rules = profile?.rules.orEmpty()
+    // Stable keys for the rule cards: reordering moves the same rule objects, so keying by list index would
+    // attach a rule's composition state to its old slot. Identity + type/name keeps duplicates distinct.
+    val ruleKeys = remember(rules, revision, draftRevision) {
+        val seen = HashMap<String, Int>()
+        rules.map { rule ->
+            val base = "${rule.type}:${rule.name}:${System.identityHashCode(rule)}"
+            val n = seen.getOrDefault(base, 0)
+            seen[base] = n + 1
+            if (n == 0) "rule-$base" else "rule-$base-$n"
+        }
+    }
     LaunchedEffect(draftRevision, revision, quickPick) {
         currentName = withContext(Dispatchers.IO) {
             runCatching { RouteManager.usable().firstOrNull { it.id == DataStore.currentRouteId }?.name }.getOrNull()
@@ -690,38 +708,6 @@ fun RouteEditPage(
                         initial = p.name,
                         onDismiss = { nameEdit = false },
                         onSave = { p.name = it; changed() },
-                    )
-                }
-            }
-            if (outboundPick) {
-                val p = profile
-                if (p != null) {
-                    val labels = ArrayList<String>()
-                    val ids = ArrayList<Long>()
-                    fun add(label: String, id: Long) {
-                        labels.add(label); ids.add(id)
-                    }
-                    add(OutboundIds.toName(OutboundIds.PROXY), OutboundIds.PROXY)
-                    add(OutboundIds.toName(OutboundIds.DIRECT), OutboundIds.DIRECT)
-                    add(OutboundIds.toName(OutboundIds.BLOCK), OutboundIds.BLOCK)
-                    add(context.getString(R.string.route_outbound_no_exit), OutboundIds.WARP_BYPASS)
-                    if (p.default_outbound_id > 0 && p.default_outbound_id !in ids) {
-                        add(
-                            servers[p.default_outbound_id]
-                                ?: context.getString(R.string.route_rule_missing_server, p.default_outbound_id),
-                            p.default_outbound_id,
-                        )
-                    }
-                    CouiChoiceDialog(
-                        show = true,
-                        title = stringResource(R.string.route_profile_default_outbound),
-                        items = labels,
-                        onPick = { i ->
-                            p.default_outbound_id = ids[i]
-                            changed()
-                            outboundPick = false
-                        },
-                        onDismiss = { outboundPick = false },
                     )
                 }
             }
@@ -867,16 +853,45 @@ fun RouteEditPage(
                             )
                         }
                         item(key = "default-outbound") {
-                            BasicComponent(
-                                title = stringResource(R.string.route_profile_default_outbound),
-                                summary = outboundLabel(
-                                    context,
-                                    profile?.default_outbound_id ?: OutboundIds.PROXY,
-                                    servers,
-                                ),
-                                enabled = profile?.is_raw != true && !saving,
-                                onClick = { outboundPick = true },
-                            )
+                            val p = profile
+                            if (p != null) {
+                                val currentId = remember(revision) { p.default_outbound_id }
+                                val ids = ArrayList<Long>()
+                                val labels = ArrayList<String>()
+                                fun add(label: String, id: Long) {
+                                    labels.add(label)
+                                    ids.add(id)
+                                }
+                                add(OutboundIds.toName(OutboundIds.PROXY), OutboundIds.PROXY)
+                                add(OutboundIds.toName(OutboundIds.DIRECT), OutboundIds.DIRECT)
+                                add(OutboundIds.toName(OutboundIds.BLOCK), OutboundIds.BLOCK)
+                                add(context.getString(R.string.route_outbound_no_exit), OutboundIds.WARP_BYPASS)
+                                if (currentId > 0 && currentId !in ids) {
+                                    add(
+                                        servers[currentId]
+                                            ?: context.getString(R.string.route_rule_missing_server, currentId),
+                                        currentId,
+                                    )
+                                }
+                                var index = ids.indexOf(currentId)
+                                if (index < 0) {
+                                    index = ids.size
+                                    ids.add(currentId)
+                                    labels.add(outboundLabel(context, currentId, servers))
+                                }
+                                OverlayDropdownPreference(
+                                    items = labels,
+                                    selectedIndex = index,
+                                    title = stringResource(R.string.route_profile_default_outbound),
+                                    enabled = p.is_raw != true && !saving,
+                                    onSelectedIndexChange = { i ->
+                                        ids.getOrNull(i)?.let { id ->
+                                            p.default_outbound_id = id
+                                            changed()
+                                        }
+                                    },
+                                )
+                            }
                         }
                         item(key = "quick-switch") {
                             BasicComponent(
@@ -969,7 +984,7 @@ fun RouteEditPage(
                                 item(key = "dns-remote") {
                                     BasicComponent(
                                         title = stringResource(R.string.remote_dns),
-                                        summary = dns.remoteDns.ifBlank { "—" },
+                                        summary = dns.remoteDns.ifBlank { stringResource(R.string.zz_ui_dash) },
                                         enabled = !saving,
                                         onClick = { dnsFieldEdit = RouteDnsField.Remote },
                                     )
@@ -986,7 +1001,7 @@ fun RouteEditPage(
                                 item(key = "dns-direct") {
                                     BasicComponent(
                                         title = stringResource(R.string.direct_dns),
-                                        summary = dns.directDns.ifBlank { "—" },
+                                        summary = dns.directDns.ifBlank { stringResource(R.string.zz_ui_dash) },
                                         enabled = !saving,
                                         onClick = { dnsFieldEdit = RouteDnsField.Direct },
                                     )
@@ -1063,7 +1078,8 @@ fun RouteEditPage(
                 PreferenceCategory(title = stringResource(R.string.route_profile_rules, rules.size))
             }
             rules.forEachIndexed { index, rule ->
-                item(key = "rule-$index") {
+                val ruleKey = ruleKeys.getOrElse(index) { "rule-$index" }
+                item(key = ruleKey) {
                     val issues = ruleIssues[index].orEmpty()
                     val worst = issues.firstOrNull { it.severity == Severity.Error } ?: issues.firstOrNull()
                     val summary = buildString {
@@ -1076,11 +1092,11 @@ fun RouteEditPage(
                         CardListGroup {
                             if (profile?.is_raw == true) {
                                 // A desktop raw route is shown, never edited.
-                                item(key = "rule-row-$index") {
+                                item(key = "rule-row-$ruleKey") {
                                     BasicComponent(title = rule.name, summary = summary)
                                 }
                             } else {
-                                item(key = "rule-row-$index") {
+                                item(key = "rule-row-$ruleKey") {
                                     SwitchPreference(
                                         checked = !rule.disabled,
                                         onCheckedChange = {
@@ -1092,7 +1108,7 @@ fun RouteEditPage(
                                         enabled = rule.type != RuleType.ENDPOINT_PREFERRED_BY.id && !saving,
                                     )
                                 }
-                                item(key = "rule-actions-$index") {
+                                item(key = "rule-actions-$ruleKey") {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1204,12 +1220,11 @@ fun RouteRuleEditPage(
     var servers by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
     var catalog by remember { mutableStateOf<RuleSetCatalog?>(null) }
     var dirty by remember { mutableStateOf(false) }
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable(routeId, ruleIndex) { mutableStateOf(false) }
     var fragmentDelay by remember { mutableStateOf("") }
-    var menuKey by remember { mutableStateOf<String?>(null) }
     var editRow by remember { mutableStateOf<SettingRow?>(null) }
-    var ruleSetPick by remember { mutableStateOf(false) }
-    var confirmDiscard by remember { mutableStateOf(false) }
+    var ruleSetPick by rememberSaveable { mutableStateOf(false) }
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
 
@@ -1268,6 +1283,27 @@ fun RouteRuleEditPage(
         dirty = true
         DataStore.dirty = true
         revision++
+    }
+
+    /** Commits one of the rule's dropdown rows (the old View SimpleMenuPreference semantics + the TLS-fragment stash). */
+    fun applyMenuValue(key: String, value: String) {
+        if (saving) return
+        if (key == FRAGMENT_KEY) {
+            val newMode = value.toIntOrNull() ?: 0
+            val handshake = newMode and FRAGMENT_HANDSHAKE != 0
+            val delay = store.getString("tls_fragment_fallback_delay").orEmpty()
+            if (!handshake && delay.isNotBlank()) {
+                fragmentDelay = delay
+                session?.fragmentDelay = delay
+                store.putString("tls_fragment_fallback_delay", "")
+            } else if (handshake && delay.isBlank() && fragmentDelay.isNotEmpty()) {
+                store.putString("tls_fragment_fallback_delay", fragmentDelay)
+                fragmentDelay = ""
+                session?.fragmentDelay = ""
+            }
+        }
+        store.putString(key, value)
+        changed()
     }
 
     fun discardAndLeave() {
@@ -1444,8 +1480,6 @@ fun RouteRuleEditPage(
             "rule_set" -> ({ ruleSetPick = true })
             in RULE_LIST_KEYS, "name", "override_address", "override_port", "tls_fragment_fallback_delay" ->
                 ({ editRow = row })
-            "action", "outbound_id", "reject_method", "strategy", "network", "protocol", "ip_version", FRAGMENT_KEY ->
-                ({ menuKey = key })
             else -> null
         }
     }
@@ -1487,39 +1521,6 @@ fun RouteRuleEditPage(
                     cancelText = stringResource(R.string.not_now),
                     onConfirm = { wifiFlow.confirm() },
                     onDismiss = { wifiFlow.dismiss() },
-                )
-            }
-            val key = menuKey
-            if (key != null) {
-                val row = rowByKey[key]
-                val options = menuOptions(context, key, row, store, servers)
-                CouiChoiceDialog(
-                    show = true,
-                    title = row?.title ?: key,
-                    items = options.first,
-                    onPick = { i ->
-                        val value = options.second.getOrNull(i)
-                        if (value != null) {
-                            if (key == FRAGMENT_KEY) {
-                                val newMode = value.toIntOrNull() ?: 0
-                                val handshake = newMode and FRAGMENT_HANDSHAKE != 0
-                                val delay = store.getString("tls_fragment_fallback_delay").orEmpty()
-                                if (!handshake && delay.isNotBlank()) {
-                                    fragmentDelay = delay
-                                    session?.fragmentDelay = delay
-                                    store.putString("tls_fragment_fallback_delay", "")
-                                } else if (handshake && delay.isBlank() && fragmentDelay.isNotEmpty()) {
-                                    store.putString("tls_fragment_fallback_delay", fragmentDelay)
-                                    fragmentDelay = ""
-                                    session?.fragmentDelay = ""
-                                }
-                            }
-                            store.putString(key, value)
-                            changed()
-                        }
-                        menuKey = null
-                    },
-                    onDismiss = { menuKey = null },
                 )
             }
             val edit = editRow
@@ -1593,12 +1594,24 @@ fun RouteRuleEditPage(
                         CardListGroup {
                             section.rows.forEachIndexed { ri, row ->
                                 if (!visible(row)) return@forEachIndexed
-                                if (row.key == "network_type") {
-                                    item(key = "r-$si-$ri-network_type") {
+                                val rowKey = row.key
+                                if (rowKey != null && rowKey in RULE_MENU_KEYS) {
+                                    item(key = "r-$si-$rowKey") {
+                                        RuleMenuPreference(
+                                            row = row,
+                                            store = store,
+                                            revision = uiRevision,
+                                            servers = servers,
+                                            enabled = !saving,
+                                            onPick = { key, value -> applyMenuValue(key, value) },
+                                        )
+                                    }
+                                } else if (rowKey == "network_type") {
+                                    item(key = "r-$si-network_type") {
                                         NetworkTypeRow(store, uiRevision, ::changed)
                                     }
                                 } else {
-                                    item(key = "r-$si-$ri-${row.key}") {
+                                    item(key = "r-$si-${rowKey ?: ri}") {
                                         StoreSettingRow(
                                             row = row,
                                             store = store,
@@ -1629,12 +1642,24 @@ fun RouteRuleEditPage(
                 Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                     CardListGroup {
                         advancedRows.forEachIndexed { ri, row ->
-                            if (row.key == "network_type") {
-                                item(key = "adv-$ri-network_type") {
+                            val rowKey = row.key
+                            if (rowKey != null && rowKey in RULE_MENU_KEYS) {
+                                item(key = "adv-$rowKey") {
+                                    RuleMenuPreference(
+                                        row = row,
+                                        store = store,
+                                        revision = uiRevision,
+                                        servers = servers,
+                                        enabled = !saving,
+                                        onPick = { key, value -> applyMenuValue(key, value) },
+                                    )
+                                }
+                            } else if (rowKey == "network_type") {
+                                item(key = "adv-network_type") {
                                     NetworkTypeRow(store, uiRevision, ::changed)
                                 }
                             } else {
-                                item(key = "adv-$ri-${row.key}") {
+                                item(key = "adv-${rowKey ?: ri}") {
                                     StoreSettingRow(
                                         row = row,
                                         store = store,
@@ -1656,6 +1681,33 @@ fun RouteRuleEditPage(
             }
         }
     }
+}
+
+/** A rule's simple-menu row as a COUI dropdown: labels from [menuOptions], values written through [onPick]. */
+@Composable
+private fun RuleMenuPreference(
+    row: SettingRow,
+    store: PreferenceDataStore,
+    revision: Int,
+    servers: Map<Long, String>,
+    enabled: Boolean,
+    onPick: (String, String) -> Unit,
+) {
+    val context = LocalContext.current
+    val key = row.key ?: return
+    val (labels, values, current) = remember(revision, key, servers) {
+        val options = menuOptions(context, key, row, store, servers)
+        Triple(options.first, options.second, StoreValues.text(store, key, row.defaultValue))
+    }
+    val index = values.indexOf(current)
+    val items = if (index >= 0) labels else labels + current
+    OverlayDropdownPreference(
+        items = items,
+        selectedIndex = if (index >= 0) index else items.lastIndex,
+        title = row.title,
+        enabled = enabled,
+        onSelectedIndexChange = { i -> values.getOrNull(i)?.let { value -> onPick(key, value) } },
+    )
 }
 
 /** The network-type row: sing-box's constant/cellular/ethernet/other, stored newline-separated. */
@@ -1685,25 +1737,6 @@ private fun NetworkTypeRow(
         confirmButtonText = stringResource(android.R.string.ok),
         cancelButtonText = stringResource(android.R.string.cancel),
     )
-}
-
-/** Save / discard / cancel for a screen with unsaved edits. */
-@Composable
-private fun UnsavedChangesDialog(
-    onSave: () -> Unit,
-    onDiscard: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    CouiOverlayDialog(
-        title = stringResource(R.string.unsaved_changes_prompt),
-        onDismissRequest = onCancel,
-    ) {
-        DialogButtonBar(
-            negative = DialogButtonBarAction(text = stringResource(R.string.discard), onClick = onDiscard),
-            neutral = DialogButtonBarAction(text = stringResource(android.R.string.cancel), onClick = onCancel),
-            positive = DialogButtonBarAction(text = stringResource(R.string.save), recommended = true, onClick = onSave),
-        )
-    }
 }
 
 /** A one-button message dialog (validation errors). */

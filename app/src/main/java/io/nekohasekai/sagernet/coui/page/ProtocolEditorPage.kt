@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.coui.page
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.BasicComponent
@@ -32,6 +34,7 @@ import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TextField
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Delete
 import io.github.suqi8.coui.kmp.icon.extended.ExpandLess
@@ -41,6 +44,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.preference.CheckboxPreference
+import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -54,12 +58,12 @@ import io.nekohasekai.sagernet.coui.ui.ChainStepTestDialog
 import io.nekohasekai.sagernet.coui.ui.CouiChoiceDialog
 import io.nekohasekai.sagernet.coui.ui.CouiCircleAction
 import io.nekohasekai.sagernet.coui.ui.CouiConfirmDialog
-import io.nekohasekai.sagernet.coui.ui.CouiMultilineField
 import io.nekohasekai.sagernet.coui.ui.CouiOverlayDialog
 import io.nekohasekai.sagernet.coui.ui.CouiPage
 import io.nekohasekai.sagernet.coui.ui.CouiTextInputDialog
 import io.nekohasekai.sagernet.coui.ui.CouiTopBarStyle
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
+import io.nekohasekai.sagernet.coui.ui.UnsavedChangesDialog
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -139,7 +143,6 @@ fun ProtocolEditorPage(
     var warnings by remember { mutableStateOf<List<String>>(emptyList()) }
     var invalidProfile by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<EditorMenu?>(null) }
-    var menuRow by remember { mutableStateOf<SettingRow?>(null) }
     var textRow by remember { mutableStateOf<SettingRow?>(null) }
     var jsonRow by remember { mutableStateOf<SettingRow?>(null) }
     var chainEditor by remember { mutableStateOf(false) }
@@ -768,46 +771,22 @@ fun ProtocolEditorPage(
                     )
                 }
                 EditorMenu.Discard -> {
-                    CouiChoiceDialog(
-                        show = true,
-                        title = stringResource(R.string.unsaved_changes_prompt),
-                        items = listOf(stringResource(R.string.save), stringResource(R.string.discard)),
-                        onPick = { i ->
+                    UnsavedChangesDialog(
+                        onSave = {
+                            menu = null
+                            if (!saving && !busy && !openingJson && !applyingRaw) save()
+                        },
+                        onDiscard = {
                             menu = null
                             if (!saving && !busy && !openingJson && !applyingRaw) {
-                                if (i == 0) {
-                                    save()
-                                } else {
-                                    DataStore.dirty = false
-                                    onBack()
-                                }
+                                DataStore.dirty = false
+                                onBack()
                             }
                         },
-                        onDismiss = { menu = null },
+                        onCancel = { menu = null },
                     )
                 }
                 null -> {}
-            }
-            menuRow?.let { row ->
-                val key = row.key
-                if (key != null) {
-                    val values = row.entryValues.ifEmpty { row.entries }
-                    val current = DataStore.profileCacheStore.getString(key) ?: row.defaultValue ?: ""
-                    CouiChoiceDialog(
-                        show = true,
-                        title = row.title,
-                        items = row.entries.ifEmpty { values },
-                        onPick = { i ->
-                            if (!saving && !busy) {
-                                values.getOrNull(i)?.let { DataStore.profileCacheStore.putString(key, it) }
-                                DataStore.dirty = true
-                                menuRow = null
-                                revision++
-                            }
-                        },
-                        onDismiss = { menuRow = null },
-                    )
-                }
             }
             textRow?.let { row ->
                 val key = row.key
@@ -888,7 +867,7 @@ fun ProtocolEditorPage(
                         CardListGroup {
                             section.rows.forEachIndexed { ri, row ->
                                 if (!protocolRowVisible(row, obSnapshot, visibilityRevision)) return@forEachIndexed
-                                item(key = "r-$si-$ri-${row.key}") {
+                                item(key = "r-$si-${row.key ?: ri}") {
                                     val key = row.key
                                     val enabled = row.dependency?.let { store.getBoolean(it, false) } ?: true
                                     val summaryOverride = when {
@@ -916,12 +895,21 @@ fun ProtocolEditorPage(
                                         summaryOverride = summaryOverride,
                                         onClickOverride = clickOverride,
                                         onChanged = { revision++ },
-                                        onMenu = { if (!saving && !busy && !openingJson && !applyingRaw) menuRow = row },
-                                        onText = { if (!saving && !busy && !openingJson && !applyingRaw) textRow = row },
+                                        onMenu = { value ->
+                                            val rowKey = row.key
+                                            if (rowKey != null && !saving && !busy && !openingJson && !applyingRaw) {
+                                                DataStore.profileCacheStore.putString(rowKey, value)
+                                                DataStore.dirty = true
+                                                revision++
+                                            }
+                                        },
+                                        onText = {
+                                            if (!saving && !busy && !openingJson && !applyingRaw) textRow = row
+                                        },
                                     )
                                 }
                                 if (type == "chain" && row.key == "chainProxyIds") {
-                                    item(key = "chain-test-$si-$ri") {
+                                    item(key = "chain-test-$si") {
                                         val idle = !saving && !busy && !openingJson && !applyingRaw
                                         BasicComponent(
                                             title = stringResource(R.string.chain_test_hops),
@@ -956,7 +944,7 @@ private fun ProtocolRow(
     summaryOverride: String?,
     onClickOverride: (() -> Unit)?,
     onChanged: () -> Unit,
-    onMenu: () -> Unit,
+    onMenu: (String) -> Unit,
     onText: () -> Unit,
 ) {
     val store = DataStore.profileCacheStore
@@ -983,14 +971,25 @@ private fun ProtocolRow(
         }
         SettingRow.Kind.MENU -> {
             val values = row.entryValues.ifEmpty { row.entries }
+            val labels = row.entries.ifEmpty { values }
             val current = remember(revision, key) { store.getString(key) ?: row.defaultValue ?: "" }
-            val index = values.indexOf(current)
-            BasicComponent(
-                title = row.title,
-                summary = summaryOverride ?: (row.entries.getOrNull(index) ?: current),
-                enabled = enabled,
-                onClick = onMenu,
-            )
+            if (labels.isEmpty()) {
+                BasicComponent(
+                    title = row.title,
+                    summary = summaryOverride ?: current,
+                    enabled = enabled,
+                )
+            } else {
+                val index = values.indexOf(current)
+                val items = if (index >= 0) labels else labels + current
+                OverlayDropdownPreference(
+                    items = items,
+                    selectedIndex = if (index >= 0) index else items.lastIndex,
+                    title = row.title,
+                    enabled = enabled,
+                    onSelectedIndexChange = { i -> values.getOrNull(i)?.let(onMenu) },
+                )
+            }
         }
         SettingRow.Kind.TEXT, SettingRow.Kind.LIST_TEXT, SettingRow.Kind.NUMBER -> {
             val value = remember(revision, key) { store.getString(key) ?: row.defaultValue ?: "" }
@@ -1073,7 +1072,7 @@ private fun protocolRowVisible(row: SettingRow, ob: Outbound?, revision: Int): B
 
 private fun jsonRowSummary(context: Context, row: SettingRow): String {
     val value = DataStore.profileCacheStore.getString(row.key.orEmpty()).orEmpty()
-    if (value.isBlank()) return "—"
+    if (value.isBlank()) return context.getString(R.string.zz_ui_dash)
     return context.getString(R.string.lines, value.split('\n').size)
 }
 
@@ -1096,17 +1095,28 @@ private fun ProtocolJsonDialog(
     val ok = stringResource(android.R.string.ok)
     CouiOverlayDialog(
         title = title,
-        summary = error,
         onDismissRequest = onDismiss,
         customContent = {
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                CouiMultilineField(
+            Column(Modifier.padding(horizontal = 24.dp)) {
+                TextField(
                     value = value,
                     onValueChange = { value = it; error = null },
+                    modifier = Modifier.fillMaxWidth(),
                     label = title,
+                    singleLine = false,
                     minLines = 6,
                     maxLines = 12,
+                    textStyle = COUITheme.textStyles.bodyM.copy(fontFamily = FontFamily.Monospace),
                 )
+                val problem = error
+                if (problem != null) {
+                    Text(
+                        text = problem,
+                        style = COUITheme.textStyles.bodyS,
+                        color = COUITheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
             }
         },
     ) {
@@ -1184,19 +1194,29 @@ private fun ChainHopsDialog(
     val ok = stringResource(android.R.string.ok)
     CouiOverlayDialog(
         title = title,
-        summary = error,
         onDismissRequest = onDismiss,
         customContent = {
             Column(
                 Modifier
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 24.dp)
                     .heightIn(max = 380.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
+                val problem = error
+                if (problem != null) {
+                    Text(
+                        text = problem,
+                        style = COUITheme.textStyles.bodyS,
+                        color = COUITheme.colorScheme.error,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
                 ids.forEachIndexed { index, id ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = names[id] ?: context.getString(R.string.grp_missing_profile, id),
+                            style = COUITheme.textStyles.bodyM,
+                            color = COUITheme.colorScheme.labelPrimary,
                             modifier = Modifier.weight(1f).padding(vertical = 8.dp),
                         )
                         IconButton(
@@ -1243,22 +1263,30 @@ private fun ChainHopsDialog(
                 if (loadedOptions == null) {
                     Text(
                         text = stringResource(R.string.coui_loading),
+                        style = COUITheme.textStyles.bodyS,
+                        color = COUITheme.colorScheme.labelSecondary,
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
                 } else {
-                    loadedOptions.forEach { option ->
-                        CheckboxPreference(
-                            title = option.name,
-                            summary = option.type,
-                            checked = option.id in ids,
-                            onCheckedChange = { checked ->
-                                ids = if (checked) {
-                                    if (option.id in ids) ids else ids + option.id
-                                } else {
-                                    ids.filter { it != option.id }
+                    Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        CardListGroup {
+                            loadedOptions.forEach { option ->
+                                item(key = option.id) {
+                                    CheckboxPreference(
+                                        title = option.name,
+                                        summary = option.type,
+                                        checked = option.id in ids,
+                                        onCheckedChange = { checked ->
+                                            ids = if (checked) {
+                                                if (option.id in ids) ids else ids + option.id
+                                            } else {
+                                                ids.filter { it != option.id }
+                                            }
+                                        },
+                                    )
                                 }
-                            },
-                        )
+                            }
+                        }
                     }
                 }
             }

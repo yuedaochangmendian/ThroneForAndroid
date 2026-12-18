@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,13 +32,13 @@ import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.preference.ActivityDialogPreference
 import io.github.suqi8.coui.kmp.preference.ListPreferenceEntry
 import io.github.suqi8.coui.kmp.preference.MultiSelectListPreference
+import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.coui.state.ServiceBridge
 import io.nekohasekai.sagernet.coui.state.SettingRow
 import io.nekohasekai.sagernet.coui.state.SettingSection
 import io.nekohasekai.sagernet.coui.state.SettingsXml
-import io.nekohasekai.sagernet.coui.ui.CouiChoiceDialog
 import io.nekohasekai.sagernet.coui.ui.CouiCircleAction
 import io.nekohasekai.sagernet.coui.ui.CouiConfirmDialog
 import io.nekohasekai.sagernet.coui.ui.CouiPage
@@ -45,6 +46,7 @@ import io.nekohasekai.sagernet.coui.ui.CouiTextInputDialog
 import io.nekohasekai.sagernet.coui.ui.CouiTopBarStyle
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
 import io.nekohasekai.sagernet.coui.ui.StoreSettingRow
+import io.nekohasekai.sagernet.coui.ui.UnsavedChangesDialog
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -138,7 +140,7 @@ private class GroupRowContext(
     val editingId: Long,
     val summaries: Map<String, String>,
     val menuEntries: Map<String, Pair<List<String>, List<String>>>,
-    val routeLabel: String,
+    val routeChoices: List<Pair<String, String>>,
     val routeTip: String,
     val noneLabel: String,
     val proxyLabels: Map<Long, String>,
@@ -151,9 +153,8 @@ private class GroupRowContext(
     val cancelLabel: String,
     val enabled: (SettingRow) -> Boolean,
     val onText: (SettingRow) -> Unit,
-    val onMenu: (SettingRow) -> Unit,
+    val onMenuValue: (String, String) -> Unit,
     val onProxyPicked: (String, Int) -> Unit,
-    val onRoute: () -> Unit,
     val onSwitch: (String, Boolean) -> Unit,
     val onStringSet: (String, Set<String>) -> Unit,
 )
@@ -183,7 +184,7 @@ fun GroupEditPage(
     var saving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var advanced by remember { mutableStateOf(false) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
     var defaults by remember { mutableStateOf(GroupDefaults()) }
     var routeChoices by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var initialRoute by remember { mutableStateOf("-1") }
@@ -194,11 +195,9 @@ fun GroupEditPage(
     var loadedLanding by remember { mutableLongStateOf(-1L) }
 
     var textRow by remember { mutableStateOf<SettingRow?>(null) }
-    var menuRow by remember { mutableStateOf<SettingRow?>(null) }
     var proxyChoices by remember { mutableStateOf<List<ProfileChoice>>(emptyList()) }
-    var routePick by remember { mutableStateOf(false) }
-    var deleteSummary by remember { mutableStateOf<String?>(null) }
-    var discardAsk by remember { mutableStateOf(false) }
+    var deleteSummary by rememberSaveable { mutableStateOf<String?>(null) }
+    var discardAsk by rememberSaveable { mutableStateOf(false) }
 
     val sections = remember { SettingsXml.parse(context, R.xml.group_preferences) }
     val commonTitle = stringResource(R.string.grp_common)
@@ -482,8 +481,6 @@ fun GroupEditPage(
             ),
     )
 
-    val routeValue = store.getString(KEY_ROUTE, initialRoute) ?: initialRoute
-    val routeLabel = routeChoices.firstOrNull { it.first == routeValue }?.second ?: routeValue
     val advancedSetCount = OPTION_TEXT_KEYS.count { !store.getString(it, null).isNullOrBlank() } +
         OPTION_BOOL_KEYS.count { store.getBoolean(it, false) } +
         OPTION_MENU_KEYS.count { (store.getString(it, null)?.toIntOrNull() ?: 0) > 0 } +
@@ -516,7 +513,7 @@ fun GroupEditPage(
         editingId = editingId,
         summaries = summaries,
         menuEntries = menuEntries,
-        routeLabel = routeLabel,
+        routeChoices = routeChoices,
         routeTip = stringResource(R.string.grp_route_profile_tip),
         noneLabel = stringResource(R.string.grp_none),
         proxyLabels = proxyLabels,
@@ -529,7 +526,7 @@ fun GroupEditPage(
         cancelLabel = cancelLabel,
         enabled = enabledFor,
         onText = { textRow = it },
-        onMenu = { menuRow = it },
+        onMenuValue = { key, value -> writeString(key, value) },
         onProxyPicked = { key, i ->
             if (i == 0) {
                 writeString(key, "-1")
@@ -541,7 +538,6 @@ fun GroupEditPage(
                 }
             }
         },
-        onRoute = { routePick = true },
         onSwitch = { key, value -> writeBool(key, value) },
         onStringSet = { key, values -> writeStringSet(key, values) },
     )
@@ -616,27 +612,19 @@ fun GroupEditPage(
                 )
             }
             if (discardAsk) {
-                CouiChoiceDialog(
-                    show = true,
-                    title = stringResource(R.string.unsaved_changes_prompt),
-                    items = listOf(
-                        stringResource(R.string.save),
-                        stringResource(R.string.discard),
-                        cancelLabel,
-                    ),
-                    onPick = { i ->
+                UnsavedChangesDialog(
+                    onSave = {
                         discardAsk = false
-                        when (i) {
-                            0 -> if (loaded && !saving && !deleting) save()
-                            1 -> if (!saving && !deleting) {
-                                DataStore.dirty = false
-                                onBack()
-                            }
-                            // Cancel: stay in the editor with the edits untouched.
-                            else -> Unit
+                        if (loaded && !saving && !deleting) save()
+                    },
+                    onDiscard = {
+                        discardAsk = false
+                        if (!saving && !deleting) {
+                            DataStore.dirty = false
+                            onBack()
                         }
                     },
-                    onDismiss = { discardAsk = false },
+                    onCancel = { discardAsk = false },
                 )
             }
             val text = textRow
@@ -651,32 +639,6 @@ fun GroupEditPage(
                         writeString(key, value)
                         textRow = null
                     },
-                )
-            }
-            val menu = menuRow
-            if (menu != null) {
-                val values = menu.entryValues.ifEmpty { menu.entries }
-                CouiChoiceDialog(
-                    show = true,
-                    title = menu.title,
-                    items = menu.entries.ifEmpty { values },
-                    onPick = { i ->
-                        menu.key?.let { key -> values.getOrNull(i)?.let { writeString(key, it) } }
-                        menuRow = null
-                    },
-                    onDismiss = { menuRow = null },
-                )
-            }
-            if (routePick) {
-                CouiChoiceDialog(
-                    show = true,
-                    title = stringResource(R.string.grp_route_profile),
-                    items = routeChoices.map { it.second },
-                    onPick = { i ->
-                        routeChoices.getOrNull(i)?.let { writeString(KEY_ROUTE, it.first) }
-                        routePick = false
-                    },
-                    onDismiss = { routePick = false },
                 )
             }
             val summary = deleteSummary
@@ -734,7 +696,7 @@ fun GroupEditPage(
                         section.rows.forEachIndexed { index, row ->
                             // The Advanced toggle row is the expandable group's header below, not a card row.
                             if (row.key == KEY_ADVANCED_TOGGLE) return@forEachIndexed
-                            item(key = "row-$prefix-$index-${row.key}") { GroupRow(row, rowContext) }
+                            item(key = "row-$prefix-${row.key ?: index}") { GroupRow(row, rowContext) }
                         }
                     }
                 }
@@ -765,7 +727,7 @@ fun GroupEditPage(
                     Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                         CardListGroup {
                             section.rows.forEachIndexed { index, row ->
-                                item(key = "advrow-$i-$index-${row.key}") { GroupRow(row, rowContext) }
+                                item(key = "advrow-$i-${row.key ?: index}") { GroupRow(row, rowContext) }
                             }
                         }
                     }
@@ -812,11 +774,26 @@ private fun GroupRow(row: SettingRow, ctx: GroupRowContext) {
                 enabled = enabled,
             )
         }
-        KEY_ROUTE -> BasicComponent(
-            title = row.title,
-            summary = ctx.routeLabel + "\n" + ctx.routeTip,
-            onClick = ctx.onRoute,
-        )
+        KEY_ROUTE -> {
+            val current = remember(ctx.revision) { ctx.store.getString(KEY_ROUTE, null) ?: "-1" }
+            val labels = ctx.routeChoices.map { it.second }
+            val index = ctx.routeChoices.indexOfFirst { it.first == current }
+            if (labels.isEmpty()) {
+                BasicComponent(title = row.title, summary = current, enabled = enabled)
+            } else {
+                val items = if (index >= 0) labels else labels + current
+                OverlayDropdownPreference(
+                    items = items,
+                    selectedIndex = if (index >= 0) index else items.lastIndex,
+                    title = row.title,
+                    summary = ctx.routeTip,
+                    enabled = enabled,
+                    onSelectedIndexChange = { i ->
+                        ctx.routeChoices.getOrNull(i)?.let { ctx.onMenuValue(KEY_ROUTE, it.first) }
+                    },
+                )
+            }
+        }
         KEY_ADVANCED_TOGGLE -> { /* the expandable group's header owns this row */ }
         KEY_TYPE_EXCLUDE -> {
             val chosen = remember(ctx.revision) {
@@ -846,17 +823,43 @@ private fun GroupRow(row: SettingRow, ctx: GroupRowContext) {
         }
         else -> {
             val effective = effectiveRow(row, ctx)
-            StoreSettingRow(
-                row = effective,
-                store = ctx.store,
-                revision = ctx.revision.toLong(),
-                enabled = enabled,
-                summaryOverride = ctx.summaries[key],
-                onClick = {
-                    if (effective.kind == SettingRow.Kind.MENU) ctx.onMenu(effective) else ctx.onText(effective)
-                },
-                onCheckedChange = { value -> ctx.onSwitch(key, value) },
-            )
+            val menuKey = effective.key
+            if (effective.kind == SettingRow.Kind.MENU) {
+                val labels = effective.entries.ifEmpty { effective.entryValues }
+                val values = effective.entryValues.ifEmpty { effective.entries }
+                val current = remember(ctx.revision, menuKey) {
+                    menuKey?.let { ctx.store.getString(it, null) } ?: effective.defaultValue ?: ""
+                }
+                if (menuKey == null || labels.isEmpty()) {
+                    BasicComponent(
+                        title = effective.title,
+                        summary = ctx.summaries[key] ?: current,
+                        enabled = enabled,
+                    )
+                } else {
+                    val index = values.indexOf(current)
+                    val items = if (index >= 0) labels else labels + current
+                    OverlayDropdownPreference(
+                        items = items,
+                        selectedIndex = if (index >= 0) index else items.lastIndex,
+                        title = effective.title,
+                        enabled = enabled,
+                        onSelectedIndexChange = { i ->
+                            values.getOrNull(i)?.let { value -> ctx.onMenuValue(menuKey, value) }
+                        },
+                    )
+                }
+            } else {
+                StoreSettingRow(
+                    row = effective,
+                    store = ctx.store,
+                    revision = ctx.revision.toLong(),
+                    enabled = enabled,
+                    summaryOverride = ctx.summaries[key],
+                    onClick = { ctx.onText(effective) },
+                    onCheckedChange = { value -> ctx.onSwitch(key, value) },
+                )
+            }
         }
     }
 }

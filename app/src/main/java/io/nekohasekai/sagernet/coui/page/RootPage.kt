@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -51,7 +52,7 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var rootAutoRedirect by remember { mutableStateOf(DataStore.rootAutoRedirect) }
     var rootEbpf by remember { mutableStateOf(DataStore.rootEbpf) }
     var rishPath by remember { mutableStateOf(DataStore.rootRishPath) }
-    var editRishPath by remember { mutableStateOf(false) }
+    var editRishPath by rememberSaveable { mutableStateOf(false) }
     var availability by remember { mutableStateOf<RootShell.Availability?>(null) }
     var checking by remember { mutableStateOf(true) }
     var probeJob by remember { mutableStateOf<Job?>(null) }

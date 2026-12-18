@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings tab group title for the General/Appearance/Testing/Backup/About/Updates card. -->
+    <string name="settings_group_more">More</string>
+</resources>

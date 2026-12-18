@@ -30,6 +30,8 @@ data class SettingRow(
     val jsonAllowEmpty: Boolean = false,
     /** A multi-select's `@array` default, resolved; the core falls back to the same list when nothing is stored. */
     val defaultValues: List<String> = emptyList(),
+    /** The XML row's `app:icon` drawable resource, or null when the row has none (or it cannot be resolved). */
+    val iconRes: Int? = null,
 ) {
     enum class Kind {
         SWITCH, MENU, TEXT, LIST_TEXT, NUMBER, ACTION, MULTI, JSON, DNS_SERVER, URL_TEST, COLOR, CATEGORY
@@ -119,6 +121,7 @@ object SettingsXml {
         val dependency = attrRaw(parser, "dependency")
         val jsonRequireObject = attrRaw(parser, "jsonRequireObject") != "false"
         val jsonAllowEmpty = attrRaw(parser, "jsonAllowEmpty") == "true"
+        val iconRes = resolveDrawable(context, attrRaw(parser, "icon"))
 
         val kind = when {
             tag.endsWith("SwitchPreference") -> SettingRow.Kind.SWITCH
@@ -144,6 +147,7 @@ object SettingsXml {
             key, kind, title, summary, entries, entryValues, defaultValue, persistent, fragment,
             dialogMessage, dependency, jsonRequireObject, jsonAllowEmpty,
             defaultValues = attrArray(context, parser, "defaultValue"),
+            iconRes = iconRes,
         )
     }
 
@@ -172,6 +176,23 @@ object SettingsXml {
         val byId = ref.toIntOrNull()
         val id = byId ?: context.resources.getIdentifier(ref.removePrefix("array/"), "array", RES_PACKAGE)
         return if (id != 0) runCatching { context.resources.getStringArray(id).toList() }.getOrDefault(emptyList()) else emptyList()
+    }
+
+    /**
+     * Resolves a preference XML `app:icon` reference to a drawable resource id. Compiled XML stores the
+     * reference as `@<id>`; source-form XML uses `@drawable/name`. Anything unreadable resolves to null so a
+     * bad icon never hides the row itself.
+     */
+    private fun resolveDrawable(context: Context, raw: String?): Int? {
+        if (raw.isNullOrEmpty() || raw == "@null") return null
+        return runCatching {
+            val ref = raw.removePrefix("@").removePrefix("?")
+            val byId = ref.toIntOrNull()
+            if (byId != null) return@runCatching byId.takeIf { it != 0 }
+            val name = ref.substringAfterLast('/')
+            if (name.isEmpty()) return@runCatching null
+            context.resources.getIdentifier(name, "drawable", RES_PACKAGE).takeIf { it != 0 }
+        }.getOrNull()
     }
 }
 

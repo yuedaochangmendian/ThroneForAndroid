@@ -8,7 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.preference.PreferenceDataStore
+import io.github.suqi8.coui.kmp.blur.isRuntimeShaderSupported
 import io.github.suqi8.coui.kmp.theme.ColorSchemeMode
+import io.github.suqi8.coui.kmp.theme.DarkStyle
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
@@ -21,12 +23,14 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The appearance state the COUI theme reads: the night mode (0 follow system / 1 dark / 2 light /
- * 3 follow battery saver), Monet dynamic colour and the material-blur switch. Stored under the
- * upstream keys so a restored backup keeps working; the 24 legacy theme colours are gone (COUI blue / Monet only).
+ * 3 follow battery saver), Monet dynamic colour, the 2.2 dark-style override and the material-blur
+ * switch. Stored under the upstream keys so a restored backup keeps working; the 24 legacy theme
+ * colours are gone (COUI blue / Monet only).
  */
 object CouiAppearance {
 
     const val KEY_BLUR = "couiMaterialBlur"
+    const val KEY_DARK_STYLE = "dark_style"
 
     private val _night = MutableStateFlow(DataStore.nightTheme)
     val night: StateFlow<Int> = _night
@@ -36,6 +40,10 @@ object CouiAppearance {
 
     private val _blur = MutableStateFlow(DataStore.configurationStore.getBoolean(KEY_BLUR, true))
     val blur: StateFlow<Boolean> = _blur
+
+    /** null follows the system dark style; otherwise the explicit COUI 2.2 dark style. */
+    private val _darkStyle = MutableStateFlow(readDarkStyle())
+    val darkStyle: StateFlow<DarkStyle?> = _darkStyle
 
     /** Battery saver state, registered only while nightTheme is the "follow battery saver" mode. */
     private val _powerSave = MutableStateFlow(SagerNet.power.isPowerSaveMode)
@@ -58,6 +66,7 @@ object CouiAppearance {
 
                     Key.USE_SYSTEM_THEME -> _monet.value = DataStore.useSystemTheme
                     KEY_BLUR -> _blur.value = DataStore.configurationStore.getBoolean(KEY_BLUR, true)
+                    KEY_DARK_STYLE -> _darkStyle.value = readDarkStyle()
                 }
             }
         })
@@ -69,6 +78,7 @@ object CouiAppearance {
         _night.value = DataStore.nightTheme
         _monet.value = DataStore.useSystemTheme
         _blur.value = DataStore.configurationStore.getBoolean(KEY_BLUR, true)
+        _darkStyle.value = readDarkStyle()
         _powerSave.value = SagerNet.power.isPowerSaveMode
         syncPowerReceiver()
     }
@@ -120,6 +130,24 @@ object CouiAppearance {
         _blur.value = enabled
     }
 
+    fun setDarkStyle(style: DarkStyle?) {
+        DataStore.configurationStore.putString(KEY_DARK_STYLE, style?.storageKey())
+        _darkStyle.value = style
+    }
+
+    private fun readDarkStyle(): DarkStyle? = when (DataStore.configurationStore.getString(KEY_DARK_STYLE)) {
+        "enhanced" -> DarkStyle.Enhanced
+        "medium" -> DarkStyle.Medium
+        "gentle" -> DarkStyle.Gentle
+        else -> null
+    }
+
+    private fun DarkStyle.storageKey(): String = when (this) {
+        DarkStyle.Enhanced -> "enhanced"
+        DarkStyle.Medium -> "medium"
+        DarkStyle.Gentle -> "gentle"
+    }
+
     /**
      * Maps the raw mode, Monet and saver state to the COUI scheme mode: 0 follows the system, 1 is
      * dark, 2 is light and 3 resolves to dark while battery saver is on, light otherwise (the same
@@ -153,10 +181,18 @@ fun rememberCouiSchemeMode(): ColorSchemeMode {
     return CouiAppearance.schemeMode(night, monet, powerSave)
 }
 
+/** The persisted COUI 2.2 dark style override (null follows the system dark style). */
+@Composable
+fun rememberCouiDarkStyle(): DarkStyle? {
+    CouiAppearance.install()
+    val darkStyle by CouiAppearance.darkStyle.collectAsStateWithLifecycle()
+    return darkStyle
+}
+
 /** Whether the material blur is on (the appearance switch AND the device supports RuntimeShader). */
 @Composable
 fun rememberCouiBlurEnabled(): Boolean {
     CouiAppearance.install()
     val blur by CouiAppearance.blur.collectAsStateWithLifecycle()
-    return blur
+    return blur && isRuntimeShaderSupported()
 }

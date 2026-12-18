@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.CornerRadius
@@ -98,7 +99,7 @@ fun TestPanelPage(
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var removePrompt by remember { mutableStateOf<RemovePrompt?>(null) }
     var serviceResult by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var serviceResultsOpen by remember { mutableStateOf(false) }
+    var serviceResultsOpen by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(dataVersion, selectionVersion, serviceState) {
         runningId = withContext(Dispatchers.IO) {
@@ -418,12 +419,42 @@ fun TestPanelPage(
                 val data = state.histogram
                 val bands = data.bandCounts()
                 val legend = buildList {
-                    add("● ${context.getString(R.string.test_panel_band_fast)} ${bands[0]}")
-                    add("● ${context.getString(R.string.test_panel_band_medium)} ${bands[1]}")
-                    add("● ${context.getString(R.string.test_panel_band_slow)} ${bands[2]}")
-                    add("● ${context.getString(R.string.test_panel_failed)} ${data.failed}")
+                    add(
+                        context.getString(
+                            R.string.zz_test_panel_legend,
+                            context.getString(R.string.test_panel_band_fast),
+                            bands[0],
+                        ),
+                    )
+                    add(
+                        context.getString(
+                            R.string.zz_test_panel_legend,
+                            context.getString(R.string.test_panel_band_medium),
+                            bands[1],
+                        ),
+                    )
+                    add(
+                        context.getString(
+                            R.string.zz_test_panel_legend,
+                            context.getString(R.string.test_panel_band_slow),
+                            bands[2],
+                        ),
+                    )
+                    add(
+                        context.getString(
+                            R.string.zz_test_panel_legend,
+                            context.getString(R.string.test_panel_failed),
+                            data.failed,
+                        ),
+                    )
                     if (data.connectOnly > 0) {
-                        add("● ${context.getString(R.string.test_panel_band_connect_only)} ${data.connectOnly}")
+                        add(
+                            context.getString(
+                                R.string.zz_test_panel_legend,
+                                context.getString(R.string.test_panel_band_connect_only),
+                                data.connectOnly,
+                            ),
+                        )
                     }
                 }.joinToString("   ")
                 Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
@@ -447,6 +478,7 @@ fun TestPanelPage(
                                 val gap = 2.dp.toPx()
                                 val count = data.bins.size
                                 val barWidth = (size.width - gap * (count - 1)) / count
+                                val corner = minOf(2.dp.toPx(), barWidth / 2f)
                                 data.bins.forEachIndexed { index, value ->
                                     val height = if (value == 0) 2.dp.toPx()
                                     else (size.height * value / max).coerceAtLeast(2.dp.toPx())
@@ -459,7 +491,7 @@ fun TestPanelPage(
                                         color = color,
                                         topLeft = Offset(index * (barWidth + gap), size.height - height),
                                         size = Size(barWidth, height),
-                                        cornerRadius = CornerRadius(barWidth / 4f, barWidth / 4f),
+                                        cornerRadius = CornerRadius(corner, corner),
                                     )
                                 }
                             }
@@ -539,7 +571,7 @@ fun TestPanelPage(
                                 val latency = TestFormat.latency(context, result.latency)
                                 val value = if (flag.isEmpty()) latency else "$flag $latency"
                                 BasicComponent(
-                                    title = "${index + 1}. $name",
+                                    title = context.getString(R.string.zz_test_panel_rank, index + 1, name),
                                     summary = value,
                                     onClick = { select(result.profileId, name) },
                                 )

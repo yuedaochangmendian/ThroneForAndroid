@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -19,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -57,6 +57,7 @@ import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
 import io.github.suqi8.coui.kmp.effect.MaterialBackdropProvider
+import io.github.suqi8.coui.kmp.effect.MaterialBlurProvider
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Back
 import io.github.suqi8.coui.kmp.interfaces.ExperimentalScrollBarApi
@@ -127,18 +128,9 @@ fun CouiPageScaffold(
     floatingToolbar: @Composable () -> Unit = {},
     floatingToolbarPosition: ToolbarPosition = ToolbarPosition.BottomCenter,
     overlays: @Composable () -> Unit = {},
-    onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
     content: @Composable (CouiPageContentScope) -> Unit,
 ) {
     val backdrop = rememberPageBackdrop()
-    // Let a host shell (the tab pager) reuse this page's backdrop for its floating bar instead of
-    // recording the page a second time in an outer layer. Key the effect on the callback too and
-    // capture it locally: if the host hands over a different sink, the old sink must be cleared and
-    // the new one registered, never the reverse.
-    DisposableEffect(backdrop, onBackdrop) {
-        onBackdrop?.invoke(backdrop)
-        onDispose { onBackdrop?.invoke(null) }
-    }
     val scrollBehavior = COUIScrollBehavior()
     val materialBackdrop = rememberMaterialBackdropProvider(backdrop)
     val popupBlur = rememberPopupMaterialBlur(backdrop)
@@ -147,7 +139,7 @@ fun CouiPageScaffold(
         topBar = {
             // The bar sits above the page recording, so it may sample the page backdrop — but never
             // its own layer: the recording wraps the page content only, not the scrollable chrome.
-            CouiBackdropProvider(backdrop, materialBackdrop) {
+            CouiBackdropProvider(backdrop, materialBackdrop, popupBlur) {
                 topBarContainer {
                     CouiPageTopBar(
                         title = title,
@@ -165,30 +157,38 @@ fun CouiPageScaffold(
             }
         },
         bottomBar = {
-            CouiBackdropProvider(backdrop, materialBackdrop) { bottomBar() }
+            CouiBackdropProvider(backdrop, materialBackdrop, popupBlur) { bottomBar() }
         },
         floatingActionButton = {
-            CouiBackdropProvider(backdrop, materialBackdrop) { floatingActionButton() }
+            CouiBackdropProvider(backdrop, materialBackdrop, popupBlur) { floatingActionButton() }
         },
         floatingActionButtonPosition = floatingActionButtonPosition,
         floatingToolbar = {
-            CouiBackdropProvider(backdrop, materialBackdrop) { floatingToolbar() }
+            CouiBackdropProvider(backdrop, materialBackdrop, popupBlur) { floatingToolbar() }
         },
         floatingToolbarPosition = floatingToolbarPosition,
         snackbarHost = {
             if (snackbarHostState != null) {
-                CouiBackdropProvider(backdrop, materialBackdrop) { SnackbarHost(state = snackbarHostState) }
+                CouiBackdropProvider(backdrop, materialBackdrop, popupBlur) {
+                    SnackbarHost(state = snackbarHostState)
+                }
             }
         },
     ) { innerPadding ->
         val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val padding = remember(innerPadding, navBottom) { PageContentPadding(innerPadding, navBottom) }
+        val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+        val padding = remember(innerPadding, navBottom, imeBottom) {
+            PageContentPadding(innerPadding, navBottom, imeBottom)
+        }
         val scope = remember(padding, scrollBehavior, backdrop) {
             CouiPageContentScope(padding, scrollBehavior, backdrop)
         }
         Box(Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
             CompositionLocalProvider(
-                LocalPageBackdrop provides backdrop,
+                // The recording must not expose its own backdrop to its content: a component that
+                // blurs the backdrop it is recorded into samples itself (a native stack overflow).
+                // Dialogs live in `overlays` below, beside the recording, and get the backdrop there.
+                LocalPageBackdrop provides null,
                 LocalPopupMaterialBlur provides popupBlur,
                 // Nothing inside the recording may sample it: a component that blurs the backdrop it is
                 // recorded into makes its render node draw itself, and hwui's prepareTreeImpl then recurses
@@ -216,19 +216,22 @@ fun CouiPageScaffold(
 private fun CouiBackdropProvider(
     backdrop: LayerBackdrop?,
     materialBackdrop: MaterialBackdropProvider?,
+    popupBlur: MaterialBlurProvider?,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(
         LocalPageBackdrop provides backdrop,
         LocalMaterialBackdrop provides materialBackdrop,
+        LocalPopupMaterialBlur provides popupBlur,
     ) { content() }
 }
 
-/** The page content padding: the scaffold padding plus a 12dp top gap, read lazily. */
+/** The page content padding: scaffold padding + 12dp top gap, plus navigation-bar / IME bottom space. */
 @Stable
 private class PageContentPadding(
     private val innerPadding: PaddingValues,
     private val navBottom: Dp,
+    private val imeBottom: Dp,
 ) : PaddingValues {
     override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = innerPadding.calculateLeftPadding(layoutDirection)
 
@@ -236,7 +239,26 @@ private class PageContentPadding(
 
     override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = innerPadding.calculateRightPadding(layoutDirection)
 
-    override fun calculateBottomPadding(): Dp = max(innerPadding.calculateBottomPadding(), navBottom)
+    override fun calculateBottomPadding(): Dp =
+        max(max(innerPadding.calculateBottomPadding(), navBottom), imeBottom)
+}
+
+/**
+ * The scroll bar track avoids both the keyboard / navigation bar (already in [base]) and the shell's
+ * floating bottom bar ([bottomInset]), so the thumb never runs under the floating bar.
+ */
+@Stable
+private class ScrollBarTrackPadding(
+    private val base: PaddingValues,
+    private val bottomInset: Dp,
+) : PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = base.calculateLeftPadding(layoutDirection)
+
+    override fun calculateTopPadding(): Dp = base.calculateTopPadding()
+
+    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = base.calculateRightPadding(layoutDirection)
+
+    override fun calculateBottomPadding(): Dp = max(base.calculateBottomPadding(), bottomInset)
 }
 
 /**
@@ -265,7 +287,6 @@ fun CouiPage(
     onRefresh: (() -> Unit)? = null,
     bottomInset: Dp = 0.dp,
     overlays: @Composable () -> Unit = {},
-    onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     CouiPageScaffold(
@@ -281,7 +302,6 @@ fun CouiPage(
         floatingActionButton = floatingActionButton,
         floatingActionButtonPosition = floatingActionButtonPosition,
         overlays = overlays,
-        onBackdrop = onBackdrop,
     ) { scope ->
         Box(Modifier.fillMaxSize()) {
             val list = @Composable {
@@ -312,10 +332,13 @@ fun CouiPage(
             } else {
                 list()
             }
+            val trackPadding = remember(scope.contentPadding, bottomInset) {
+                ScrollBarTrackPadding(scope.contentPadding, bottomInset)
+            }
             VerticalScrollBar(
                 adapter = rememberScrollBarAdapter(listState),
                 modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-                trackPadding = scope.contentPadding,
+                trackPadding = trackPadding,
             )
         }
     }

@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.coui.page
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -20,14 +19,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.BasicComponentDefaults
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.EmptyState
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
 import io.github.suqi8.coui.kmp.basic.SwipeActionItem
-import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
@@ -69,12 +69,13 @@ fun SubscriptionsPage(
     onAddSubscription: () -> Unit,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
-    onBackdrop: ((LayerBackdrop?) -> Unit)? = null,
+    snackbarHostState: SnackbarHostState? = null,
 ) {
     val dataVersion = rememberDataVersion()
     val selectionVersion = rememberSelectionVersion()
     val scope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
+    val localSnackbar = remember { SnackbarHostState() }
+    val snackbar = snackbarHostState ?: localSnackbar
     var groups by remember { mutableStateOf<List<ProxyGroup>>(emptyList()) }
     var currentId by remember { mutableLongStateOf(-1L) }
     var counts by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
@@ -109,7 +110,7 @@ fun SubscriptionsPage(
 
     val subscriptions = groups.filter { it.url.isNotEmpty() }
     val plainGroups = groups.filter { it.url.isEmpty() }
-    var addMenu by remember { mutableStateOf(false) }
+    var addMenu by rememberSaveable { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<ProxyGroup?>(null) }
     // The pull gesture's own spinner: follow the actual queue states. Give the binder call a short grace to
     // register its queued/running states, then wait until they actually drain (with a tiny idle debounce).
@@ -134,8 +135,7 @@ fun SubscriptionsPage(
         title = stringResource(R.string.subscriptions),
         modifier = modifier,
         wide = isWideWindow(),
-        onBackdrop = onBackdrop,
-        snackbarHostState = snackbar,
+        snackbarHostState = if (snackbarHostState == null) snackbar else null,
         bottomInset = bottomInset,
         isRefreshing = refreshing,
         onRefresh = {
@@ -204,6 +204,9 @@ fun SubscriptionsPage(
                             BasicComponent(
                                 title = stringResource(R.string.coui_update_retry),
                                 summary = error,
+                                summaryColor = BasicComponentDefaults.summaryColor(
+                                    color = COUITheme.colorScheme.error,
+                                ),
                                 onClick = {
                                     loadError = null
                                     retryKey++
@@ -228,6 +231,18 @@ fun SubscriptionsPage(
             }
             return@CouiPage
         }
+        if (groups.isEmpty()) {
+            if (error == null) {
+                item(key = "empty") {
+                    EmptyState(
+                        title = stringResource(R.string.zz_ui_no_subscriptions),
+                        actionText = stringResource(R.string.grp_add_subscription),
+                        onActionClick = onAddSubscription,
+                    )
+                }
+            }
+            return@CouiPage
+        }
         item(key = "cat-sub") { PreferenceCategory(title = stringResource(R.string.subscriptions)) }
         items(subscriptions, key = { group -> "sub-${group.id}" }) { group ->
             val count = counts[group.id] ?: 0
@@ -240,7 +255,7 @@ fun SubscriptionsPage(
             } else {
                 ""
             }
-            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
                     item(key = "sub-${group.id}") {
                         SubscriptionQueueRow(
@@ -263,9 +278,8 @@ fun SubscriptionsPage(
         item(key = "cat-groups") { PreferenceCategory(title = stringResource(R.string.menu_group)) }
         items(plainGroups, key = { group -> "g-${group.id}" }) { group ->
             val count = counts[group.id] ?: 0
-            val rowColor = COUITheme.colorScheme.cardBackground
             val swipeState = rememberSwipeActionItemState()
-            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
                     item(key = "g-${group.id}") {
                         SwipeActionItem(
@@ -276,9 +290,9 @@ fun SubscriptionsPage(
                             deleteContentDescription = stringResource(R.string.delete),
                         ) {
                             ArrowPreference(
-                                modifier = Modifier.background(rowColor),
-                                title = group.displayName() + if (group.id == currentId) " ✓" else "",
+                                title = group.displayName(),
                                 summary = pluralStringResource(R.plurals.grp_profile_count, count, count),
+                                selected = group.id == currentId,
                                 onClick = { onEditGroup(group.id) },
                             )
                         }
