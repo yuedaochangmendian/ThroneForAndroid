@@ -3,7 +3,6 @@ package io.nekohasekai.sagernet.coui.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -11,9 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
@@ -21,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.preference.PreferenceDataStore
 import io.github.suqi8.coui.kmp.basic.BasicComponent
-import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextField
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
@@ -51,24 +47,6 @@ import io.nekohasekai.sagernet.R
 internal fun settingDisabled(row: SettingRow): Boolean {
     val dependency = row.dependency ?: return false
     return !SettingValues.boolValue(dependency, false)
-}
-
-/** The XML row's 24dp leading icon, drawn with its own colours (no Compose tint). */
-@Composable
-internal fun SettingRowIcon(res: Int, modifier: Modifier = Modifier) {
-    Icon(
-        painter = painterResource(id = res),
-        contentDescription = null,
-        modifier = modifier.size(24.dp),
-        tint = Color.Unspecified,
-    )
-}
-
-/** A row's leading-icon slot, or null when the XML row carries no icon. */
-@Composable
-internal fun settingStartAction(row: SettingRow): (@Composable () -> Unit)? {
-    val res = row.iconRes ?: return null
-    return { SettingRowIcon(res) }
 }
 
 /** The shared COUI dialog frame for the editors below; an error summary uses the COUI error colour. */
@@ -264,7 +242,6 @@ internal fun SettingMultiRow(
         summary = summary.ifEmpty { row.summary },
         confirmButtonText = confirm,
         cancelButtonText = cancel,
-        startAction = settingStartAction(row),
         enabled = enabled,
     )
 }
@@ -444,7 +421,6 @@ internal fun StoreSettingRow(
     onCheckedChange: ((Boolean) -> Unit)? = null,
 ) {
     val key = row.key ?: return
-    val startAction = settingStartAction(row)
     when (row.kind) {
         SettingRow.Kind.SWITCH -> {
             val checked = remember(revision, key) { StoreValues.bool(store, key, row.defaultValue == "true") }
@@ -455,7 +431,6 @@ internal fun StoreSettingRow(
                 },
                 title = row.title,
                 summary = summaryOverride ?: row.summary,
-                startAction = startAction,
                 enabled = enabled,
             )
         }
@@ -465,7 +440,6 @@ internal fun StoreSettingRow(
             BasicComponent(
                 title = row.title,
                 summary = value,
-                startAction = startAction,
                 enabled = enabled,
                 onClick = { onClick?.invoke() },
             )
@@ -476,7 +450,6 @@ internal fun StoreSettingRow(
             BasicComponent(
                 title = row.title,
                 summary = value.ifEmpty { row.summary ?: "" },
-                startAction = startAction,
                 enabled = enabled,
                 onClick = { onClick?.invoke() },
             )
@@ -485,7 +458,6 @@ internal fun StoreSettingRow(
             ArrowPreference(
                 title = row.title,
                 summary = summaryOverride ?: row.summary,
-                startAction = startAction,
                 enabled = enabled,
                 onClick = { onClick?.invoke() },
             )
@@ -493,7 +465,6 @@ internal fun StoreSettingRow(
         else -> BasicComponent(
             title = row.title,
             summary = summaryOverride ?: row.summary,
-            startAction = startAction,
             enabled = enabled,
         )
     }

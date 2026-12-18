@@ -20,7 +20,13 @@ object RootShell {
 
     enum class Kind { ROOT, RISH, NONE }
 
-    data class Availability(val kind: Kind, val rishPath: String? = null, val detail: String = "")
+    data class Availability(
+        val kind: Kind,
+        val rishPath: String? = null,
+        val detail: String = "",
+        /** True when a probe command timed out, so the result is inconclusive rather than a confirmed lack of root. */
+        val timedOut: Boolean = false,
+    )
 
     @Volatile
     private var cached: Availability? = null
@@ -96,8 +102,10 @@ object RootShell {
             }
         }
         val su = findSu()
+        var anyTimedOut = false
         if (su != null) {
             val result = run(listOf(su, "-c", "id"), 20_000)
+            if (result.timedOut) anyTimedOut = true
             if (!result.timedOut && result.code == 0 && Regex("\\buid=0\\b").containsMatchIn(result.output)) {
                 val availability = Availability(Kind.ROOT, detail = result.output.lineSequence().firstOrNull().orEmpty())
                 cached = availability
@@ -106,13 +114,14 @@ object RootShell {
         }
         for (rish in rishCandidates()) {
             val result = run(listOf("sh", rish, "-c", "id"), 8_000)
+            if (result.timedOut) anyTimedOut = true
             if (!result.timedOut && result.code == 0 && Regex("\\buid=").containsMatchIn(result.output)) {
                 val availability = Availability(Kind.RISH, rishPath = rish, detail = result.output.lineSequence().firstOrNull().orEmpty())
                 cached = availability
                 return availability
             }
         }
-        val none = Availability(Kind.NONE)
+        val none = Availability(Kind.NONE, timedOut = anyTimedOut)
         cached = none
         noneCachedAtNanos = System.nanoTime()
         return none
@@ -120,7 +129,12 @@ object RootShell {
 
     /** Requires real root (uid 0); throws with a clear message when only rish or nothing is available. */
     fun requireRootSu(): String {
-        val availability = probe()
+        var availability = probe()
+        if (availability.kind != Kind.ROOT) {
+            // The :bg process is long-lived: a cached rish/none result may predate a later root grant
+            // (for example the user accepting the su prompt after a rish-only connection started).
+            availability = probe(force = true)
+        }
         if (availability.kind != Kind.ROOT) {
             throw IllegalStateException(
                 if (availability.kind == Kind.RISH) {

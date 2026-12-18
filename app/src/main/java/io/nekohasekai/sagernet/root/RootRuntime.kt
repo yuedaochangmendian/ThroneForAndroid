@@ -68,6 +68,14 @@ object RootRuntime {
         if ((rootEbpf || rootAutoRedirect || rootGlobalProxy) && customFull) {
             throw IllegalStateException(app.getString(R.string.root_custom_config_unsupported))
         }
+        // Fail before the core starts when no root backend exists instead of after the service is
+        // already Connected and the helper can no longer start.
+        if (rootEbpf || rootAutoRedirect) {
+            RootShell.requireRootSu()
+        }
+        if (rootGlobalProxy && RootShell.probe().kind == RootShell.Kind.NONE) {
+            throw IllegalStateException(app.getString(R.string.root_status_none))
+        }
         if (rootEbpf) {
             if (DataStore.vpnModeActive) {
                 // The system (always-on VPN) started VpnService despite root eBPF mode. Starting the
@@ -105,16 +113,7 @@ object RootRuntime {
                     app.getString(R.string.root_ebpf_helper_exited_detail, detail)
                 }
                 Logs.w("root-ebpf: $message")
-                // stopRunner touches the Service/notification: marshal from the watcher thread.
-                Handler(Looper.getMainLooper()).post {
-                    val service = DataStore.baseService
-                    if (service != null && DataStore.serviceState.canStop) {
-                        DataStore.serviceError = message
-                        service.stopRunner(false, message)
-                    } else if (service == null && DataStore.serviceState.started) {
-                        DataStore.serviceError = message
-                    }
-                }
+                reportServiceFailure(message)
             }
         }
         if (rootGlobalProxy) {
@@ -133,5 +132,34 @@ object RootRuntime {
             .onFailure { Logs.w("root eBPF stop: ${it.readableMessage}") }
         runCatching { RootProxyManager.restore() }
             .onFailure { Logs.w("root proxy restore: ${it.readableMessage}") }
+            .getOrNull()?.exceptionOrNull()?.let { Logs.w("root proxy restore: ${it.readableMessage}") }
+    }
+
+    /**
+     * Called from the Go core's auto_redirect helper supervisor goroutine when the root helper
+     * exited without a Close request: stop the running service with a readable reason instead of
+     * leaving it Connected with no data path.
+     */
+    fun reportAutoRedirectHelperExit(detail: String) {
+        val message = if (detail.isBlank()) {
+            app.getString(R.string.root_auto_redirect_helper_exited)
+        } else {
+            app.getString(R.string.root_auto_redirect_helper_exited_detail, detail)
+        }
+        Logs.w("root-auto-redirect: $message")
+        reportServiceFailure(message)
+    }
+
+    private fun reportServiceFailure(message: String) {
+        // stopRunner touches the Service/notification: marshal from the watcher thread.
+        Handler(Looper.getMainLooper()).post {
+            val service = DataStore.baseService
+            if (service != null && DataStore.serviceState.canStop) {
+                DataStore.serviceError = message
+                service.stopRunner(false, message)
+            } else if (service == null && DataStore.serviceState.started) {
+                DataStore.serviceError = message
+            }
+        }
     }
 }

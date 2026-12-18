@@ -4,52 +4,42 @@
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/mux_protocol_preset"
             app:entryValues="@array/mux_protocol_preset"
-            app:icon="@drawable/lucide_layers"
             app:key="mux_protocol"
             app:title="@string/mux_type"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/mux_mode_entry"
             app:entryValues="@array/mux_mode_value"
-            app:icon="@drawable/lucide_sliders_horizontal"
             app:key="mux_mode"
             app:title="@string/mux_mode" />
         <EditTextPreference
-            app:icon="@drawable/lucide_git_branch"
             app:key="mux_concurrency"
             app:title="@string/mux_concurrency"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_cable"
             app:key="mux_max_connections"
             app:title="@string/mux_max_connections"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_git_branch"
             app:key="mux_min_streams"
             app:title="@string/mux_min_streams"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/lucide_frame"
             app:key="mux_padding"
             app:title="@string/padding" />
         <SwitchPreference
-            app:icon="@drawable/lucide_gauge"
             app:key="mux_brutal"
             app:summary="@string/mux_brutal_sum"
             app:title="@string/mux_brutal" />
         <EditTextPreference
-            app:icon="@drawable/lucide_arrow_up"
             app:key="mux_brutal_up_mbps"
             app:title="@string/mux_brutal_up_mbps"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_arrow_down"
             app:key="mux_brutal_down_mbps"
             app:title="@string/mux_brutal_down_mbps"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/lucide_toggle_right"
             app:key="mux_default_on"
             app:summary="@string/preset_mux_default_on_sum"
             app:title="@string/preset_default_on" />
@@ -59,21 +49,17 @@
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/fragment_implementation_entries"
             app:entryValues="@array/fragment_implementation_values"
-            app:icon="@drawable/lucide_puzzle"
             app:key="fragment_implementation"
             app:title="@string/fragment_implementation" />
         <EditTextPreference
             app:dialogMessage="@string/preset_fragment_size_message"
-            app:icon="@drawable/lucide_ruler"
             app:key="fragment_size"
             app:title="@string/fragment_size" />
         <EditTextPreference
             app:dialogMessage="@string/preset_fragment_sleep_message"
-            app:icon="@drawable/lucide_timer"
             app:key="fragment_sleep"
             app:title="@string/fragment_sleep" />
         <SwitchPreference
-            app:icon="@drawable/lucide_toggle_right"
             app:key="fragment_default_on"
             app:summary="@string/preset_fragment_default_on_sum"
             app:title="@string/preset_default_on" />
@@ -81,7 +67,6 @@
 
     <PreferenceCategory app:title="@string/tls_tricks">
         <SwitchPreference
-            app:icon="@drawable/lucide_toggle_right"
             app:key="tls_tricks_default_on"
             app:summary="@string/preset_tls_tricks_default_on_sum"
             app:title="@string/preset_default_on" />
@@ -91,7 +76,6 @@
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/utls_fingerprint_preset_entries"
             app:entryValues="@array/utls_fingerprint_entry"
-            app:icon="@drawable/lucide_fingerprint_pattern"
             app:key="utlsFingerprint"
             app:title="@string/utls_fingerprint"
             app:useSimpleSummaryProvider="true" />
@@ -102,32 +86,25 @@
         app:title="@string/cag_h2_quic">
         <EditTextPreference
             app:dialogMessage="@string/duration_dialog_message"
-            app:icon="@drawable/lucide_hourglass"
             app:key="h2_idle_timeout"
             app:title="@string/quic_idle_timeout" />
         <EditTextPreference
             app:dialogMessage="@string/duration_dialog_message"
-            app:icon="@drawable/lucide_heart_pulse"
             app:key="h2_keep_alive_period"
             app:title="@string/quic_keep_alive_period" />
         <EditTextPreference
-            app:icon="@drawable/lucide_arrow_left_right"
             app:key="h2_stream_receive_window"
             app:title="@string/hysteria_stream_receive_window" />
         <EditTextPreference
-            app:icon="@drawable/lucide_arrow_left_right"
             app:key="h2_connection_receive_window"
             app:title="@string/hysteria_connection_receive_window" />
         <EditTextPreference
-            app:icon="@drawable/lucide_git_branch"
             app:key="h2_max_concurrent_streams"
             app:title="@string/quic_max_concurrent_streams" />
         <EditTextPreference
-            app:icon="@drawable/lucide_ruler"
             app:key="quic_initial_packet_size"
             app:title="@string/quic_initial_packet_size" />
         <SwitchPreference
-            app:icon="@drawable/lucide_ban"
             app:key="quic_disable_path_mtu_discovery"
             app:summary="@string/preset_pmtud_default_on_sum"
             app:title="@string/hysteria_disable_mtu_discovery" />

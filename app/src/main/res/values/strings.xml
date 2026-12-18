@@ -1933,6 +1933,7 @@
     <string name="external_import_backup_content_only">Only content:// backup files can be restored</string>
     <string name="external_import_backup_one_at_a_time">Backup files must be opened one at a time</string>
     <string name="external_import_backup_open_failed">This backup file could not be opened</string>
+    <string name="open_link_failed">No app can open this link</string>
     <string name="external_import_source_shared_text">Source: shared text</string>
     <string name="external_import_source_external_link">Source: external link</string>
     <string name="external_import_source_shared_files">Source: shared file(s)</string>
@@ -1974,6 +1975,8 @@
     <string name="root_ebpf_unsupported_rules">Independent eBPF mode cannot evaluate these active route rules correctly: %1$s. eBPF traffic reaches the core through SOCKS as one helper connection, losing per-app/process, inbound and source address/port identity. Edit or disable those rules and reconnect.</string>
     <string name="root_ebpf_helper_exited">The eBPF root helper exited unexpectedly; the connection was stopped.</string>
     <string name="root_ebpf_helper_exited_detail">The eBPF root helper exited unexpectedly (%1$s); the connection was stopped.</string>
+    <string name="root_auto_redirect_helper_exited">The auto_redirect root helper exited unexpectedly; the connection was stopped.</string>
+    <string name="root_auto_redirect_helper_exited_detail">The auto_redirect root helper exited unexpectedly (%1$s); the connection was stopped.</string>
     <string name="root_custom_config_unsupported">Root capabilities (global HTTP proxy, TUN auto_redirect, independent eBPF) need the app-generated configuration and are not supported with a custom full config.</string>
     <string name="vpn_other_active_notice">Another VPN is active. Continuing will ask to replace it; deny the system prompt to keep it.</string>
     <string name="root_restore_proxy_title">Restore global HTTP proxy</string>

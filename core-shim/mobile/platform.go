@@ -21,6 +21,10 @@ type PlatformInterface interface {
 	ClearDNSCache()
 	SendNotification(notification *Notification) error
 	CancelNotification(identifier string, typeID int32) error
+	// ReportRootHelperExit is called from a root auto_redirect helper supervisor goroutine when
+	// the helper exited without a Close request, so the app can stop the service instead of
+	// staying Connected with no data path.
+	ReportRootHelperExit(detail string)
 }
 
 type ConnectionOwner struct {

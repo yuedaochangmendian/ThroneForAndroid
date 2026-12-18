@@ -4,7 +4,6 @@
     <PreferenceCategory app:title="@string/grp_common">
 
         <EditTextPreference
-            app:icon="@drawable/lucide_tag"
             app:key="groupName"
             app:title="@string/grp_name"
             app:useSimpleSummaryProvider="true" />
@@ -13,31 +12,26 @@
             app:defaultValue="0"
             app:entries="@array/group_types"
             app:entryValues="@array/int_array_2"
-            app:icon="@drawable/lucide_layers"
             app:key="groupType"
             app:title="@string/grp_type"
             app:useSimpleSummaryProvider="true" />
 
         <Preference
-            app:icon="@drawable/lucide_server"
             app:key="groupFrontProxyId"
             app:persistent="false"
             app:title="@string/grp_front_proxy" />
 
         <Preference
-            app:icon="@drawable/lucide_map_pin"
             app:key="groupLandingProxyId"
             app:persistent="false"
             app:title="@string/grp_landing_proxy" />
 
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:defaultValue="-1"
-            app:icon="@drawable/lucide_route"
             app:key="groupRouteId"
             app:title="@string/grp_route_profile" />
 
         <SwitchPreference
-            app:icon="@drawable/lucide_trash"
             app:key="groupAutoClearUnavailable"
             app:title="@string/grp_auto_clear_unavailable" />
 
@@ -48,29 +42,24 @@
         app:title="@string/subscription">
 
         <io.nekohasekai.sagernet.widget.LinkOrContentPreference
-            app:icon="@drawable/lucide_link"
             app:key="subscriptionLink"
             app:title="@string/grp_url"
             app:useSimpleSummaryProvider="true" />
 
         <SwitchPreference
-            app:icon="@drawable/lucide_refresh_cw"
             app:key="groupSkipAutoUpdate"
             app:title="@string/grp_skip_auto_update" />
 
         <SwitchPreference
-            app:icon="@drawable/lucide_download"
             app:key="groupImportSubRoute"
             app:summary="@string/grp_import_sub_route_tip"
             app:title="@string/grp_import_sub_route" />
 
         <SwitchPreference
-            app:icon="@drawable/lucide_eye_off"
             app:key="groupSubHideCard"
             app:title="@string/grp_hide_card" />
 
         <Preference
-            app:icon="@drawable/lucide_chevron_down"
             app:key="groupAdvancedToggle"
             app:persistent="false"
             app:title="@string/grp_advanced" />
@@ -84,19 +73,16 @@
 
         <EditTextPreference
             app:dialogMessage="@string/grp_user_agent_tip"
-            app:icon="@drawable/lucide_app_window"
             app:key="groupSubUserAgent"
             app:title="@string/grp_user_agent" />
 
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_badge_info"
             app:defaultValue="0"
             app:entryValues="@array/int_array_4"
             app:key="groupSubTlsVersion"
             app:title="@string/grp_tls_version" />
 
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_badge_info"
             app:defaultValue="0"
             app:entryValues="@array/int_array_3"
             app:key="groupSubHttpVersion"
@@ -105,27 +91,22 @@
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:defaultValue="0"
             app:entryValues="@array/int_array_3"
-            app:icon="@drawable/lucide_send"
             app:key="groupSubSendHwid"
             app:title="@string/grp_send_hwid" />
 
         <EditTextPreference
-            app:icon="@drawable/lucide_fingerprint_pattern"
             app:key="groupSubHwid"
             app:title="@string/grp_hwid" />
 
         <EditTextPreference
-            app:icon="@drawable/lucide_monitor"
             app:key="groupSubHwidOs"
             app:title="@string/grp_os" />
 
         <EditTextPreference
-            app:icon="@drawable/lucide_badge_info"
             app:key="groupSubHwidOsVersion"
             app:title="@string/grp_os_version" />
 
         <EditTextPreference
-            app:icon="@drawable/lucide_smartphone"
             app:key="groupSubHwidModel"
             app:title="@string/grp_device_model" />
 
@@ -137,19 +118,16 @@
         app:title="@string/grp_update">
 
         <EditTextPreference
-            app:icon="@drawable/lucide_timer"
             app:key="groupSubUpdateInterval"
             app:title="@string/grp_update_interval" />
 
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_timer"
             app:defaultValue="0"
             app:entryValues="@array/int_array_3"
             app:key="groupSubServerInterval"
             app:title="@string/grp_server_interval" />
 
         <SwitchPreference
-            app:icon="@drawable/lucide_bookmark_check"
             app:key="groupSubKeepWorking"
             app:summary="@string/grp_keep_working_tip"
             app:title="@string/grp_keep_working" />
@@ -162,36 +140,30 @@
         app:title="@string/grp_after_each_update">
 
         <SwitchPreference
-            app:icon="@drawable/lucide_copy_x"
             app:key="groupSubRemoveDuplicates"
             app:title="@string/grp_remove_duplicates" />
 
         <SwitchPreference
-            app:icon="@drawable/lucide_shield_off"
             app:key="groupSubRemoveInsecure"
             app:title="@string/grp_remove_insecure" />
 
         <SwitchPreference
-            app:icon="@drawable/lucide_circle_x"
             app:key="groupSubRemoveInvalid"
             app:summary="@string/grp_remove_invalid_tip"
             app:title="@string/grp_remove_invalid" />
 
         <SwitchPreference
-            app:icon="@drawable/lucide_activity"
             app:key="groupSubUrlTest"
             app:summary="@string/grp_url_test_tip"
             app:title="@string/grp_url_test" />
 
         <SwitchPreference
-            app:icon="@drawable/lucide_circle_slash"
             app:dependency="groupSubUrlTest"
             app:key="groupSubRemoveUnavailable"
             app:summary="@string/grp_url_test_only"
             app:title="@string/grp_remove_unavailable" />
 
         <SwitchPreference
-            app:icon="@drawable/lucide_arrow_down_wide_narrow"
             app:dependency="groupSubUrlTest"
             app:key="groupSubSortByLatency"
             app:summary="@string/grp_url_test_only"
@@ -205,24 +177,20 @@
 
         <EditTextPreference
             app:dialogMessage="@string/grp_filter_include_tip"
-            app:icon="@drawable/lucide_list_filter"
             app:key="groupSubNameInclude"
             app:title="@string/grp_filter_include" />
 
         <EditTextPreference
             app:dialogMessage="@string/grp_filter_exclude_tip"
-            app:icon="@drawable/lucide_list_x"
             app:key="groupSubNameExclude"
             app:title="@string/grp_filter_exclude" />
 
         <MultiSelectListPreference
-            app:icon="@drawable/lucide_list_x"
             app:key="groupSubTypeExclude"
             app:title="@string/grp_filter_type_exclude" />
 
         <EditTextPreference
             app:dialogMessage="@string/grp_filter_countries_tip"
-            app:icon="@drawable/lucide_globe"
             app:key="groupSubCountryFilter"
             app:title="@string/grp_filter_countries" />
 

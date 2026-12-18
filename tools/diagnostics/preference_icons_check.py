@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """Preference icon regression check for ThroneForAndroid.
 
-Read-only checks against app/src/main/res:
-  - every preference row in the 30 preference XMLs has an app:icon
-  - every app:icon is a @drawable/lucide_* resource whose drawable file exists
-  - every lucide_*.xml under res/drawable is referenced by at least one preference row
-  - generated Lucide vectors keep the untinted stroke style (24dp/24 viewport, stroke 2,
-    no android:tint, round caps/joins, ?attr/colorControlNormal)
+The COUI settings pages no longer show per-row icons. This read-only check guards that:
+  - no preference row in the 30 preference XMLs carries an app:icon / android:icon
+  - no XML references a @drawable/lucide_* vector
+  - no lucide_*.xml drawable files remain under res/drawable
 
 Run from the repository root:
     python3 tools/diagnostics/preference_icons_check.py
 
-Exit code 0 when the icon set is consistent, 1 when any issue is found.
+Exit code 0 when the preference XMLs are icon-free, 1 when any issue is found.
 """
 
 from __future__ import annotations
@@ -28,20 +26,9 @@ DRAWABLE_DIR = RES_DIR / "drawable"
 APP_NS = "http://schemas.android.com/apk/res-auto"
 ANDROID_NS = "http://schemas.android.com/apk/res/android"
 APP_ICON = f"{{{APP_NS}}}icon"
-ANDROID_TINT = f"{{{ANDROID_NS}}}tint"
-ANDROID_PATH_DATA = f"{{{ANDROID_NS}}}pathData"
-ANDROID_STROKE_COLOR = f"{{{ANDROID_NS}}}strokeColor"
-ANDROID_FILL_COLOR = f"{{{ANDROID_NS}}}fillColor"
-ANDROID_STROKE_WIDTH = f"{{{ANDROID_NS}}}strokeWidth"
-ANDROID_STROKE_CAP = f"{{{ANDROID_NS}}}strokeLineCap"
-ANDROID_STROKE_JOIN = f"{{{ANDROID_NS}}}strokeLineJoin"
-ANDROID_WIDTH = f"{{{ANDROID_NS}}}width"
-ANDROID_HEIGHT = f"{{{ANDROID_NS}}}height"
-ANDROID_VIEWPORT_WIDTH = f"{{{ANDROID_NS}}}viewportWidth"
-ANDROID_VIEWPORT_HEIGHT = f"{{{ANDROID_NS}}}viewportHeight"
+ANDROID_ICON = f"{{{ANDROID_NS}}}icon"
 
 NON_ROW_TAGS = {"PreferenceScreen", "PreferenceCategory"}
-EXPECTED_COLOR = "?attr/colorControlNormal"
 
 
 def local_name(tag: str) -> str:
@@ -54,42 +41,6 @@ def preference_files() -> list[Path]:
     )
 
 
-def check_lucide_drawable(path: Path, issues: list[str]) -> None:
-    rel = path.relative_to(REPO_ROOT)
-    try:
-        root = ET.parse(path).getroot()
-    except ET.ParseError as exc:
-        issues.append(f"{rel}: XML parse error: {exc}")
-        return
-    if local_name(root.tag) != "vector":
-        issues.append(f"{rel}: root is {local_name(root.tag)}, expected vector")
-        return
-    if root.get(ANDROID_WIDTH) != "24dp" or root.get(ANDROID_HEIGHT) != "24dp":
-        issues.append(f"{rel}: expected 24dp x 24dp")
-    if root.get(ANDROID_VIEWPORT_WIDTH) != "24" or root.get(ANDROID_VIEWPORT_HEIGHT) != "24":
-        issues.append(f"{rel}: expected viewport 24 x 24")
-    if root.get(ANDROID_TINT) is not None:
-        issues.append(f"{rel}: android:tint must not be set")
-    paths = [el for el in root if local_name(el.tag) == "path"]
-    if not paths:
-        issues.append(f"{rel}: no <path> elements")
-    for index, el in enumerate(paths):
-        prefix = f"{rel} path[{index}]"
-        if not el.get(ANDROID_PATH_DATA):
-            issues.append(f"{prefix}: missing pathData")
-        if el.get(ANDROID_STROKE_WIDTH) != "2":
-            issues.append(f"{prefix}: expected strokeWidth=2")
-        if el.get(ANDROID_STROKE_CAP) != "round":
-            issues.append(f"{prefix}: expected strokeLineCap=round")
-        if el.get(ANDROID_STROKE_JOIN) != "round":
-            issues.append(f"{prefix}: expected strokeLineJoin=round")
-        if el.get(ANDROID_STROKE_COLOR) != EXPECTED_COLOR:
-            issues.append(f"{prefix}: strokeColor must be {EXPECTED_COLOR}, got {el.get(ANDROID_STROKE_COLOR)!r}")
-        fill = el.get(ANDROID_FILL_COLOR)
-        if fill not in ("@android:color/transparent", EXPECTED_COLOR):
-            issues.append(f"{prefix}: fillColor must be transparent or {EXPECTED_COLOR}, got {fill!r}")
-
-
 def main() -> int:
     issues: list[str] = []
     files = preference_files()
@@ -98,10 +49,6 @@ def main() -> int:
         return 1
 
     total_rows = 0
-    referenced: set[str] = set()
-    rows_without_icon: list[str] = []
-    bad_refs: list[str] = []
-
     for path in files:
         rel = path.relative_to(REPO_ROOT)
         try:
@@ -115,42 +62,30 @@ def main() -> int:
                 continue
             total_rows += 1
             key = el.get(f"{{{APP_NS}}}key") or "(no key)"
-            icon = el.get(APP_ICON)
-            if not icon:
-                rows_without_icon.append(f"{rel.name}:{key}")
-                continue
-            if not icon.startswith("@drawable/lucide_"):
-                bad_refs.append(f"{rel.name}:{key}: {icon} (expected @drawable/lucide_*)")
-                continue
-            name = icon.split("/", 1)[1]
-            referenced.add(name)
-            drawable = DRAWABLE_DIR / f"{name}.xml"
-            if not drawable.exists():
-                bad_refs.append(f"{rel.name}:{key}: missing {drawable.relative_to(REPO_ROOT)}")
+            if el.get(APP_ICON) is not None:
+                issues.append(f"{rel.name}:{key}: app:icon must be removed ({el.get(APP_ICON)})")
+            if el.get(ANDROID_ICON) is not None:
+                issues.append(f"{rel.name}:{key}: android:icon must be removed ({el.get(ANDROID_ICON)})")
+
+    for path in sorted(XML_DIR.glob("*.xml")):
+        text = path.read_text(encoding="utf-8")
+        if "@drawable/lucide_" in text:
+            issues.append(f"{path.relative_to(REPO_ROOT)}: still references @drawable/lucide_*")
 
     lucide_files = sorted(DRAWABLE_DIR.glob("lucide_*.xml"))
-    available = {path.stem for path in lucide_files}
-    unused = sorted(available - referenced)
-
-    for item in rows_without_icon:
-        issues.append(f"preference row without app:icon: {item}")
-    for item in bad_refs:
-        issues.append(f"invalid preference icon: {item}")
-    for name in unused:
-        issues.append(f"unused Lucide drawable: res/drawable/{name}.xml")
     for path in lucide_files:
-        check_lucide_drawable(path, issues)
+        issues.append(f"unused Lucide drawable remains: {path.relative_to(REPO_ROOT)}")
 
     print(
         f"checked {len(files)} preference XMLs, {total_rows} rows, "
-        f"{len(referenced)} referenced Lucide icons, {len(lucide_files)} drawable files"
+        f"{len(lucide_files)} lucide drawables"
     )
     if issues:
         for issue in issues:
             print(f"FAIL: {issue}")
-        print(f"{len(issues)} icon issue(s) found")
+        print(f"{len(issues)} preference icon issue(s) found")
         return 1
-    print("OK: preference icons are complete and untinted")
+    print("OK: preference XMLs carry no row icons")
     return 0
 
 

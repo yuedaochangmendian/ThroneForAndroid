@@ -8,7 +8,6 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.Action
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.utils.WifiStateAccess
@@ -19,6 +18,18 @@ import io.nekohasekai.sagernet.utils.WifiStateAccess.Status
  * services. Never blocking: a refusal leaves the rules inactive. Create it while the activity initialises.
  */
 class WifiPermissionFlow(private val activity: ComponentActivity) {
+
+    /** The COUI host renders the rationale dialogs; the flow itself never opens a Material dialog. */
+    interface Ui {
+        fun explain(
+            @StringRes message: Int,
+            @StringRes positive: Int,
+            onContinue: () -> Unit,
+            onDismiss: () -> Unit,
+        )
+    }
+
+    var ui: Ui? = null
 
     private var onDone: ((Boolean) -> Unit)? = null
 
@@ -87,13 +98,19 @@ class WifiPermissionFlow(private val activity: ComponentActivity) {
 
     private fun explain(@StringRes message: Int, @StringRes positive: Int = R.string.wifi_permission_continue, action: () -> Unit) {
         if (activity.isFinishing || activity.isDestroyed) return finish(false)
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.wifi_permission_title)
-            .setMessage(message)
-            .setPositiveButton(positive) { _, _ -> action() }
-            .setNegativeButton(R.string.not_now) { _, _ -> finish(false) }
-            .setOnCancelListener { finish(false) }
-            .show()
+        val host = ui
+        if (host == null) {
+            finish(false)
+            return
+        }
+        host.explain(
+            message = message,
+            positive = positive,
+            onContinue = {
+                if (activity.isFinishing || activity.isDestroyed) finish(false) else action()
+            },
+            onDismiss = { finish(false) },
+        )
     }
 
     private fun openSettings(intent: Intent) {

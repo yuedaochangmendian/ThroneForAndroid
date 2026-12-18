@@ -18,12 +18,12 @@ object RootProxyState {
 
     /**
      * Decides what restore does for [current]:
-     * - RESTORE when the setting still holds a value this app wrote (the target [appliedValue], a
-     *   previously-applied [leftoverValue] from a crash before the latest put, or an empty value
-     *   while a non-empty [previous] was saved).
+     * - RESTORE when the setting still holds a value this app wrote (the target [appliedValue] or a
+     *   previously-applied [leftoverValue] from a crash before the latest put).
      * - CLEAR_UNCHANGED when the setting already equals [previous]: write-ahead state existed but
      *   the system put never landed (crash window) or it was restored already.
-     * - LEAVE_EXTERNAL when another component changed it; never clobber that change.
+     * - LEAVE_EXTERNAL when another component changed it (including clearing it to `:0`/null while
+     *   a non-empty previous value was saved); never clobber that change.
      */
     fun restoreAction(current: String, appliedValue: String, previous: String, leftoverValue: String = ""): RestoreAction {
         val cur = normalize(current)
@@ -33,7 +33,6 @@ object RootProxyState {
         if (applied.isNotEmpty() && cur == applied) return RestoreAction.RESTORE
         if (leftover.isNotEmpty() && cur == leftover) return RestoreAction.RESTORE
         if (cur == prev) return RestoreAction.CLEAR_UNCHANGED
-        if (cur.isEmpty()) return RestoreAction.RESTORE
         return RestoreAction.LEAVE_EXTERNAL
     }
 }

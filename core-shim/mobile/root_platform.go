@@ -171,6 +171,9 @@ func (p *rootHelperPlatform) SendNotification(notification *Notification) error 
 
 func (p *rootHelperPlatform) CancelNotification(identifier string, typeID int32) error { return nil }
 
+// The minimal eBPF helper box never starts an auto_redirect helper of its own.
+func (p *rootHelperPlatform) ReportRootHelperExit(detail string) {}
+
 type rootNetworkInterfaceIterator struct {
 	values []*NetworkInterface
 }

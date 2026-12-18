@@ -12,7 +12,6 @@ internal data class SettingsSearchEntry(
     val title: String,
     val pageTitle: String,
     val sectionTitle: String?,
-    val iconRes: Int?,
     val searchText: String,
 )
 
@@ -56,7 +55,6 @@ internal fun buildSettingsSearchEntries(context: Context): List<SettingsSearchEn
                     title = row.title,
                     pageTitle = pageTitle,
                     sectionTitle = sectionTitle,
-                    iconRes = row.iconRes,
                     searchText = searchableText(
                         pageTitle,
                         sectionTitle,
@@ -80,7 +78,6 @@ internal fun buildSettingsSearchEntries(context: Context): List<SettingsSearchEn
             title = title,
             pageTitle = appearanceTitle,
             sectionTitle = themeTitle,
-            iconRes = null,
             searchText = searchableText(appearanceTitle, themeTitle, title, key, summary),
         )
     }

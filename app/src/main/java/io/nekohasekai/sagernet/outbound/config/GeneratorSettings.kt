@@ -42,6 +42,8 @@ data class GeneratorSettings(
     // ---- tun (only in VPN mode)
     /** spmode_vpn (SettingsRepo.h:48) <- DataStore.serviceMode == Key.MODE_VPN (disabled in root eBPF mode). */
     val vpnMode: Boolean = false,
+    /** Root-only independent eBPF mode: the normal core runs proxy-only; intercepted DNS arrives on dns-in. */
+    val rootEbpf: Boolean = false,
     /** Experimental root-only TUN auto_redirect (uid 0 helper, Linux netfilter; off by default). */
     val autoRedirect: Boolean = false,
     /** vpn_mtu (SettingsRepo.h:236). */
@@ -76,6 +78,8 @@ data class GeneratorSettings(
      * proxy (VpnService.openTun) at the mixed inbound, only while that inbound is on and has no [mixedAuth].
      */
     val httpProxyEnabled: Boolean = false,
+    /** DataStore.rootGlobalProxy: Android's global http_proxy points at the mixed inbound through root/rish. */
+    val rootGlobalProxy: Boolean = false,
     /** platform.http_proxy.bypass_domain <- DataStore.httpProxyBypass split on newlines. */
     val httpProxyBypassDomains: List<String> = emptyList(),
 

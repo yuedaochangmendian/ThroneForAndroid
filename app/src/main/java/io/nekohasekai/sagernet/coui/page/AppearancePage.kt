@@ -47,7 +47,6 @@ import io.nekohasekai.sagernet.coui.state.SettingValues
 import io.nekohasekai.sagernet.coui.ui.CouiPage
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
 import io.nekohasekai.sagernet.coui.ui.SettingMultiRow
-import io.nekohasekai.sagernet.coui.ui.settingStartAction
 import io.nekohasekai.sagernet.coui.ui.settingStatusSummary
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.R
@@ -264,7 +263,6 @@ private val APPEARANCE_KEYS = setOf(
 
 @Composable
 private fun AppearanceRow(row: SettingRow, revision: Long, statusRefresh: Int, onPermission: () -> Unit) {
-    val startAction = settingStartAction(row)
     when (row.kind) {
         SettingRow.Kind.SWITCH -> {
             val checked = remember(revision, row.key) {
@@ -275,14 +273,12 @@ private fun AppearanceRow(row: SettingRow, revision: Long, statusRefresh: Int, o
                 onCheckedChange = { row.key?.let { key -> SettingValues.setBool(key, it) } },
                 title = row.title,
                 summary = row.summary,
-                startAction = startAction,
             )
         }
         SettingRow.Kind.MULTI -> SettingMultiRow(row = row, enabled = true, revision = revision)
         else -> BasicComponent(
             title = row.title,
             summary = settingStatusSummary(row.key, statusRefresh) ?: row.summary,
-            startAction = startAction,
             onClick = onPermission,
         )
     }

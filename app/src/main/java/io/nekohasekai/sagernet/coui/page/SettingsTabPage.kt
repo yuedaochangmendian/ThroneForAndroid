@@ -46,7 +46,6 @@ import io.nekohasekai.sagernet.coui.ui.CouiPageScaffold
 import io.nekohasekai.sagernet.coui.ui.couiPageScroll
 import io.nekohasekai.sagernet.coui.ui.CouiTopBarStyle
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
-import io.nekohasekai.sagernet.coui.ui.SettingRowIcon
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.R
@@ -67,7 +66,6 @@ private sealed interface SettingsSearchResult {
         val target: SettingsTarget,
         val highlightKey: String?,
         val summary: String?,
-        val iconRes: Int?,
     ) : SettingsSearchResult {
         override val id: String = "row-${target.name}-${highlightKey ?: label}"
     }
@@ -194,7 +192,6 @@ fun SettingsTabPage(
                     target = entry.target,
                     highlightKey = entry.key,
                     summary = listOfNotNull(entry.pageTitle, entry.sectionTitle).joinToString(" › "),
-                    iconRes = entry.iconRes,
                 )
             }
         results = pageResults + rowResults + profileResults
@@ -315,21 +312,11 @@ fun SettingsTabPage(
                                             is SettingsSearchResult.Profile -> onOpenProfile(item.profile)
                                         }
                                     }
-                                    if (item is SettingsSearchResult.Row) {
-                                        val iconRes = item.iconRes
-                                        ArrowPreference(
-                                            title = item.label,
-                                            summary = item.summary,
-                                            startAction = if (iconRes != null) {
-                                                { SettingRowIcon(iconRes) }
-                                            } else {
-                                                null
-                                            },
-                                            onClick = onClick,
-                                        )
-                                    } else {
-                                        ArrowPreference(title = item.label, onClick = onClick)
-                                    }
+                                    ArrowPreference(
+                                        title = item.label,
+                                        summary = (item as? SettingsSearchResult.Row)?.summary,
+                                        onClick = onClick,
+                                    )
                                 }
                             }
                         }

@@ -358,6 +358,14 @@ class NativeInterface : PlatformInterface {
         SagerNet.notification.cancel(identifier, typeID)
     }
 
+    override fun reportRootHelperExit(detail: String) {
+        try {
+            io.nekohasekai.sagernet.root.RootRuntime.reportAutoRedirectHelperExit(detail)
+        } catch (_: Throwable) {
+            // gomobile callbacks without a Java error return must never throw.
+        }
+    }
+
     private companion object {
         const val INTERFACE_RETRY_ATTEMPTS = 10
         const val INTERFACE_RETRY_MS = 100L

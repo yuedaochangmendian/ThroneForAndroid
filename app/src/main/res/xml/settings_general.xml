@@ -5,22 +5,18 @@
             app:defaultValue="vpn"
             app:entries="@array/service_modes"
             app:entryValues="@array/service_mode_values"
-            app:icon="@drawable/lucide_smartphone"
             app:key="serviceMode"
             app:title="@string/service_mode"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/lucide_plug_zap"
             app:key="remember_enable"
             app:summary="@string/auto_connect_summary"
             app:title="@string/auto_connect" />
         <Preference
-            app:icon="@drawable/lucide_shield_check"
             app:key="alwaysOnVpn"
             app:persistent="false"
             app:title="@string/always_on_vpn" />
         <SwitchPreference
-            app:icon="@drawable/lucide_shield_ban"
             app:key="kill_switch"
             app:summary="@string/kill_switch_summary"
             app:title="@string/kill_switch" />
@@ -29,42 +25,34 @@
     <PreferenceCategory app:title="@string/cag_behaviour">
         <SwitchPreference
             app:defaultValue="true"
-            app:icon="@drawable/lucide_refresh_cw"
             app:key="networkChangeResetConnections"
             app:title="@string/network_change_reset_connections" />
         <SwitchPreference
             app:defaultValue="true"
-            app:icon="@drawable/lucide_alarm_clock"
             app:key="wakeResetConnections"
             app:title="@string/wake_reset_connections" />
         <Preference
-            app:icon="@drawable/lucide_battery_exclamation_point"
             app:key="batteryOptimization"
             app:persistent="false"
             app:title="@string/battery_optimization" />
         <Preference
-            app:icon="@drawable/lucide_shield"
             app:key="backgroundRestrictions"
             app:persistent="false"
             app:summary="@string/oem_background_summary"
             app:title="@string/oem_background" />
         <SwitchPreference
-            app:icon="@drawable/lucide_gauge"
             app:key="meteredNetwork"
             app:summary="@string/metered_summary"
             app:title="@string/metered" />
         <SwitchPreference
-            app:icon="@drawable/lucide_split"
             app:key="allowBypass"
             app:summary="@string/allow_bypass_summary"
             app:title="@string/allow_bypass" />
         <SwitchPreference
-            app:icon="@drawable/lucide_eye_off"
             app:key="hideFromRecentApps"
             app:summary="@string/hide_from_recent_apps_summary"
             app:title="@string/hide_from_recent_apps" />
         <SwitchPreference
-            app:icon="@drawable/lucide_trash"
             app:key="skip_delete_confirmation"
             app:summary="@string/skip_delete_confirmation_sum"
             app:title="@string/skip_delete_confirmation" />
@@ -74,12 +62,10 @@
         app:key="cag_updates"
         app:title="@string/cag_updates">
         <SwitchPreference
-            app:icon="@drawable/lucide_flask_conical"
             app:key="allow_beta_update"
             app:summary="@string/allow_beta_update_sum"
             app:title="@string/allow_beta_update" />
         <SwitchPreference
-            app:icon="@drawable/lucide_calendar_check"
             app:key="updateCheckAuto"
             app:summary="@string/update_check_auto_sum"
             app:title="@string/update_check_auto" />

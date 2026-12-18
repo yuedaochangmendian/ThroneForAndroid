@@ -1,3 +1,14 @@
+#### 2.1.1-coui.31
+
+* COUI dialogs: the URL import choice, the subscription-link confirmation (with its auto-update switch), the local/remote route import confirmations, the Wi-Fi permission explanation, the generic alert and the VPN consent-unavailable dialog now render as COUI overlays in MainActivity; `SubscribeFlows` and `WifiPermissionFlow` no longer depend on `MaterialAlertDialogBuilder` or view binding and expose a UI callback instead
+* Browser links: `launchCustomTab` sets the URI on the intent before resolving it and falls back to `ACTION_VIEW`, so update, release and dontkillmyapp links actually open; a toast is shown when no app can open the link
+* Settings rows: the 30 preference XMLs no longer carry row icons (566 rows) and the 117 Lucide drawables, the shared row icon and the search-result icons are removed; `tools/diagnostics/preference_icons_check.py` now guards that no row icons are added back
+* DNS settings: removed the route configuration entry (it stays on the Routing page)
+* Root global HTTP proxy: a timed-out `settings put` is verified with `settings get` before the write-ahead state is rolled back (a landed value is kept, an unverifiable one stays tracked for a later restore), a failed restore keeps its state for a retry, an external clear of `http_proxy` is no longer mistaken for this app's own write, and a fresh :bg process restores a proxy left behind by a crash or force-stop; the transaction is unit-tested
+* Root auto_redirect: the helper process is supervised for the whole session, so an unexpected exit stops the service with the exit code and output tail instead of leaving it Connected with leftover netfilter rules; a panic in the flow judge fails open, helper cleanup errors are logged and the close path is serialized with route-address-set updates; ThroneCore rebuilt
+* Root eBPF and probe fixes: eBPF mode without IPv6 now drops AAAA answers for the app inbounds, a concrete LAN mixed-inbound address is excluded from the tun for the root global proxy, the root switches and the rish path are device-local in backups, a timed-out root probe no longer disables enabled root features, `requireRootSu` re-probes a cached rish/none result, the root backend is checked before the core starts, enabling eBPF re-checks the mixed inbound port, and packages installed only in another user/profile resolve to their UID
+* Build: VERSION_CODE moves to 127
+
 #### 2.1.1-coui.30
 
 * Settings search: the 设置 tab now indexes every row of the 12 settings sub-pages (142 preference XML rows) plus the five Appearance theme controls, matching page/section titles, row titles, summaries, keys, dropdown entries and dialog descriptions with punctuation/case-insensitive tokens; results show the row icon and its page › section path, and tapping one opens the page at that row with a brief highlight (including rows in the inactive WARP section)

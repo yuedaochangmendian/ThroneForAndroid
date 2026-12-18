@@ -32,6 +32,7 @@ import io.nekohasekai.sagernet.ktx.isOss
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.coui.MainActivity
 import io.nekohasekai.sagernet.coui.state.UnsupportedProfileCleanupFlow
+import io.nekohasekai.sagernet.root.RootProxyManager
 import io.nekohasekai.sagernet.update.UpdateManager
 import io.nekohasekai.sagernet.utils.*
 import kotlinx.coroutines.DEBUG_PROPERTY_NAME
@@ -61,6 +62,9 @@ class SagerNet : Application(),
 
         if (isMainProcess || isBgProcess) {
             if (isBgProcess) {
+                // A fresh :bg process means no service is running: restore a global http_proxy
+                // left behind by a crash/force-stop before a new connection applies its own.
+                RootProxyManager.scheduleStartupRecovery()
                 // The tile, shortcuts, widgets and the boot receiver start the foreground service from here.
                 updateNotificationChannels()
                 // A new :bg process means no service runs: heal widgets left "Connected" by a killed one.

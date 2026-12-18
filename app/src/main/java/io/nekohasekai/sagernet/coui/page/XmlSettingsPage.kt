@@ -46,7 +46,6 @@ import io.nekohasekai.sagernet.coui.ui.CouiConfirmDialog
 import io.nekohasekai.sagernet.coui.ui.CouiPage
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
 import io.nekohasekai.sagernet.coui.ui.settingDisabled
-import io.nekohasekai.sagernet.coui.ui.settingStartAction
 import io.nekohasekai.sagernet.coui.ui.settingStatusSummary
 import io.nekohasekai.sagernet.coui.ui.SettingDnsDialog
 import io.nekohasekai.sagernet.coui.ui.SettingJsonDialog
@@ -271,7 +270,6 @@ private fun SettingRowView(
     onUrlTest: () -> Unit,
     onError: (String) -> Unit,
 ) {
-    val startAction = settingStartAction(row)
     when (row.kind) {
         SettingRow.Kind.SWITCH -> {
             val default = row.defaultValue == "true"
@@ -292,7 +290,6 @@ private fun SettingRowView(
                     },
                     title = row.title,
                     summary = row.summary,
-                    startAction = startAction,
                     enabled = !disabled,
                     onClick = onAction,
                 )
@@ -308,7 +305,6 @@ private fun SettingRowView(
                 },
                 title = row.title,
                 summary = row.summary,
-                startAction = startAction,
                 enabled = !disabled,
             )
         }
@@ -325,7 +321,6 @@ private fun SettingRowView(
                 selectedIndex = index,
                 title = row.title,
                 summary = if (index < 0) foreign else row.summary,
-                startAction = startAction,
                 enabled = !disabled,
                 showValue = index >= 0,
                 onSelectedIndexChange = { i ->
@@ -355,7 +350,6 @@ private fun SettingRowView(
 
                     else -> value.ifEmpty { row.summary ?: "" }
                 },
-                startAction = startAction,
                 enabled = !disabled && (!virtual || VirtualSettings.enabled(row.key!!)),
                 onClick = onEdit,
             )
@@ -379,7 +373,6 @@ private fun SettingRowView(
             BasicComponent(
                 title = row.title,
                 summary = summary,
-                startAction = startAction,
                 enabled = !disabled,
                 onClick = onClick,
             )
@@ -394,7 +387,6 @@ private fun SettingRowView(
                 ArrowPreference(
                     title = row.title,
                     summary = summary,
-                    startAction = startAction,
                     enabled = !disabled,
                     onClick = onAction,
                 )
@@ -402,7 +394,6 @@ private fun SettingRowView(
                 BasicComponent(
                     title = row.title,
                     summary = summary,
-                    startAction = startAction,
                     enabled = !disabled,
                     onClick = onAction,
                 )
@@ -424,7 +415,6 @@ private val SWITCH_OPENS_PAGE = setOf("proxyApps")
 private val NAVIGATE_ACTION_KEYS = setOf(
     "settingsWarp",
     "dnsAdvanced",
-    "dnsRouteOverride",
     "routeProfiles",
     "currentRouteProfile",
     "service_check_services",

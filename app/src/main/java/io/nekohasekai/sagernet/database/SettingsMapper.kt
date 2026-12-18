@@ -76,6 +76,7 @@ object SettingsMapper {
             mixedPassword = DataStore.inboundPass,
             customInboundJson = DataStore.customInbound,
             vpnMode = vpnMode,
+            rootEbpf = DataStore.rootEbpf,
             autoRedirect = autoRedirect,
             tunMtu = DataStore.vpnMtu,
             // strict_route is fixed on Android (decision D7).
@@ -91,6 +92,7 @@ object SettingsMapper {
             autoRedirectIncludeUids = autoRedirectIncludeUids,
             autoRedirectExcludeUids = autoRedirectExcludeUids,
             httpProxyEnabled = DataStore.appendHttpProxy,
+            rootGlobalProxy = DataStore.rootGlobalProxy,
             httpProxyBypassDomains = GeneratorSettings.splitLines(DataStore.httpProxyBypass),
             remoteDns = routeDns.remoteDns,
             remoteDnsDisableIpv6 = routeDns.remoteDnsDisableIpv6,

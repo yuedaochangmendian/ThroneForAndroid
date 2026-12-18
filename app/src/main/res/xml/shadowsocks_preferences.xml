@@ -1,7 +1,6 @@
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <EditTextPreference
-        app:icon="@drawable/lucide_tag"
         app:key="name"
         app:title="@string/profile_name"
         app:useSimpleSummaryProvider="true" />
@@ -9,39 +8,32 @@
     <PreferenceCategory
         app:title="@string/proxy_cat">
         <EditTextPreference
-            app:icon="@drawable/lucide_server"
             app:key="server"
             app:title="@string/server_address"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_plug"
             app:key="serverPort"
             app:title="@string/server_port"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_lock_keyhole"
             app:key="method"
             app:title="@string/enc_method"
             app:entries="@array/ss_enc_method_value"
             app:entryValues="@array/ss_enc_method_value"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_key_round"
             app:key="password"
             app:title="@string/password"
             app:dialogLayout="@layout/layout_password_dialog" />
         <EditTextPreference
-            app:icon="@drawable/lucide_puzzle"
             app:key="plugin"
             app:title="@string/ss_plugin"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_sliders_horizontal"
             app:key="plugin_opts"
             app:title="@string/ss_plugin_opts"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/lucide_arrow_left_right"
             app:key="uot"
             app:title="@string/udp_over_tcp" />
     </PreferenceCategory>
@@ -50,7 +42,6 @@
         app:key="muxCategory"
         app:title="@string/mux_preference">
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_git_merge"
             app:key="multiplex.enabled"
             app:title="@string/enable_mux"
             app:entries="@array/mux_state_entry"
@@ -58,49 +49,40 @@
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_layers"
             app:key="multiplex.protocol"
             app:title="@string/mux_type"
             app:entries="@array/mux_protocol_preset"
             app:entryValues="@array/mux_protocol_preset"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_sliders_horizontal"
             app:key="multiplex.mode"
             app:title="@string/mux_mode"
             app:entries="@array/mux_mode_entry"
             app:entryValues="@array/mux_mode_value" />
         <EditTextPreference
-            app:icon="@drawable/lucide_git_branch"
             app:key="multiplex.max_streams"
             app:title="@string/mux_concurrency"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_cable"
             app:key="multiplex.max_connections"
             app:title="@string/mux_max_connections"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_git_branch"
             app:key="multiplex.min_streams"
             app:title="@string/mux_min_streams"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/lucide_frame"
             app:key="multiplex.padding"
             app:title="@string/padding" />
         <SwitchPreference
-            app:icon="@drawable/lucide_gauge"
             app:key="multiplex.brutal.enabled"
             app:summary="@string/mux_brutal_sum"
             app:title="@string/mux_brutal" />
         <EditTextPreference
-            app:icon="@drawable/lucide_arrow_up"
             app:key="multiplex.brutal.up_mbps"
             app:title="@string/mux_brutal_up_mbps"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_arrow_down"
             app:key="multiplex.brutal.down_mbps"
             app:title="@string/mux_brutal_down_mbps"
             app:useSimpleSummaryProvider="true" />

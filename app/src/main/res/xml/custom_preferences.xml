@@ -1,13 +1,11 @@
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <EditTextPreference
-        app:icon="@drawable/lucide_tag"
         app:key="name"
         app:title="@string/profile_name"
         app:useSimpleSummaryProvider="true" />
 
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_layers"
             app:key="subtype"
             app:title="@string/custom_config_type"
             app:entries="@array/custom_subtype_entry"
@@ -17,7 +15,6 @@
 
     <!-- the schema follows the subtype (CustomSettingsActivity) -->
     <io.nekohasekai.sagernet.matsuri.ui.EditConfigPreference
-        app:icon="@drawable/lucide_braces"
         app:jsonRequireObject="true"
         app:key="serverConfig"
         app:title="@string/custom_config" />

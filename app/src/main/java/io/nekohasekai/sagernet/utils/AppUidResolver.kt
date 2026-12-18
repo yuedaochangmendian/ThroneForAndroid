@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.utils
 
 import android.content.Context
+import android.content.pm.LauncherApps
 import android.os.Process
 import android.os.UserManager
 import io.nekohasekai.sagernet.ktx.Logs
@@ -59,6 +60,7 @@ object AppUidResolver {
         val shared = LinkedHashMap<Int, List<String>>()
         for (raw in packages) {
             val currentUid = runCatching { pm.getApplicationInfo(raw, 0).uid }.getOrNull()
+                ?: uidInOtherProfile(raw)
             if (currentUid == null) {
                 unresolved.add(raw)
                 continue
@@ -100,6 +102,25 @@ object AppUidResolver {
                 lastSharedUids = result.sharedUids
             }
         }
+    }
+
+    /**
+     * A package installed only in a work profile / secondary user is invisible to the current
+     * user's PackageManager. Query each profile's LauncherApps when available; failures
+     * (permission or missing profile access) leave the package unresolved as before.
+     */
+    private fun uidInOtherProfile(packageName: String): Int? {
+        val launcherApps = runCatching {
+            app.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+        }.getOrNull() ?: return null
+        val profiles = runCatching { launcherApps.profiles }.getOrNull() ?: return null
+        val currentUser = Process.myUserHandle()
+        for (user in profiles) {
+            if (user == currentUser) continue
+            val uid = runCatching { launcherApps.getApplicationInfo(packageName, 0, user).uid }.getOrNull()
+            if (uid != null) return uid
+        }
+        return null
     }
 
     private fun profileUserIds(): List<Int> {

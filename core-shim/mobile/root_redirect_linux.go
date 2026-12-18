@@ -243,6 +243,15 @@ func (s *judgeFlowServer) writeResponse(requestID uint64, action tun.FlowAction)
 }
 
 func (s *judgeFlowServer) handleRequest(requestID uint64, network uint8, source netip.AddrPort, destination netip.AddrPort, firstPacket []byte) {
+	defer func() {
+		if r := recover(); r != nil {
+			// A panic in the app's flow judge would otherwise kill the whole process; fail open.
+			pump.push(LogLevelError, fmt.Sprintf("auto-redirect judge handler panic: %v", r))
+			if err := s.writeResponse(requestID, tun.ActionAccept); err != nil {
+				_ = s.conn.Close()
+			}
+		}
+	}()
 	verdict := s.handler.JudgeFlow(network, source, destination, firstPacket)
 	if err := s.writeResponse(requestID, verdict.Action); err != nil {
 		_ = s.conn.Close()
@@ -575,15 +584,77 @@ func launchRootHelper(mode, arg string) (*rootHelperProcess, error) {
 // ------------------------------------------------------------------------------------------------ app side session
 
 type rootAutoRedirectSession struct {
-	conn       *net.UnixConn
-	judgeServe *judgeFlowServer
-	process    *rootHelperProcess
-	routeSetFD func() (int, error)
-	access     sync.Mutex
-	closed     bool
+	conn          *net.UnixConn
+	judgeServe    *judgeFlowServer
+	process       *rootHelperProcess
+	routeSetFD    func() (int, error)
+	onHelperExit  func(string)
+	access        sync.Mutex
+	closed        bool
+	resourcesOnce sync.Once
 }
 
-func createPlatformAutoRedirect(options adapter.AutoRedirectOptions) (adapter.AutoRedirectSession, error) {
+func (s *rootAutoRedirectSession) closeResources() {
+	s.resourcesOnce.Do(func() {
+		_ = s.conn.Close()
+		if s.judgeServe != nil {
+			_ = s.judgeServe.Close()
+		}
+		if s.process != nil {
+			s.process.stop(3 * time.Second)
+		}
+	})
+}
+
+func (s *rootAutoRedirectSession) helperExitDetail() string {
+	var detail strings.Builder
+	if err := s.process.waitErr(); err != nil {
+		detail.WriteString(err.Error())
+	} else {
+		detail.WriteString("code=0")
+	}
+	if output := strings.TrimSpace(s.process.lastOutput()); output != "" {
+		if len(output) > 2000 {
+			output = output[len(output)-2000:]
+		}
+		detail.WriteString("; ")
+		detail.WriteString(output)
+	}
+	return detail.String()
+}
+
+// superviseHelper watches the helper process for the lifetime of the session. An exit without a
+// Close request (crash, OOM kill, panic) tears down the app-side session and reports the failure so
+// the service stops instead of staying Connected with no data path. Close sets closed first, so an
+// intentional shutdown is not reported.
+func (s *rootAutoRedirectSession) superviseHelper() {
+	if s.process == nil {
+		return
+	}
+	<-s.process.exited
+	s.access.Lock()
+	if s.closed {
+		s.access.Unlock()
+		return
+	}
+	s.closed = true
+	s.access.Unlock()
+	detail := s.helperExitDetail()
+	s.closeResources()
+	if s.onHelperExit == nil {
+		return
+	}
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				pump.push(LogLevelError, fmt.Sprintf("auto-redirect exit callback panic: %v", r))
+			}
+		}()
+		s.onHelperExit(detail)
+	}()
+}
+
+func createPlatformAutoRedirect(options adapter.AutoRedirectOptions, onHelperExit func(string)) (adapter.AutoRedirectSession, error) {
 	if sBasePath == "" {
 		return nil, E.New("root auto-redirect: app path is not configured")
 	}
@@ -724,12 +795,15 @@ func createPlatformAutoRedirect(options adapter.AutoRedirectOptions) (adapter.Au
 		return nil, E.Cause(err, "root auto-redirect failed")
 	}
 	_ = conn.SetDeadline(time.Time{})
-	return &rootAutoRedirectSession{
-		conn:       conn,
-		judgeServe: judgeServer,
-		process:    process,
-		routeSetFD: options.RouteAddressSetFileDescriptor,
-	}, nil
+	session := &rootAutoRedirectSession{
+		conn:         conn,
+		judgeServe:   judgeServer,
+		process:      process,
+		routeSetFD:   options.RouteAddressSetFileDescriptor,
+		onHelperExit: onHelperExit,
+	}
+	go session.superviseHelper()
+	return session, nil
 }
 
 func (s *rootAutoRedirectSession) UpdateRouteAddressSet() error {
@@ -771,13 +845,7 @@ func (s *rootAutoRedirectSession) Close() error {
 	if _, err := s.conn.Write([]byte{2}); err == nil {
 		closeErr = readRootHelperResult(s.conn)
 	}
-	_ = s.conn.Close()
-	if s.judgeServe != nil {
-		_ = s.judgeServe.Close()
-	}
-	if s.process != nil {
-		s.process.stop(3 * time.Second)
-	}
+	s.closeResources()
 	return closeErr
 }
 
@@ -1007,10 +1075,11 @@ func runAutoRedirectHelper(socketPath string) error {
 		autoRedirect   tun.AutoRedirect
 		networkMonitor tun.NetworkUpdateMonitor
 		cleanupOnce    sync.Once
+		cleanupErr     error
+		cleanupLogged  bool
 		listenerClosed bool
 	)
 	cleanup := func() error {
-		var cleanupErr error
 		cleanupOnce.Do(func() {
 			if autoRedirect != nil {
 				cleanupErr = common.Close(autoRedirect)
@@ -1029,7 +1098,12 @@ func runAutoRedirectHelper(socketPath string) error {
 		})
 		return cleanupErr
 	}
-	defer cleanup()
+	defer func() {
+		if err := cleanup(); err != nil && !cleanupLogged {
+			cleanupLogged = true
+			fmt.Fprintln(os.Stderr, "root-helper auto_redirect cleanup failed: ", err)
+		}
+	}()
 
 	autoRedirectLogger := &rootAutoRedirectLogger{}
 	tunOptions.AutoRedirectMarkMode = true
@@ -1115,7 +1189,8 @@ func runAutoRedirectHelper(socketPath string) error {
 		case 2:
 			// Finish removing rules/queues before acknowledging close so the app never kills the helper
 			// while netfilter cleanup is still in progress.
-			cleanupErr := cleanup()
+			cleanupErr = cleanup()
+			cleanupLogged = cleanupErr != nil
 			_ = writeRootHelperResult(conn, cleanupErr)
 			return nil
 		default:
@@ -1147,7 +1222,13 @@ type rootAutoRedirectHandler struct {
 	logger      *rootAutoRedirectLogger
 }
 
-func (h *rootAutoRedirectHandler) JudgeFlow(network uint8, source netip.AddrPort, destination netip.AddrPort, firstPacket []byte) tun.FlowVerdict {
+func (h *rootAutoRedirectHandler) JudgeFlow(network uint8, source netip.AddrPort, destination netip.AddrPort, firstPacket []byte) (verdict tun.FlowVerdict) {
+	defer func() {
+		if r := recover(); r != nil {
+			h.logger.Error("judge flow panic: ", r)
+			verdict = tun.FlowVerdict{Action: tun.ActionAccept}
+		}
+	}()
 	action, err := h.judgeClient.JudgeFlow(network, source, destination, firstPacket)
 	if err != nil {
 		if !E.IsClosedOrCanceled(err) {

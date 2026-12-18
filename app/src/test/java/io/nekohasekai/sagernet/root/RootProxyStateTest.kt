@@ -58,10 +58,14 @@ class RootProxyStateTest {
     }
 
     @Test
-    fun restoreTreatsEmptySystemValueAsOursWhenPreviousWasSet() {
+    fun restoreLeavesExternalClearUntouchedWhenPreviousWasSet() {
         assertEquals(
-            RootProxyState.RestoreAction.RESTORE,
+            RootProxyState.RestoreAction.LEAVE_EXTERNAL,
             RootProxyState.restoreAction("", "127.0.0.1:2080", "proxy.lan:8080"),
+        )
+        assertEquals(
+            RootProxyState.RestoreAction.CLEAR_UNCHANGED,
+            RootProxyState.restoreAction("", "127.0.0.1:2080", ""),
         )
     }
 }

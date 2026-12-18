@@ -9,7 +9,7 @@ import (
 	"github.com/sagernet/sing/common/control"
 )
 
-func createPlatformAutoRedirect(options adapter.AutoRedirectOptions) (adapter.AutoRedirectSession, error) {
+func createPlatformAutoRedirect(options adapter.AutoRedirectOptions, onHelperExit func(string)) (adapter.AutoRedirectSession, error) {
 	return nil, os.ErrInvalid
 }
 

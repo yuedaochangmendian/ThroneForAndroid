@@ -1751,6 +1751,7 @@
     <string name="external_import_backup_content_only">仅可恢复 content:// 备份文件</string>
     <string name="external_import_backup_one_at_a_time">备份文件必须逐个打开</string>
     <string name="external_import_backup_open_failed">无法打开该备份文件</string>
+    <string name="open_link_failed">没有可打开此链接的应用</string>
     <string name="external_import_source_shared_text">来源：分享的文本</string>
     <string name="external_import_source_external_link">来源：外部链接</string>
     <string name="external_import_source_shared_files">来源：分享的文件</string>
@@ -1792,6 +1793,8 @@
     <string name="root_ebpf_unsupported_rules">独立 eBPF 模式无法正确匹配当前路由规则：%1$s。eBPF 流量经 SOCKS 进入 mixed 入站，会丢失按应用/进程、入站和来源地址/端口信息。请修改或禁用这些规则后重新连接。</string>
     <string name="root_ebpf_helper_exited">eBPF root helper 意外退出，连接已停止。</string>
     <string name="root_ebpf_helper_exited_detail">eBPF root helper 意外退出（%1$s），连接已停止。</string>
+    <string name="root_auto_redirect_helper_exited">auto_redirect root helper 意外退出，连接已停止。</string>
+    <string name="root_auto_redirect_helper_exited_detail">auto_redirect root helper 意外退出（%1$s），连接已停止。</string>
     <string name="root_custom_config_unsupported">Root 功能（全局 HTTP 代理、TUN auto_redirect、独立 eBPF）需要由应用生成的配置，不支持自定义完整配置。</string>
     <string name="vpn_other_active_notice">检测到其他 VPN 正在运行；继续连接将请求替换它，若需保留请在系统弹窗中拒绝。</string>
     <string name="root_restore_proxy_title">恢复全局 HTTP 代理</string>

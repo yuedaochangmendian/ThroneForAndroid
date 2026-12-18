@@ -758,7 +758,8 @@ class ConfigGenerator @JvmOverloads constructor(
             }
         }
         // A concrete mixed-inbound LAN address is the VPN's HTTP proxy target; never route it into the tun (loop).
-        if (settings.mixedInboundEnabled && settings.httpProxyEnabled && !settings.mixedAuth) {
+        // Both the VPN's platform http_proxy and the root global http_proxy make apps dial this address.
+        if (settings.mixedInboundEnabled && (settings.httpProxyEnabled || settings.rootGlobalProxy) && !settings.mixedAuth) {
             val host = httpProxyHost()
             if (!isLoopbackHost(host)) {
                 addExcluded(DnsServers.routeExcludePrefix(host))
@@ -995,7 +996,7 @@ class ConfigGenerator @JvmOverloads constructor(
      */
     private fun appFamilyGuard(state: BuildState): JsonObject? {
         if (state.forTest) return null
-        val noV6Tunnel = settings.vpnMode && !settings.ipv6Enabled
+        val noV6Tunnel = (settings.vpnMode || settings.rootEbpf) && !settings.ipv6Enabled
         val dropped = when {
             settings.fakeDns -> if (noV6Tunnel) "AAAA" else return null
             settings.resolveDomainStrategy == "ipv4_only" -> "AAAA"

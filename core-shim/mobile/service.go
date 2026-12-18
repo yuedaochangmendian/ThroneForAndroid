@@ -312,5 +312,9 @@ func (w *platformInterfaceWrapper) UsePlatformAutoRedirect() bool {
 }
 
 func (w *platformInterfaceWrapper) CreateAutoRedirect(options adapter.AutoRedirectOptions) (adapter.AutoRedirectSession, error) {
-	return createPlatformAutoRedirect(options)
+	return createPlatformAutoRedirect(options, func(detail string) {
+		if w.iif != nil {
+			w.iif.ReportRootHelperExit(detail)
+		}
+	})
 }

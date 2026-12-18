@@ -1,7 +1,6 @@
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <EditTextPreference
-        app:icon="@drawable/lucide_tag"
         app:key="name"
         app:title="@string/profile_name"
         app:useSimpleSummaryProvider="true" />
@@ -9,49 +8,40 @@
     <PreferenceCategory
         app:title="@string/proxy_cat">
         <EditTextPreference
-            app:icon="@drawable/lucide_server"
             app:key="server"
             app:title="@string/server_address"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_plug"
             app:key="serverPort"
             app:title="@string/server_port"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_user"
             app:key="user"
             app:title="@string/username"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_key_round"
             app:key="password"
             app:title="@string/password"
             app:dialogLayout="@layout/layout_password_dialog" />
         <EditTextPreference
-            app:icon="@drawable/lucide_key_round"
             app:key="private_key"
             app:title="@string/ssh_private_key"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_key_round"
             app:key="private_key_passphrase"
             app:title="@string/ssh_private_key_passphrase"
             app:dialogLayout="@layout/layout_password_dialog" />
         <EditTextPreference
-            app:icon="@drawable/lucide_key_round"
             app:key="host_key"
             app:title="@string/ssh_host_key"
             app:dialogMessage="@string/one_per_line"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_layers"
             app:key="host_key_algorithms"
             app:title="@string/ssh_host_key_algorithms"
             app:dialogMessage="@string/one_per_line"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_badge_info"
             app:key="client_version"
             app:title="@string/ssh_client_version"
             app:useSimpleSummaryProvider="true" />

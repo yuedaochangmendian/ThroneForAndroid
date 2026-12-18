@@ -2,7 +2,6 @@
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
     <PreferenceCategory app:title="@string/cag_url_test">
         <io.nekohasekai.sagernet.matsuri.ui.UrlTestPreference
-            app:icon="@drawable/lucide_link"
             app:key="test_url"
             app:title="@string/connection_test_url"
             app:useSimpleSummaryProvider="true" />
@@ -10,12 +9,10 @@
 
     <PreferenceCategory app:title="@string/cag_exit_country">
         <SwitchPreference
-            app:icon="@drawable/lucide_globe"
             app:key="exit_country_lookup"
             app:summary="@string/exit_country_lookup_sum"
             app:title="@string/exit_country_lookup" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_search"
             app:dependency="exit_country_lookup"
             app:entries="@array/exit_lookup_provider_entries"
             app:entryValues="@array/exit_lookup_provider_values"
@@ -26,7 +23,6 @@
 
     <PreferenceCategory app:title="@string/service_check">
         <Preference
-            app:icon="@drawable/lucide_circle_check"
             app:key="service_check_services"
             app:persistent="false"
             app:title="@string/service_check_services" />

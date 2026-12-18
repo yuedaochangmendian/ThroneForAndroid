@@ -1,7 +1,6 @@
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <EditTextPreference
-        app:icon="@drawable/lucide_tag"
         app:key="name"
         app:title="@string/profile_name"
         app:useSimpleSummaryProvider="true" />
@@ -9,17 +8,14 @@
     <PreferenceCategory
         app:title="@string/proxy_cat">
         <EditTextPreference
-            app:icon="@drawable/lucide_server"
             app:key="server"
             app:title="@string/server_address"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_plug"
             app:key="serverPort"
             app:title="@string/server_port"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_badge_info"
             app:key="version"
             app:title="@string/snell_version"
             app:entries="@array/snell_versions"
@@ -27,17 +23,14 @@
             app:defaultValue="4"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_key_round"
             app:key="psk"
             app:title="@string/snell_psk"
             app:dialogLayout="@layout/layout_password_dialog" />
         <EditTextPreference
-            app:icon="@drawable/lucide_key_round"
             app:key="userkey"
             app:title="@string/snell_userkey"
             app:dialogLayout="@layout/layout_password_dialog" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_network"
             app:key="network"
             app:title="@string/snell_network"
             app:entries="@array/snell_network_entry"
@@ -45,7 +38,6 @@
             app:defaultValue=""
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_shuffle"
             app:key="obfs_mode"
             app:title="@string/snell_obfs_mode"
             app:entries="@array/snell_obfs_modes_entry"
@@ -53,12 +45,10 @@
             app:defaultValue=""
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_server"
             app:key="obfs_host"
             app:title="@string/snell_obfs_host"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_sliders_horizontal"
             app:key="mode"
             app:title="@string/snell_mode"
             app:entries="@array/snell_v6_modes_entry"
@@ -66,7 +56,6 @@
             app:defaultValue="default"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/lucide_refresh_cw"
             app:key="reuse"
             app:title="@string/snell_reuse"
             app:summary="@string/snell_reuse_summary" />

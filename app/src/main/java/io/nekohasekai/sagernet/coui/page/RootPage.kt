@@ -26,12 +26,14 @@ import io.nekohasekai.sagernet.coui.ui.CouiPage
 import io.nekohasekai.sagernet.coui.ui.CouiTextInputDialog
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.root.RootProxyManager
 import io.nekohasekai.sagernet.root.RootRuntime
 import io.nekohasekai.sagernet.root.RootShell
+import io.nekohasekai.sagernet.ui.settings.SettingChecks
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -88,8 +90,9 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             checking = false
             // A root feature persisted from an earlier session must not stay enabled without the
             // backend it needs: disable and stop the running root connection so the next start is clean.
+            // A timed-out probe is inconclusive (e.g. waiting for the su prompt), so do not roll back.
             var rolledBack = false
-            if (result.kind != RootShell.Kind.ROOT) {
+            if (result.kind != RootShell.Kind.ROOT && !result.timedOut) {
                 if (DataStore.rootEbpf) {
                     DataStore.rootEbpf = false
                     rootEbpf = false
@@ -101,7 +104,7 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     rolledBack = true
                 }
             }
-            if (result.kind == RootShell.Kind.NONE && DataStore.rootGlobalProxy) {
+            if (result.kind == RootShell.Kind.NONE && !result.timedOut && DataStore.rootGlobalProxy) {
                 DataStore.rootGlobalProxy = false
                 rootGlobalProxy = false
                 rolledBack = true
@@ -255,13 +258,20 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             summary = stringResource(R.string.root_ebpf_sum),
                             onCheckedChange = { enabled ->
                                 if (!enabled || hasAccess(needRoot = true)) {
-                                    rootEbpf = enabled
-                                    DataStore.rootEbpf = enabled
-                                    if (enabled && rootAutoRedirect) {
-                                        rootAutoRedirect = false
-                                        DataStore.rootAutoRedirect = false
+                                    // eBPF needs the mixed inbound listening even when VPN mode had it disabled:
+                                    // check its port does not collide with another active listener now.
+                                    val pending = mapOf(SettingsRegistry.ROOT_EBPF.key to SettingsRegistry.ROOT_EBPF.encode(true))
+                                    if (enabled && SettingsRegistry.portConflict(pending) != null) {
+                                        showMessage(SettingChecks.portConflict(pending))
+                                    } else {
+                                        rootEbpf = enabled
+                                        DataStore.rootEbpf = enabled
+                                        if (enabled && rootAutoRedirect) {
+                                            rootAutoRedirect = false
+                                            DataStore.rootAutoRedirect = false
+                                        }
+                                        stopForRestart()
                                     }
-                                    stopForRestart()
                                 }
                             },
                         )

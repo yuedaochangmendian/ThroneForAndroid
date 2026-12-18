@@ -38,6 +38,8 @@ import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalCOUIMaterialEffectEnabled
 import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
+import io.github.suqi8.coui.kmp.layout.DialogButtonBar
+import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.nav.core.NavController
 import io.github.suqi8.coui.kmp.nav.core.NavDisplay
 import io.github.suqi8.coui.kmp.nav.core.rememberNavController
@@ -84,12 +86,16 @@ import io.nekohasekai.sagernet.coui.state.SettingRow
 import io.nekohasekai.sagernet.coui.state.SettingsBehavior
 import io.nekohasekai.sagernet.coui.state.UnsupportedProfileCleanupDialogs
 import io.nekohasekai.sagernet.coui.state.UnsupportedProfileCleanupFlow
+import io.nekohasekai.sagernet.coui.ui.AddSubscriptionLinkDialog
 import io.nekohasekai.sagernet.coui.ui.CouiChoiceDialog
 import io.nekohasekai.sagernet.coui.ui.CouiConfirmDialog
 import io.nekohasekai.sagernet.coui.ui.CouiFirstStart
+import io.nekohasekai.sagernet.coui.ui.CouiOverlayDialog
 import io.nekohasekai.sagernet.coui.ui.FirstConnectDialog
 import io.nekohasekai.sagernet.coui.ui.LocalCouiBlurEnabled
 import io.nekohasekai.sagernet.coui.ui.LocalPageBackdrop
+import io.nekohasekai.sagernet.coui.ui.RouteRemoteImportDialog
+import io.nekohasekai.sagernet.coui.ui.UrlImportChoiceDialog
 import io.nekohasekai.sagernet.coui.ui.rememberMaterialBackdropProvider
 import io.nekohasekai.sagernet.coui.ui.rememberPageBackdrop
 import io.nekohasekai.sagernet.coui.ui.rememberPopupMaterialBlur
@@ -107,6 +113,7 @@ import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.database.SendHwid
 import io.nekohasekai.sagernet.database.SettingsMapper
 import io.nekohasekai.sagernet.database.SettingsRegistry
+import io.nekohasekai.sagernet.group.RemoteRouteUpdater
 import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.ktx.Logs
@@ -115,12 +122,15 @@ import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.outbound.`import`.ProfileImport
 import io.nekohasekai.sagernet.outbound.`import`.ReportAction
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.route.RouteProfile
+import io.nekohasekai.sagernet.route.RouteShare
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.ui.BackupFragment
 import io.nekohasekai.sagernet.ui.MessageStore
 import io.nekohasekai.sagernet.ui.profiles.GroupFields
 import io.nekohasekai.sagernet.ui.SaveDocument
 import io.nekohasekai.sagernet.ui.SubscribeFlows
+import io.nekohasekai.sagernet.ui.route.RouteImports
 import io.nekohasekai.sagernet.ui.VpnRequestActivity
 import io.nekohasekai.sagernet.ui.WifiPermissionFlow
 import io.nekohasekai.sagernet.utils.AlwaysOnVpn
@@ -231,11 +241,22 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         MessageStore.setCurrentActivity(this)
+        SubscribeFlows.ui = importUi
         ServiceBridge.install()
         CouiAppearance.install()
         restoreInstance(savedInstanceState)
 
         wifiFlow = WifiPermissionFlow(this)
+        wifiFlow.ui = object : WifiPermissionFlow.Ui {
+            override fun explain(
+                message: Int,
+                positive: Int,
+                onContinue: () -> Unit,
+                onDismiss: () -> Unit,
+            ) {
+                pendingWifiPermission = PendingWifiPermission(message, positive, onContinue, onDismiss)
+            }
+        }
         firstStart = CouiFirstStart(this) { showMessage(it) }
         firstStart.restorePrompt(savedInstanceState)
 
@@ -395,6 +416,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        if (SubscribeFlows.ui === importUi) SubscribeFlows.ui = null
         if (!isChangingConfigurations || !backupBusy) {
             // A parsed-but-unconfirmed backup owns a temporary database; drop it. The URI itself is
             // in the saved state, so rotation re-parses it for the still-open confirmation dialog.
@@ -408,6 +430,87 @@ class MainActivity : FragmentActivity() {
     private var pendingNav: NavController? = null
 
     private var pendingAddSubscription by mutableStateOf(false)
+
+    private data class PendingUrlImport(val url: String, val gid: Long)
+    private data class PendingRouteImport(val profile: RouteProfile, val title: String, val message: String)
+    private data class PendingRemoteRouteImport(val entries: List<RouteShare.RemoteEntry>)
+    private data class PendingWifiPermission(
+        val messageRes: Int,
+        val positiveRes: Int,
+        val onContinue: () -> Unit,
+        val onDismiss: () -> Unit,
+    )
+
+    private var pendingUrlImport by mutableStateOf<PendingUrlImport?>(null)
+    private var pendingAddSubscriptionLink by mutableStateOf<Pair<String, String>?>(null)
+    private var pendingRouteImport by mutableStateOf<PendingRouteImport?>(null)
+    private var pendingRemoteRouteImport by mutableStateOf<PendingRemoteRouteImport?>(null)
+    private var pendingAlert by mutableStateOf<Pair<Int, String>?>(null)
+    private var pendingWifiPermission by mutableStateOf<PendingWifiPermission?>(null)
+    private var pendingVpnConsentUnavailable by mutableStateOf(false)
+
+    private val importUi = object : SubscribeFlows.Ui {
+        override fun showUrlImport(url: String, gid: Long) {
+            pendingUrlImport = PendingUrlImport(url, gid)
+        }
+
+        override fun showAddSubscription(url: String, name: String) {
+            pendingAddSubscriptionLink = url to name
+        }
+
+        override fun showRouteImport(link: String) {
+            beginRouteImport(link)
+        }
+
+        override fun showMessage(titleRes: Int, message: String) {
+            pendingAlert = titleRes to message
+        }
+
+        override fun notify(message: CharSequence) {
+            showMessage(message.toString())
+        }
+    }
+
+    private fun beginRouteImport(link: String) {
+        if (RouteImports.isRemoteRouteLink(link)) {
+            val entries = runCatching { RouteShare.fromRemoteRoutesLink(link) }.getOrNull()
+            if (entries.isNullOrEmpty()) {
+                pendingAlert = R.string.route_remote_add_title to getString(R.string.route_remote_invalid)
+            } else {
+                pendingRemoteRouteImport = PendingRemoteRouteImport(entries)
+            }
+            return
+        }
+        lifecycleScope.launch {
+            val imported = try {
+                RouteImports.parse(link)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                pendingAlert = R.string.route_import_title to
+                    getString(R.string.route_import_parse_failed, e.readableMessage)
+                return@launch
+            }
+            val profile = imported.profile
+            if (profile == null) {
+                pendingAlert = R.string.route_import_title to
+                    getString(R.string.route_import_parse_failed, imported.fatal)
+                return@launch
+            }
+            profile.name = RouteImports.nameOf(this@MainActivity, profile)
+            val prompt = RouteImports.withDnsNote(
+                this@MainActivity,
+                getString(R.string.route_import_prompt, profile.name),
+                profile,
+            )
+            val message = RouteImports.withNotes(this@MainActivity, prompt, imported.warnings)
+            pendingRouteImport = PendingRouteImport(
+                profile = profile,
+                title = getString(R.string.route_import_title),
+                message = message,
+            )
+        }
+    }
 
     @Composable
     private fun AppShell() {
@@ -466,6 +569,155 @@ class MainActivity : FragmentActivity() {
                 onDismiss = { pendingImportUrl = false },
                 onConfirm = { url -> pendingImportUrl = false; SubscribeFlows.importText(this@MainActivity, url) },
             )
+        }
+        val urlImport = pendingUrlImport
+        if (urlImport != null) {
+            UrlImportChoiceDialog(
+                url = urlImport.url,
+                onAddProfiles = {
+                    pendingUrlImport = null
+                    SubscribeFlows.importUrlToGroup(this@MainActivity, urlImport.url, urlImport.gid)
+                },
+                onNewGroup = {
+                    pendingUrlImport = null
+                    SubscribeFlows.subscribeNewGroup(
+                        this@MainActivity,
+                        urlImport.url,
+                        Uri.parse(urlImport.url).host.orEmpty(),
+                        true,
+                    )
+                },
+                onHttpProxy = {
+                    pendingUrlImport = null
+                    SubscribeFlows.importUrlAsProfile(this@MainActivity, urlImport.url, urlImport.gid)
+                },
+                onDismiss = { pendingUrlImport = null },
+            )
+        }
+        val addLink = pendingAddSubscriptionLink
+        if (addLink != null) {
+            AddSubscriptionLinkDialog(
+                url = addLink.first,
+                name = addLink.second,
+                onConfirm = { autoUpdate ->
+                    pendingAddSubscriptionLink = null
+                    SubscribeFlows.subscribeNewGroup(this@MainActivity, addLink.first, addLink.second, autoUpdate)
+                },
+                onDismiss = { pendingAddSubscriptionLink = null },
+            )
+        }
+        val routeImport = pendingRouteImport
+        if (routeImport != null) {
+            CouiConfirmDialog(
+                show = true,
+                title = routeImport.title,
+                summary = routeImport.message,
+                confirmText = stringResource(R.string.yes),
+                cancelText = stringResource(R.string.no),
+                onConfirm = {
+                    pendingRouteImport = null
+                    lifecycleScope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { RouteManager.save(routeImport.profile) }
+                            showMessage(getString(R.string.route_imported, routeImport.profile.name))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            showMessage(e.readableMessage)
+                        }
+                    }
+                },
+                onDismiss = { pendingRouteImport = null },
+            )
+        }
+        val remoteRoute = pendingRemoteRouteImport
+        if (remoteRoute != null) {
+            val summary = buildString {
+                append(getString(R.string.route_remote_add_prompt))
+                append("\n\n")
+                append(remoteRoute.entries.mapIndexed { index, entry -> "${index + 1}. ${entry.name}\n${entry.url}" }.joinToString("\n\n"))
+            }
+            RouteRemoteImportDialog(
+                summary = summary,
+                onConfirm = { autoUpdate ->
+                    pendingRemoteRouteImport = null
+                    lifecycleScope.launch {
+                        try {
+                            val ids = withContext(Dispatchers.IO) {
+                                RemoteRouteUpdater.addRemote(remoteRoute.entries, autoUpdate)
+                            }
+                            showMessage(resources.getQuantityString(R.plurals.route_remote_added, ids.size, ids.size))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            showMessage(e.readableMessage)
+                        }
+                    }
+                },
+                onDismiss = { pendingRemoteRouteImport = null },
+            )
+        }
+        val alert = pendingAlert
+        if (alert != null) {
+            CouiConfirmDialog(
+                show = true,
+                title = stringResource(alert.first),
+                summary = alert.second,
+                confirmText = stringResource(android.R.string.ok),
+                cancelText = null,
+                onConfirm = { pendingAlert = null },
+                onDismiss = { pendingAlert = null },
+            )
+        }
+        val wifiPrompt = pendingWifiPermission
+        if (wifiPrompt != null) {
+            CouiConfirmDialog(
+                show = true,
+                title = stringResource(R.string.wifi_permission_title),
+                summary = stringResource(wifiPrompt.messageRes),
+                confirmText = stringResource(wifiPrompt.positiveRes),
+                cancelText = stringResource(R.string.not_now),
+                onConfirm = {
+                    pendingWifiPermission = null
+                    wifiPrompt.onContinue()
+                },
+                onDismiss = {
+                    pendingWifiPermission = null
+                    wifiPrompt.onDismiss()
+                },
+            )
+        }
+        if (pendingVpnConsentUnavailable) {
+            CouiOverlayDialog(
+                title = stringResource(R.string.vpn_dialog_missing_title),
+                summary = stringResource(R.string.vpn_dialog_missing_message, packageName),
+                onDismissRequest = { pendingVpnConsentUnavailable = false },
+            ) {
+                DialogButtonBar(
+                    negative = DialogButtonBarAction(
+                        text = stringResource(android.R.string.cancel),
+                        onClick = { pendingVpnConsentUnavailable = false },
+                    ),
+                    neutral = DialogButtonBarAction(
+                        text = stringResource(R.string.vpn_dialog_copy_command),
+                        onClick = {
+                            SagerNet.trySetPrimaryClip(
+                                "adb shell appops set $packageName ACTIVATE_VPN allow"
+                            )
+                            pendingVpnConsentUnavailable = false
+                        },
+                    ),
+                    positive = DialogButtonBarAction(
+                        text = stringResource(R.string.vpn_dialog_use_proxy),
+                        recommended = true,
+                        onClick = {
+                            pendingVpnConsentUnavailable = false
+                            DataStore.serviceMode = Key.MODE_PROXY
+                            SagerNet.startService()
+                        },
+                    ),
+                )
+            }
         }
         val pe = pendingProtocolEdit
         if (pe != null) {
@@ -1113,9 +1365,9 @@ class MainActivity : FragmentActivity() {
         try {
             vpnConnect.launch(null)
         } catch (_: ActivityNotFoundException) {
-            VpnRequestActivity.showConsentUnavailable(this)
+            pendingVpnConsentUnavailable = true
         } catch (_: SecurityException) {
-            VpnRequestActivity.showConsentUnavailable(this)
+            pendingVpnConsentUnavailable = true
         }
     }
 
@@ -1459,7 +1711,6 @@ class MainActivity : FragmentActivity() {
             }
             "settingsWarp" -> nav.push(Route.Warp())
             "dnsAdvanced" -> nav.push(Route.DnsAdvanced())
-            "dnsRouteOverride" -> nav.push(Route.RouteProfiles)
             "routeProfiles", "currentRouteProfile" -> nav.push(Route.RouteProfiles)
             "service_check_services" -> nav.push(Route.ServiceChecks)
             "tunRestoreRanges" -> {

@@ -3,40 +3,34 @@
 
     <PreferenceCategory app:title="@string/route_rule_category_rule">
         <EditTextPreference
-            app:icon="@drawable/lucide_tag"
             app:key="name"
             app:title="@string/route_rule_name"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/route_rule_action_values"
             app:entryValues="@array/route_rule_action_values"
-            app:icon="@drawable/lucide_split"
             app:key="action"
             app:title="@string/route_rule_action"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/route_rule_outbound_entries"
             app:entryValues="@array/route_rule_outbound_values"
-            app:icon="@drawable/lucide_arrow_up_right"
             app:key="outbound_id"
             app:title="@string/route_rule_outbound"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/route_rule_reject_method_entries"
             app:entryValues="@array/route_rule_reject_method_values"
-            app:icon="@drawable/lucide_ban"
             app:key="reject_method"
             app:title="@string/route_rule_reject_method"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/domain_strategy_entries"
             app:entryValues="@array/domain_strategy_values"
-            app:icon="@drawable/lucide_compass"
             app:key="strategy"
             app:title="@string/route_rule_strategy"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/lucide_search_check"
             app:key="sniff_override_dest"
             app:summary="@string/route_rule_override_destination_sum"
             app:title="@string/route_rule_override_destination" />
@@ -45,35 +39,28 @@
     <PreferenceCategory app:title="@string/route_rule_category_match">
         <EditTextPreference
             app:dialogMessage="@string/route_rule_domain_suffix_hint"
-            app:icon="@drawable/lucide_globe"
             app:key="domain_suffix"
             app:title="@string/route_rule_domain_suffix" />
         <EditTextPreference
             app:dialogMessage="@string/route_rule_domain_hint"
-            app:icon="@drawable/lucide_globe"
             app:key="domain"
             app:title="@string/route_rule_domain" />
         <EditTextPreference
             app:dialogMessage="@string/route_rule_ip_cidr_hint"
-            app:icon="@drawable/lucide_grid_3x3"
             app:key="ip_cidr"
             app:title="@string/route_rule_ip_cidr" />
         <io.nekohasekai.sagernet.widget.StringLinesPreference
-            app:icon="@drawable/lucide_folder_open"
             app:key="rule_set"
             app:title="@string/route_rule_rule_sets" />
         <io.nekohasekai.sagernet.widget.StringLinesPreference
-            app:icon="@drawable/lucide_layout_grid"
             app:key="package_name"
             app:title="@string/route_rule_apps" />
         <io.nekohasekai.sagernet.widget.StringLinesPreference
-            app:icon="@drawable/lucide_network"
             app:key="network_type"
             app:title="@string/route_rule_network_type" />
     </PreferenceCategory>
 
     <Preference
-        app:icon="@drawable/lucide_chevron_down"
         app:key="advancedToggle"
         app:persistent="false"
         app:title="@string/route_rule_advanced" />
@@ -82,140 +69,114 @@
         app:isPreferenceVisible="false"
         app:key="advancedCategory">
         <EditTextPreference
-            app:icon="@drawable/lucide_text_search"
             app:dialogMessage="@string/route_rule_lines_hint"
             app:key="domain_keyword"
             app:title="@string/route_rule_domain_keyword" />
         <EditTextPreference
-            app:icon="@drawable/lucide_regex"
             app:dialogMessage="@string/route_rule_regex_hint"
             app:key="domain_regex"
             app:title="@string/route_rule_domain_regex" />
         <SwitchPreference
-            app:icon="@drawable/lucide_shield"
             app:key="ip_is_private"
             app:summary="@string/route_rule_ip_is_private_sum"
             app:title="@string/route_rule_ip_is_private" />
         <EditTextPreference
-            app:icon="@drawable/lucide_grid_3x3"
             app:dialogMessage="@string/route_rule_ip_cidr_hint"
             app:key="source_ip_cidr"
             app:title="@string/route_rule_source_ip_cidr" />
         <SwitchPreference
-            app:icon="@drawable/lucide_shield"
             app:key="source_ip_is_private"
             app:title="@string/route_rule_source_ip_is_private" />
         <EditTextPreference
-            app:icon="@drawable/lucide_plug"
             app:dialogMessage="@string/route_rule_port_hint"
             app:key="port"
             app:title="@string/route_rule_port" />
         <EditTextPreference
-            app:icon="@drawable/lucide_plug"
             app:dialogMessage="@string/route_rule_port_range_hint"
             app:key="port_range"
             app:title="@string/route_rule_port_range" />
         <EditTextPreference
-            app:icon="@drawable/lucide_plug"
             app:dialogMessage="@string/route_rule_port_hint"
             app:key="source_port"
             app:title="@string/route_rule_source_port" />
         <EditTextPreference
-            app:icon="@drawable/lucide_plug"
             app:dialogMessage="@string/route_rule_port_range_hint"
             app:key="source_port_range"
             app:title="@string/route_rule_source_port_range" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_network"
             app:entries="@array/route_rule_network_entries"
             app:entryValues="@array/route_rule_network_values"
             app:key="network"
             app:title="@string/route_rule_network"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_layers"
             app:entries="@array/route_rule_protocol_entries"
             app:entryValues="@array/route_rule_protocol_values"
             app:key="protocol"
             app:title="@string/route_rule_protocol"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_globe"
             app:entries="@array/route_rule_ip_version_entries"
             app:entryValues="@array/route_rule_ip_version_values"
             app:key="ip_version"
             app:title="@string/route_rule_ip_version"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_log_in"
             app:dialogMessage="@string/route_rule_inbound_hint"
             app:key="inbound"
             app:title="@string/route_rule_inbound" />
         <SwitchPreference
-            app:icon="@drawable/lucide_repeat"
             app:key="invert"
             app:summary="@string/route_rule_invert_sum"
             app:title="@string/route_rule_invert" />
         <EditTextPreference
-            app:icon="@drawable/lucide_map_pin"
             app:key="override_address"
             app:title="@string/route_rule_override_address"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_plug"
             app:key="override_port"
             app:title="@string/route_rule_override_port"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/lucide_scissors"
             app:defaultValue="0"
             app:entries="@array/route_rule_tls_fragment_entries"
             app:entryValues="@array/int_array_4"
             app:key="tls_fragment"
             app:title="@string/route_rule_tls_fragment" />
         <EditTextPreference
-            app:icon="@drawable/lucide_timer"
             app:dialogMessage="@string/route_rule_tls_fragment_fallback_delay_hint"
             app:key="tls_fragment_fallback_delay"
             app:title="@string/route_rule_tls_fragment_fallback_delay"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/lucide_circle_check"
             app:key="no_drop"
             app:summary="@string/route_rule_no_drop_sum"
             app:title="@string/route_rule_no_drop" />
         <EditTextPreference
-            app:icon="@drawable/lucide_regex"
             app:dialogMessage="@string/route_rule_package_name_regex_hint"
             app:key="package_name_regex"
             app:title="@string/route_rule_package_name_regex" />
         <EditTextPreference
-            app:icon="@drawable/lucide_cpu"
             app:dialogMessage="@string/route_rule_lines_hint"
             app:key="process_name"
             app:title="@string/route_rule_process_name" />
         <EditTextPreference
-            app:icon="@drawable/lucide_folder_open"
             app:dialogMessage="@string/route_rule_lines_hint"
             app:key="process_path"
             app:title="@string/route_rule_process_path" />
         <EditTextPreference
-            app:icon="@drawable/lucide_regex"
             app:dialogMessage="@string/route_rule_regex_hint"
             app:key="process_path_regex"
             app:title="@string/route_rule_process_path_regex" />
         <SwitchPreference
-            app:icon="@drawable/lucide_gauge"
             app:key="network_is_expensive"
             app:summary="@string/route_rule_network_is_expensive_sum"
             app:title="@string/route_rule_network_is_expensive" />
         <EditTextPreference
-            app:icon="@drawable/lucide_wifi"
             app:dialogMessage="@string/route_rule_lines_hint"
             app:key="wifi_ssid"
             app:title="@string/route_rule_wifi_ssid" />
         <EditTextPreference
-            app:icon="@drawable/lucide_router"
             app:dialogMessage="@string/route_rule_lines_hint"
             app:key="wifi_bssid"
             app:title="@string/route_rule_wifi_bssid" />

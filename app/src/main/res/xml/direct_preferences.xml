@@ -1,7 +1,6 @@
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <EditTextPreference
-        app:icon="@drawable/lucide_tag"
         app:key="name"
         app:title="@string/profile_name"
         app:useSimpleSummaryProvider="true" />
@@ -10,29 +9,23 @@
         app:key="dialCategory"
         app:title="@string/dial_settings">
         <EditTextPreference
-            app:icon="@drawable/lucide_timer"
             app:key="dial.connect_timeout"
             app:title="@string/dial_connect_timeout"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/lucide_zap"
             app:key="dial.tcp_fast_open"
             app:title="@string/dial_tcp_fast_open" />
         <SwitchPreference
-            app:icon="@drawable/lucide_split"
             app:key="dial.tcp_multi_path"
             app:title="@string/dial_tcp_multi_path" />
         <SwitchPreference
-            app:icon="@drawable/lucide_split"
             app:key="dial.udp_fragment"
             app:title="@string/dial_udp_fragment" />
         <SwitchPreference
-            app:icon="@drawable/lucide_send"
             app:key="dial.quic_opener"
             app:title="@string/dial_quic_opener"
             app:summary="@string/dial_quic_opener_sum" />
         <SwitchPreference
-            app:icon="@drawable/lucide_refresh_cw"
             app:key="dial.reuse_addr"
             app:title="@string/dial_reuse_addr" />
     </PreferenceCategory>

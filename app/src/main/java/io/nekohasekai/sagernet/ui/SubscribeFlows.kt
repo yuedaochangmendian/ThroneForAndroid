@@ -4,13 +4,9 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.FragmentActivity
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.GroupRepo
-import io.nekohasekai.sagernet.databinding.LayoutRouteRemotePromptBinding
-import io.nekohasekai.sagernet.databinding.LayoutSubscribeChoiceBinding
 import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.group.SubscriptionClient.ImportFile
 import io.nekohasekai.sagernet.ktx.Logs
@@ -33,6 +29,20 @@ import java.util.zip.ZipInputStream
  * (importTargetAccepted).
  */
 object SubscribeFlows {
+
+    /**
+     * The COUI UI hooks for the import choices and messages. The Compose shell installs one; the
+     * importer itself never creates a Material dialog.
+     */
+    interface Ui {
+        fun showUrlImport(url: String, gid: Long)
+        fun showAddSubscription(url: String, name: String)
+        fun showRouteImport(link: String)
+        fun showMessage(titleRes: Int, message: String)
+        fun notify(message: CharSequence)
+    }
+
+    var ui: Ui? = null
 
     private const val MAX_IMPORT_FILE_SIZE = 50L * 1024 * 1024
 
@@ -76,36 +86,16 @@ object SubscribeFlows {
     fun addSubscription(activity: FragmentActivity, url: String, name: String) {
         val link = url.trim()
         if (link.isEmpty()) {
-            MaterialAlertDialogBuilder(activity)
-                .setTitle(R.string.grp_add_subscription)
-                .setMessage(R.string.grp_no_subscription_url)
-                .setPositiveButton(android.R.string.ok, null)
-                .show()
+            ui?.showMessage(R.string.grp_add_subscription, activity.getString(R.string.grp_no_subscription_url))
             return
         }
-        val groupName = name.trim().ifEmpty { hostOf(link) }
-        val binding = LayoutRouteRemotePromptBinding.inflate(activity.layoutInflater)
-        binding.message.text = activity.getString(R.string.grp_add_subscription_prompt, groupName, link)
-        binding.autoUpdate.setText(R.string.grp_auto_update)
-        binding.autoUpdate.isChecked = true
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.grp_add_subscription)
-            .setView(binding.root)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                subscribe(activity, link, groupName, binding.autoUpdate.isChecked)
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        ui?.showAddSubscription(link, name.trim().ifEmpty { hostOf(link) })
     }
 
     /** A wrapped subscription link: the refusal as a warning, else "Add this subscription?". */
     private fun addWrapped(activity: FragmentActivity, wrapped: ProfileImport.WrappedSubscription) {
         if (wrapped.refusal.isNotEmpty()) {
-            MaterialAlertDialogBuilder(activity)
-                .setTitle(R.string.grp_add_subscription)
-                .setMessage(wrapped.refusal)
-                .setPositiveButton(android.R.string.ok, null)
-                .show()
+            ui?.showMessage(R.string.grp_add_subscription, wrapped.refusal)
             return
         }
         addSubscription(activity, wrapped.url, wrapped.name)
@@ -128,8 +118,8 @@ object SubscribeFlows {
                 when {
                     payloads.isNotEmpty() -> importPayloads(activity, payloads, gid)
                     problems.size == 1 -> notify(activity, problems[0])
-                    problems.isNotEmpty() -> SubscriptionReportDialog.show(
-                        activity, activity.getString(R.string.validation_import_title), problems.joinToString("\n")
+                    problems.isNotEmpty() -> ui?.showMessage(
+                        R.string.validation_import_title, problems.joinToString("\n")
                     )
                 }
             }
@@ -154,7 +144,7 @@ object SubscribeFlows {
         val command = Uri.parse(link).host.orEmpty()
         when {
             command.equals("add", ignoreCase = true) -> importInto(activity, link, gid)
-            RouteImports.isRouteLink(link) -> importRoute(activity, link)
+            RouteImports.isRouteLink(link) -> ui?.showRouteImport(link)
             // From the raw link: Uri splits a plain subscription URL's own query off the path.
             command.equals("addsub", ignoreCase = true) -> addWrapped(activity, ProfileImport.unwrapSubscriptionLink(link))
 
@@ -166,36 +156,31 @@ object SubscribeFlows {
         }
     }
 
-    private fun importRoute(activity: FragmentActivity, link: String) {
-        if (activity is AppCompatActivity) {
-            RouteImports.importLink(activity, link) {}
+    /** import_text: "url detected" → ImportUrl into the group / SubscribeUrl / the URL as an HTTP proxy link. */
+    private fun chooseUrlImport(activity: FragmentActivity, url: String, gid: Long) {
+        ui?.showUrlImport(url, gid)
+    }
+
+    /** The URL-import dialog's "Add profiles to this group" action. */
+    fun importUrlToGroup(activity: FragmentActivity, url: String, gid: Long) {
+        runOnDefaultDispatcher {
+            val refusal = SubscriptionClient.importRefusal(gid)
+            if (refusal != null) {
+                onMainDispatcher { ui?.notify(refusal) ?: notify(activity, refusal) }
+            } else {
+                SubscriptionClient.importUrl(url, gid)
+            }
         }
     }
 
-    /** import_text: "url detected" → ImportUrl into the group / SubscribeUrl / the URL as an HTTP proxy link. */
-    private fun chooseUrlImport(activity: FragmentActivity, url: String, gid: Long) {
-        val binding = LayoutSubscribeChoiceBinding.inflate(activity.layoutInflater)
-        binding.message.text = activity.getString(R.string.grp_how_to_update, url)
-        val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.grp_url_detected)
-            .setView(binding.root)
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        binding.addProfiles.setOnClickListener {
-            dialog.dismiss()
-            runOnDefaultDispatcher {
-                val refusal = SubscriptionClient.importRefusal(gid)
-                if (refusal != null) onMainDispatcher { notify(activity, refusal) } else SubscriptionClient.importUrl(url, gid)
-            }
-        }
-        binding.newGroup.setOnClickListener {
-            dialog.dismiss()
-            subscribe(activity, url, hostOf(url), true)
-        }
-        binding.httpProxy.setOnClickListener {
-            dialog.dismiss()
-            importInto(activity, url, gid)
-        }
+    /** The URL-import / add-subscription dialog's "Create subscription group" action. */
+    fun subscribeNewGroup(activity: FragmentActivity, url: String, name: String, autoUpdate: Boolean) {
+        subscribe(activity, url, name, autoUpdate)
+    }
+
+    /** The URL-import dialog's "Import HTTP proxy profile" action. */
+    fun importUrlAsProfile(activity: FragmentActivity, url: String, gid: Long) {
+        importInto(activity, url, gid)
     }
 
     /** SubscribeUrl, then SubscriptionNewGroup(gid): the new group is focused on creation, not when its download ends. */
@@ -233,6 +218,11 @@ object SubscribeFlows {
     }
 
     private fun notify(activity: FragmentActivity, text: CharSequence) {
+        val ui = ui
+        if (ui != null) {
+            ui.notify(text)
+            return
+        }
         if (activity.isFinishing || activity.isDestroyed) {
             Toast.makeText(app, text, Toast.LENGTH_LONG).show()
         } else {

@@ -1,7 +1,6 @@
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <EditTextPreference
-        app:icon="@drawable/lucide_tag"
         app:key="name"
         app:title="@string/profile_name"
         app:useSimpleSummaryProvider="true" />
@@ -9,67 +8,55 @@
     <PreferenceCategory
         app:title="@string/proxy_cat">
         <EditTextPreference
-            app:icon="@drawable/lucide_server"
             app:key="peer.address"
             app:title="@string/server_address"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_plug"
             app:key="peer.port"
             app:title="@string/server_port"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_network"
             app:key="address"
             app:title="@string/wireguard_local_address"
             app:dialogMessage="@string/one_per_line"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_key_round"
             app:key="private_key"
             app:title="@string/ssh_private_key"
             app:dialogLayout="@layout/layout_password_dialog" />
         <EditTextPreference
-            app:icon="@drawable/lucide_key_round"
             app:key="peer.public_key"
             app:title="@string/wireguard_public_key"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_key_round"
             app:key="peer.pre_shared_key"
             app:title="@string/wireguard_psk"
             app:dialogLayout="@layout/layout_password_dialog" />
         <EditTextPreference
-            app:icon="@drawable/lucide_binary"
             app:key="peer.reserved"
             app:title="@string/wireguard_reserved"
             app:dialogMessage="@string/reserved_hint"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_heart_pulse"
             app:key="peer.persistent_keepalive"
             app:title="@string/wireguard_persistent_keepalive"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_ruler"
             app:key="mtu"
             app:title="@string/mtu"
             app:defaultValue="1420"
             app:useSimpleSummaryProvider="true" />
         <!-- Kept bound so an imported value round-trips; Android's build drops it. -->
         <SwitchPreference
-            app:icon="@drawable/lucide_monitor"
             app:isPreferenceVisible="false"
             app:key="system"
             app:title="@string/wireguard_system" />
         <EditTextPreference
-            app:icon="@drawable/lucide_cpu"
             app:key="worker_count"
             app:title="@string/wireguard_worker_count"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_hourglass"
             app:key="udp_timeout"
             app:title="@string/wireguard_udp_timeout"
             app:useSimpleSummaryProvider="true" />
@@ -79,137 +66,111 @@
         app:key="amneziaCategory"
         app:title="@string/amnezia_settings">
         <SwitchPreference
-            app:icon="@drawable/lucide_shield"
             app:key="enable_amnezia"
             app:title="@string/amnezia_enable" />
         <EditTextPreference
-            app:icon="@drawable/lucide_binary"
             app:key="jc"
             app:title="Jc"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_ruler"
             app:key="jmin"
             app:title="Jmin"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_ruler"
             app:key="jmax"
             app:title="Jmax"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_ruler"
             app:key="s1"
             app:title="S1"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_ruler"
             app:key="s2"
             app:title="S2"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_ruler"
             app:key="s3"
             app:title="S3"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_ruler"
             app:key="s4"
             app:title="S4"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_file_code"
             app:key="h1"
             app:title="H1"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_file_code"
             app:key="h2"
             app:title="H2"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_file_code"
             app:key="h3"
             app:title="H3"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_file_code"
             app:key="h4"
             app:title="H4"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_boxes"
             app:key="i1"
             app:title="I1"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_boxes"
             app:key="i2"
             app:title="I2"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_boxes"
             app:key="i3"
             app:title="I3"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_boxes"
             app:key="i4"
             app:title="I4"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_boxes"
             app:key="i5"
             app:title="I5"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_key_round"
             app:key="header_protection_key"
             app:title="@string/amnezia_header_protection_key"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_frame"
             app:key="content_padding_addition"
             app:title="@string/amnezia_content_padding_addition"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_refresh_cw"
             app:key="rekey_after_time"
             app:title="@string/amnezia_rekey_after_time"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_timer"
             app:key="rekey_timeout"
             app:title="@string/amnezia_rekey_timeout"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_timer_off"
             app:key="reject_after_time"
             app:title="@string/amnezia_reject_after_time"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_heart_pulse"
             app:key="keepalive_timeout"
             app:title="@string/amnezia_keepalive_timeout"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/lucide_refresh_cw"
             app:key="max_handshake_attempts"
             app:title="@string/amnezia_max_handshake_attempts"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/lucide_shuffle"
             app:key="random_trailers"
             app:title="@string/amnezia_random_trailers" />
         <SwitchPreference
-            app:icon="@drawable/lucide_cookie"
             app:key="disable_cookies"
             app:title="@string/amnezia_disable_cookies" />
     </PreferenceCategory>
