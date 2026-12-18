@@ -2,13 +2,13 @@
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
     <PreferenceCategory app:title="@string/cag_route_profiles">
         <Preference
-            app:icon="@drawable/ic_maps_directions"
+            app:icon="@drawable/lucide_route"
             app:key="routeProfiles"
             app:persistent="false"
             app:summary="@string/route_profiles_sum"
             app:title="@string/route_profiles" />
         <Preference
-            app:icon="@drawable/ic_baseline_legend_toggle_24"
+            app:icon="@drawable/lucide_route"
             app:key="currentRouteProfile"
             app:persistent="false"
             app:title="@string/route_profile_current" />
@@ -18,26 +18,26 @@
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/domain_strategy_entries"
             app:entryValues="@array/domain_strategy_values"
-            app:icon="@drawable/ic_baseline_domain_24"
+            app:icon="@drawable/lucide_compass"
             app:key="outbound_domain_strategy"
             app:title="@string/outbound_domain_strategy"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/domain_strategy_entries"
             app:entryValues="@array/domain_strategy_values"
-            app:icon="@drawable/baseline_wrap_text_24"
+            app:icon="@drawable/lucide_compass"
             app:key="domain_strategy"
             app:title="@string/resolve_domain_strategy"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
             app:entries="@array/ruleset_mirror_entries"
             app:entryValues="@array/int_array_6"
-            app:icon="@drawable/ic_baseline_rule_folder_24"
+            app:icon="@drawable/lucide_cloud"
             app:key="ruleset_mirror"
             app:title="@string/ruleset_mirror"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/ic_baseline_block_24"
+            app:icon="@drawable/lucide_shield_ban"
             app:key="adblock_enable"
             app:summary="@string/adblock_enable_sum"
             app:title="@string/adblock_enable" />
@@ -45,11 +45,12 @@
 
     <PreferenceCategory app:title="@string/cag_remote_profiles">
         <SwitchPreference
-            app:icon="@drawable/ic_baseline_update_24"
+            app:icon="@drawable/lucide_refresh_cw"
             app:key="routeAutoUpdateEnabled"
             app:persistent="false"
             app:title="@string/route_auto_update" />
         <EditTextPreference
+            app:icon="@drawable/lucide_timer"
             app:key="routeAutoUpdateInterval"
             app:persistent="false"
             app:title="@string/auto_update_interval" />
@@ -58,7 +59,7 @@
     <PreferenceCategory app:title="@string/warp_settings">
         <io.nekohasekai.sagernet.ui.settings.WarpEntryPreference
             app:fragment="io.nekohasekai.sagernet.ui.settings.WarpSettingsFragment"
-            app:icon="@drawable/ic_file_cloud_queue"
+            app:icon="@drawable/lucide_cloud"
             app:key="settingsWarp"
             app:persistent="false"
             app:title="@string/exit_through" />

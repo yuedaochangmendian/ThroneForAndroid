@@ -4,16 +4,16 @@
         <io.nekohasekai.sagernet.matsuri.ui.MTUPreference
             app:entries="@array/mtu_select"
             app:entryValues="@array/mtu_select"
-            app:icon="@drawable/baseline_public_24"
+            app:icon="@drawable/lucide_ruler"
             app:key="vpn_mtu"
             app:title="@string/mtu" />
         <SwitchPreference
-            app:icon="@drawable/ic_image_looks_6"
+            app:icon="@drawable/lucide_globe"
             app:key="vpn_ipv6"
             app:summary="@string/vpn_ipv6_sum"
             app:title="@string/vpn_ipv6" />
         <SwitchPreference
-            app:icon="@drawable/ic_baseline_legend_toggle_24"
+            app:icon="@drawable/lucide_route"
             app:key="enable_tun_routing"
             app:summary="@string/enable_tun_routing_sum"
             app:title="@string/enable_tun_routing" />
@@ -21,22 +21,25 @@
 
     <PreferenceCategory app:title="@string/cag_private_range_bypass">
         <SwitchPreference
+            app:icon="@drawable/lucide_route_off"
             app:key="tunBypassPrivateRanges"
             app:persistent="false"
             app:summary="@string/bypass_private_ranges_sum"
             app:title="@string/bypass_private_ranges" />
         <io.nekohasekai.sagernet.ui.settings.StringListPreference
+            app:icon="@drawable/lucide_network"
             app:dialogMessage="@string/private_ranges_dialog_message"
             app:key="vpn_private_ranges"
             app:title="@string/private_ranges" />
         <Preference
+            app:icon="@drawable/lucide_rotate_ccw"
             app:key="tunRestoreRanges"
             app:title="@string/restore_default_ranges" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/apps">
         <SwitchPreference
-            app:icon="@drawable/ic_navigation_apps"
+            app:icon="@drawable/lucide_layout_grid"
             app:key="proxyApps"
             app:summary="@string/proxied_apps_summary"
             app:title="@string/proxied_apps" />
@@ -44,14 +47,17 @@
 
     <PreferenceCategory app:title="@string/cag_tun_address">
         <EditTextPreference
+            app:icon="@drawable/lucide_grid_3x3"
             app:key="vpn_tun_ipv4_cidr"
             app:title="@string/tun_ipv4_cidr"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
+            app:icon="@drawable/lucide_grid_3x3"
             app:key="vpn_tun_ipv6_cidr"
             app:title="@string/tun_ipv6_cidr"
             app:useSimpleSummaryProvider="true" />
         <Preference
+            app:icon="@drawable/lucide_rotate_ccw"
             app:key="tunRestoreAddresses"
             app:title="@string/restore_default_addresses" />
     </PreferenceCategory>

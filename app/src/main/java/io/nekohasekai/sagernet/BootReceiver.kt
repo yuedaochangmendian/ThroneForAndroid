@@ -7,7 +7,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.utils.PlatformNotifications
 
 class BootReceiver : BroadcastReceiver() {
     companion object {
@@ -31,22 +33,30 @@ class BootReceiver : BroadcastReceiver() {
             else -> Build.VERSION.SDK_INT < 24 || SagerNet.user.isUserUnlocked
         } && DataStore.selectedProxy > 0
 
-        if (doStart) SagerNet.startService()
+        if (doStart) startServiceFromReceiver(context, "boot")
+    }
+}
+
+private fun startServiceFromReceiver(context: Context, source: String) {
+    runCatching { SagerNet.startService() }.onFailure { error ->
+        Logs.w("$source: background service start failed", error)
+        PlatformNotifications.serviceStartBlocked(context)
     }
 }
 
 /**
  * Always enabled, unlike [BootReceiver]: MY_PACKAGE_REPLACED restarts the connection an in-app update interrupted
- * (resumeAfterUpdate, set before the install), or auto-connects when remember_enable is on.
+ * (resumeAfterUpdate, set before the install), auto-connects when remember_enable is on, or resumes a service the
+ * user still wanted running (serviceDesiredRunning).
  */
 class PackageReplacedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val resume = DataStore.resumeAfterUpdate
         if (resume != 0L) DataStore.resumeAfterUpdate = 0
-        val wanted = resume > 0 || DataStore.rememberEnable
+        val wanted = resume > 0 || DataStore.rememberEnable || DataStore.serviceDesiredRunning
         if (wanted && DataStore.selectedProxy > 0 && (Build.VERSION.SDK_INT < 24 || SagerNet.user.isUserUnlocked)) {
-            SagerNet.startService()
+            startServiceFromReceiver(context, "package-replaced")
         }
     }
 }

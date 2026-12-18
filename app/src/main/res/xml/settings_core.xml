@@ -4,7 +4,7 @@
         <io.nekohasekai.sagernet.matsuri.ui.LongClickListPreference
             app:entries="@array/log_level"
             app:entryValues="@array/log_level"
-            app:icon="@drawable/ic_baseline_bug_report_24"
+            app:icon="@drawable/lucide_bug"
             app:key="log_level"
             app:title="@string/log_level"
             app:useSimpleSummaryProvider="true" />
@@ -12,7 +12,7 @@
 
     <PreferenceCategory app:title="@string/cag_statistics">
         <SwitchPreference
-            app:icon="@drawable/ic_baseline_multiline_chart_24"
+            app:icon="@drawable/lucide_chart_line"
             app:key="enable_stats"
             app:summary="@string/enable_stats_sum"
             app:title="@string/enable_stats" />
@@ -20,36 +20,41 @@
 
     <PreferenceCategory app:title="@string/cag_clash_api">
         <SwitchPreference
-            app:icon="@drawable/baseline_construction_24"
+            app:icon="@drawable/lucide_webhook"
             app:key="coreClashApiEnabled"
             app:persistent="false"
             app:summary="@string/enable_clash_api_summary"
             app:title="@string/enable_clash_api" />
         <EditTextPreference
+            app:icon="@drawable/lucide_plug"
             app:key="coreClashApiPort"
             app:persistent="false"
             app:title="@string/listen_port" />
         <EditTextPreference
+            app:icon="@drawable/lucide_server"
             app:key="core_box_clash_listen_addr"
             app:title="@string/listen_address"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
+            app:icon="@drawable/lucide_key_round"
             app:key="core_box_clash_api_secret"
             app:title="@string/clash_api_secret" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/cag_api_dashboard">
         <SwitchPreference
-            app:icon="@drawable/ic_baseline_transform_24"
+            app:icon="@drawable/lucide_layout_dashboard"
             app:key="coreApiDashboardEnabled"
             app:persistent="false"
             app:summary="@string/api_dashboard_enable_sum"
             app:title="@string/api_dashboard_enable" />
         <EditTextPreference
+            app:icon="@drawable/lucide_plug"
             app:key="coreApiDashboardPort"
             app:persistent="false"
             app:title="@string/listen_port" />
         <EditTextPreference
+            app:icon="@drawable/lucide_key_round"
             app:dialogMessage="@string/api_dashboard_secret_hint"
             app:key="core_box_api_secret"
             app:title="@string/clash_api_secret" />
@@ -57,34 +62,38 @@
 
     <PreferenceCategory app:title="@string/cag_security">
         <SwitchPreference
-            app:icon="@drawable/ic_action_lock_open"
+            app:icon="@drawable/lucide_shield_exclamation_point"
             app:key="skip_cert"
             app:summary="@string/skip_cert_sum"
             app:title="@string/global_allow_insecure" />
         <SwitchPreference
-            app:icon="@drawable/ic_baseline_security_24"
+            app:icon="@drawable/lucide_certificate"
             app:key="use_mozilla_certs"
             app:title="@string/use_mozilla_certs" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/cag_ntp">
         <SwitchPreference
-            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:icon="@drawable/lucide_clock"
             app:key="enable_ntp"
             app:summary="@string/enable_ntp_sum"
             app:title="@string/enable_ntp" />
         <EditTextPreference
+            app:icon="@drawable/lucide_server"
             app:key="ntp_server_address"
             app:title="@string/ntp_server_address"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
+            app:icon="@drawable/lucide_plug"
             app:key="ntp_server_port"
             app:title="@string/ntp_server_port" />
         <EditTextPreference
+            app:icon="@drawable/lucide_timer"
             app:dialogMessage="@string/duration_dialog_message"
             app:key="ntp_interval"
             app:title="@string/ntp_interval" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
+            app:icon="@drawable/lucide_log_out"
             app:entries="@array/ntp_outbound_values"
             app:entryValues="@array/ntp_outbound_values"
             app:key="ntp_outbound"

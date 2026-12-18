@@ -11,11 +11,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.preference.PreferenceDataStore
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -41,6 +43,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.outbound.config.DnsServers
 import io.nekohasekai.sagernet.outbound.json.JsonInput
+import io.nekohasekai.sagernet.utils.BatteryOptimizations
 import io.nekohasekai.sagernet.R
 
 @Composable
@@ -550,5 +553,41 @@ internal fun CouiTextInputDialog(
             ),
             onDismissRequest = onDismiss,
         )
+    }
+}
+
+private val SYSTEM_STATUS_KEYS = setOf("batteryOptimization", "backgroundRestrictions", "notificationPermission")
+
+/**
+ * Live summary for the background/permission action rows. [refreshKey] is bumped when the page resumes,
+ * because the user changes these in system settings while the app is in the background.
+ */
+@Composable
+internal fun settingStatusSummary(key: String?, refreshKey: Int): String? {
+    if (key !in SYSTEM_STATUS_KEYS) return null
+    val context = LocalContext.current
+    val status = remember(key, refreshKey) {
+        when (key) {
+            "batteryOptimization" -> BatteryOptimizations.state(context).name
+            "backgroundRestrictions" -> BatteryOptimizations.isBackgroundRestricted(context).toString()
+            "notificationPermission" -> NotificationManagerCompat.from(context).areNotificationsEnabled().toString()
+            else -> null
+        }
+    }
+    return when (key) {
+        "batteryOptimization" -> when (status) {
+            BatteryOptimizations.State.UNRESTRICTED.name -> stringResource(R.string.battery_state_unrestricted)
+            BatteryOptimizations.State.RESTRICTED.name -> stringResource(R.string.battery_state_restricted)
+            else -> stringResource(R.string.battery_state_optimized)
+        }
+        "backgroundRestrictions" ->
+            // The row opens the OEM auto-start/background page, which Android has no API to query. Only surface
+            // the Android "Restricted" state when it is actually set; otherwise keep the XML OEM explanation.
+            if (status == "true") stringResource(R.string.battery_state_restricted)
+            else null
+        "notificationPermission" ->
+            if (status == "true") stringResource(R.string.notification_state_enabled)
+            else stringResource(R.string.notification_state_disabled)
+        else -> null
     }
 }

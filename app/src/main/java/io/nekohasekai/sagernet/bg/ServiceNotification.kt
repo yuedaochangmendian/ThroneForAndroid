@@ -6,12 +6,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
+import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
 import android.os.Build
 import android.text.format.Formatter
-import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import io.nekohasekai.sagernet.Action
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
@@ -21,21 +21,24 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileOrder
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.getColorAttr
+import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.utils.Theme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.yield
 
 /**
- * User can customize visibility of notification since Android 8.
+ * User can customize visibility of the connection notification since Android 8.
  * The default visibility:
  *
- * Android 8.x: always visible due to system limitations
- * VPN:         always invisible because of VPN notification/icon
+ * Android 8.x: service-vpn-visible is LOW so the connection status and actions stay reachable
+ * VPN:         uses service-vpn-visible (low importance); Android still shows its own VPN indicator
  * Other:       always visible
  *
  * See also: https://github.com/aosp-mirror/platform_frameworks_base/commit/070d142993403cc2c42eca808ff3fafcee220ac4
@@ -46,16 +49,19 @@ class ServiceNotification(
 ) : BroadcastReceiver() {
     companion object {
         const val notificationId = 1
-        val flags =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
-
-        // notificationActions entries; the template shows at most three buttons, in this order.
         const val MAX_ACTIONS = 3
         const val ACTION_STOP = "stop"
         const val ACTION_PREVIOUS = "previous"
         const val ACTION_NEXT = "next"
         const val ACTION_SWITCH = "switch"
         const val ACTION_RESET = "reset"
+
+        /** Visible LOW-importance VPN channel (the old service-vpn channel was MIN and immutable). */
+        const val CHANNEL_VPN = "service-vpn-visible"
+
+        val flags =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+
         val DEFAULT_ACTIONS = listOf(ACTION_STOP, ACTION_NEXT, ACTION_SWITCH)
         private val ACTION_ORDER = listOf(ACTION_STOP, ACTION_PREVIOUS, ACTION_NEXT, ACTION_SWITCH, ACTION_RESET)
 
@@ -191,9 +197,11 @@ class ServiceNotification(
         .setTicker(service.getString(R.string.forward_success))
         .setContentTitle(title)
         .setOnlyAlertOnce(true)
+        .setOngoing(true)
         .setContentIntent(SagerNet.configureIntent(service))
         .setSmallIcon(R.drawable.ic_throne_tile)
         .setCategory(NotificationCompat.CATEGORY_SERVICE)
+        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         .setPriority(if (visible) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MIN)
 
     private val buildLock = Mutex()
@@ -207,13 +215,33 @@ class ServiceNotification(
         Theme.apply(service)
         builder.color = service.getColorAttr(R.attr.colorPrimary)
 
-        service.registerReceiver(this, IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_SCREEN_OFF)
-        })
+        ContextCompat.registerReceiver(
+            service as Context,
+            this,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_USER_PRESENT)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         runOnMainDispatcher {
             updateActions()
-            show()
+            val failure = show()
+            if (failure != null) {
+                // Let startProxy finish creating the connecting job before the failure stops it; otherwise
+                // an immediate main-dispatcher coroutine would run failRunner reentrantly inside createNotification.
+                yield()
+                // Ignore a failure from an old notification that was already destroyed/replaced. A replacement
+                // notification created during State.Stopping is still current, so failRunner's stopRunner cancels
+                // the pending in-place start instead of leaving a never-foregrounded notification to be reused.
+                if (!closed && service.data.notification === this@ServiceNotification) {
+                    val context = service as Context
+                    service.failRunner(
+                        context.getString(R.string.service_failed) + " " + failure.readableMessage
+                    )
+                }
+            }
         }
     }
 
@@ -281,31 +309,39 @@ class ServiceNotification(
         ).setShowsUserInterface(false).build()
 
     override fun onReceive(context: Context, intent: Intent) {
-        val on = intent.action == Intent.ACTION_SCREEN_ON
+        val on = intent.action == Intent.ACTION_SCREEN_ON || intent.action == Intent.ACTION_USER_PRESENT
         screenOn.value = on
         listenPostSpeed = on
+        if (on) rePromote()
     }
 
+    /** Re-asserts the foreground notification after screen-on/unlock in case an OEM demoted it in the background. */
+    private fun rePromote() {
+        if (closed) return
+        runOnMainDispatcher {
+            if (closed) return@runOnMainDispatcher
+            show()?.let { Logs.w("startForeground re-promote failed", it) }
+        }
+    }
 
-    private suspend fun show() =
+    /** Returns the exception when the service could not enter the foreground, or null on success. */
+    private suspend fun show(): Throwable? =
         useBuilder {
-            if (closed) return@useBuilder
+            if (closed) return@useBuilder null
             try {
                 if (Build.VERSION.SDK_INT >= 34) {
                     (service as Service).startForeground(
                         notificationId,
                         it.build(),
-                        FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
+                        FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                     )
                 } else {
                     (service as Service).startForeground(notificationId, it.build())
                 }
+                null
             } catch (e: Exception) {
-                Toast.makeText(
-                    SagerNet.application,
-                    "startForeground: $e",
-                    Toast.LENGTH_LONG
-                ).show()
+                Logs.w("startForeground failed", e)
+                e
             }
         }
 

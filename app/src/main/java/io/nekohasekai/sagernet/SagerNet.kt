@@ -21,6 +21,7 @@ import androidx.core.content.getSystemService
 import io.nekohasekai.sagernet.appwidget.Widgets
 import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.bg.SagerConnection
+import io.nekohasekai.sagernet.bg.ServiceNotification
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsMapper
 import io.nekohasekai.sagernet.group.RemoteRouteUpdater
@@ -192,11 +193,15 @@ class SagerNet : Application(),
                 notification.createNotificationChannels(
                     listOf(
                         NotificationChannel(
+                            ServiceNotification.CHANNEL_VPN,
+                            application.getText(R.string.service_vpn),
+                            NotificationManager.IMPORTANCE_LOW
+                        ),
+                        NotificationChannel(
                             "service-vpn",
                             application.getText(R.string.service_vpn),
-                            if (Build.VERSION.SDK_INT >= 28) NotificationManager.IMPORTANCE_MIN
-                            else NotificationManager.IMPORTANCE_LOW
-                        ),   // #1355
+                            NotificationManager.IMPORTANCE_MIN
+                        ),
                         NotificationChannel(
                             "service-proxy",
                             application.getText(R.string.service_proxy),
@@ -229,8 +234,10 @@ class SagerNet : Application(),
         fun refreshNotification() =
             application.sendBroadcast(Intent(Action.REFRESH_NOTIFICATION).setPackage(application.packageName))
 
-        fun stopService() =
+        fun stopService() {
+            DataStore.serviceDesiredRunning = false
             application.sendBroadcast(Intent(Action.CLOSE).setPackage(application.packageName))
+        }
 
         fun killSwitchOff() =
             application.sendBroadcast(Intent(Action.KILL_SWITCH_OFF).setPackage(application.packageName))

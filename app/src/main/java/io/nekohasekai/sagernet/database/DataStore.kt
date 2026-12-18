@@ -62,6 +62,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     /** The generated HWID used when ANDROID_ID is unavailable. */
     var hwidFallback by configurationStore.string(Key.HWID_FALLBACK)
     var wifiPermissionAsked by configurationStore.boolean(Key.WIFI_PERMISSION_ASKED)
+    /** The user-facing desired state, used to recover after a system process kill without resurrecting a stop. */
+    var serviceDesiredRunning by configurationStore.boolean(Key.SERVICE_DESIRED_RUNNING)
     /** Why the last start failed, until the next start or until the user dismisses it. */
     var serviceError by configurationStore.string(Key.SERVICE_ERROR)
     /** [serviceError] asks for a working Direct DNS, so it offers the DNS settings instead of the logs. */

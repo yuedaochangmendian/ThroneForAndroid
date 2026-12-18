@@ -1,13 +1,13 @@
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <EditTextPreference
-        app:icon="@drawable/ic_social_emoji_symbols"
+        app:icon="@drawable/lucide_tag"
         app:key="name"
         app:title="@string/profile_name"
         app:useSimpleSummaryProvider="true" />
 
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/ic_baseline_update_24"
+            app:icon="@drawable/lucide_badge_info"
             app:key="protocol_version"
             app:title="@string/protocol_version"
             app:entries="@array/hysteria_version"
@@ -18,33 +18,33 @@
     <PreferenceCategory
         app:title="@string/proxy_cat">
         <EditTextPreference
-            app:icon="@drawable/ic_hardware_router"
+            app:icon="@drawable/lucide_server"
             app:key="server"
             app:title="@string/server_address"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_maps_directions_boat"
+            app:icon="@drawable/lucide_plug"
             app:key="serverPort"
             app:title="@string/server_port"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_maps_directions_boat"
+            app:icon="@drawable/lucide_plug"
             app:key="server_ports"
             app:title="@string/hysteria_server_ports"
             app:dialogMessage="@string/port_ranges_hint"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:icon="@drawable/lucide_timer"
             app:key="hop_interval"
             app:title="@string/hop_interval"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:icon="@drawable/lucide_timer"
             app:key="hop_interval_max"
             app:title="@string/hysteria_hop_interval_max"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/ic_baseline_compare_arrows_24"
+            app:icon="@drawable/lucide_layers"
             app:key="auth_type"
             app:title="@string/hysteria_auth_type"
             app:entries="@array/hysteria_auth_type_entry"
@@ -52,17 +52,17 @@
             app:defaultValue=""
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_settings_password"
+            app:icon="@drawable/lucide_key_round"
             app:key="auth"
             app:title="@string/hysteria_auth_payload"
             app:dialogLayout="@layout/layout_password_dialog" />
         <EditTextPreference
-            app:icon="@drawable/ic_settings_password"
+            app:icon="@drawable/lucide_key_round"
             app:key="password"
             app:title="@string/password"
             app:dialogLayout="@layout/layout_password_dialog" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/ic_baseline_texture_24"
+            app:icon="@drawable/lucide_shuffle"
             app:key="obfs_type"
             app:title="@string/hysteria_obfs_type"
             app:entries="@array/hysteria_obfs_type_entry"
@@ -70,36 +70,36 @@
             app:defaultValue=""
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_texture_24"
+            app:icon="@drawable/lucide_key_round"
             app:key="obfs"
             app:title="@string/hysteria_obfs"
             app:dialogLayout="@layout/layout_password_dialog" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_upload_24"
+            app:icon="@drawable/lucide_arrow_up"
             app:key="up_mbps"
             app:title="@string/hysteria_upload_mbps"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_download_24"
+            app:icon="@drawable/lucide_arrow_down"
             app:key="down_mbps"
             app:title="@string/hysteria_download_mbps"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_tune_24"
+            app:icon="@drawable/lucide_ruler"
             app:key="min_packet_size"
             app:title="@string/hysteria_min_packet_size"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_tune_24"
+            app:icon="@drawable/lucide_ruler"
             app:key="max_packet_size"
             app:title="@string/hysteria_max_packet_size"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/ic_baseline_speed_24"
+            app:icon="@drawable/lucide_chart_line"
             app:key="bbr_profile"
             app:title="@string/hysteria_bbr_profile"
             app:entries="@array/hysteria_bbr_profile_entry"
@@ -107,7 +107,7 @@
             app:defaultValue=""
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/ic_action_settings"
+            app:icon="@drawable/lucide_bird"
             app:key="disable_chrome_parrot"
             app:title="@string/hysteria_disable_chrome_parrot" />
     </PreferenceCategory>
@@ -116,32 +116,32 @@
         app:key="hysteriaRealmCategory"
         app:title="@string/hysteria_realm">
         <SwitchPreference
-            app:icon="@drawable/ic_baseline_nat_24"
+            app:icon="@drawable/lucide_network"
             app:key="realm_enabled"
             app:title="@string/hysteria_realm_enabled" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_link_24"
+            app:icon="@drawable/lucide_link"
             app:key="realm_server_url"
             app:title="@string/hysteria_realm_server_url"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_settings_password"
+            app:icon="@drawable/lucide_key_round"
             app:key="realm_token"
             app:title="@string/hysteria_realm_token"
             app:dialogLayout="@layout/layout_password_dialog" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_texture_24"
+            app:icon="@drawable/lucide_hash"
             app:key="realm_id"
             app:title="@string/hysteria_realm_id"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_hardware_router"
+            app:icon="@drawable/lucide_server"
             app:key="realm_stun_servers"
             app:title="@string/hysteria_realm_stun_servers"
             app:dialogMessage="@string/one_per_line"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/ic_baseline_domain_24"
+            app:icon="@drawable/lucide_network"
             app:key="realm_ip_version"
             app:title="@string/hysteria_realm_ip_version"
             app:entries="@array/realm_ip_version_entry"
@@ -149,16 +149,16 @@
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/ic_maps_directions_boat"
+            app:icon="@drawable/lucide_plug"
             app:key="realm_port_mapping"
             app:title="@string/hysteria_realm_port_mapping" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:icon="@drawable/lucide_timer"
             app:key="realm_port_mapping_timeout"
             app:title="@string/hysteria_realm_port_mapping_timeout"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:icon="@drawable/lucide_hourglass"
             app:key="realm_port_mapping_lifetime"
             app:title="@string/hysteria_realm_port_mapping_lifetime"
             app:useSimpleSummaryProvider="true" />
@@ -168,45 +168,45 @@
         app:key="tlsCategory"
         app:title="@string/security_settings">
         <EditTextPreference
-            app:icon="@drawable/ic_action_copyright"
+            app:icon="@drawable/lucide_globe_lock"
             app:key="tls.server_name"
             app:title="@string/sni"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/ic_baseline_fingerprint_24"
+            app:icon="@drawable/lucide_eye_off"
             app:key="tls.disable_sni"
             app:title="@string/tuic_disable_sni" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_legend_toggle_24"
+            app:icon="@drawable/lucide_list"
             app:key="tls.alpn"
             app:title="@string/alpn"
             app:dialogMessage="@string/one_per_line"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/ic_notification_enhanced_encryption"
+            app:icon="@drawable/lucide_shield_exclamation_point"
             app:key="tls.insecure"
             app:title="@string/allow_insecure"
             app:summary="@string/allow_insecure_sum" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_vpn_key_24"
+            app:icon="@drawable/lucide_file_badge"
             app:key="tls.certificate"
             app:title="@string/certificates"
             app:dialogMessage="@string/certificate_pem_hint"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_push_pin_24"
+            app:icon="@drawable/lucide_hash"
             app:key="tls.certificate_sha256"
             app:title="@string/certificate_sha256"
             app:dialogMessage="@string/certificate_sha256_hint"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_push_pin_24"
+            app:icon="@drawable/lucide_hash"
             app:key="tls.certificate_public_key_sha256"
             app:title="@string/certificate_public_key_sha256"
             app:dialogMessage="@string/one_per_line"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/ic_baseline_shuffle_24"
+            app:icon="@drawable/lucide_scissors"
             app:key="tls.fragment"
             app:title="@string/tls_fragment"
             app:entries="@array/tri_state_entry"
@@ -214,16 +214,16 @@
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:icon="@drawable/lucide_timer"
             app:key="tls.fragment_fallback_delay"
             app:title="@string/tls_fragment_fallback_delay"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/ic_baseline_shuffle_24"
+            app:icon="@drawable/lucide_scissors"
             app:key="tls.record_fragment"
             app:title="@string/tls_record_fragment" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/ic_baseline_tune_24"
+            app:icon="@drawable/lucide_wrench"
             app:key="tls.tls_tricks"
             app:title="@string/tls_tricks"
             app:entries="@array/tri_state_entry"
@@ -236,17 +236,17 @@
         app:key="tlsEchCategory"
         app:title="@string/ech_settings">
         <SwitchPreference
-            app:icon="@drawable/ic_baseline_security_24"
+            app:icon="@drawable/lucide_shield_check"
             app:key="tls.ech.enabled"
             app:title="@string/enable_ech" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_nfc_24"
+            app:icon="@drawable/lucide_file_cog"
             app:key="tls.ech.config"
             app:title="@string/ech_config"
             app:dialogMessage="@string/one_per_line"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_domain_24"
+            app:icon="@drawable/lucide_search"
             app:key="tls.ech.queryTarget"
             app:title="@string/ech_query_server_name"
             app:dialogMessage="@string/ech_query_target_hint"
@@ -258,39 +258,39 @@
         app:summary="@string/preset_quic_note"
         app:title="@string/quic_settings">
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:icon="@drawable/lucide_hourglass"
             app:key="quic.idle_timeout"
             app:title="@string/quic_idle_timeout"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:icon="@drawable/lucide_heart_pulse"
             app:key="quic.keep_alive_period"
             app:title="@string/quic_keep_alive_period"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_texture_24"
+            app:icon="@drawable/lucide_arrow_left_right"
             app:key="quic.stream_receive_window"
             app:title="@string/hysteria_stream_receive_window"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_transform_24"
+            app:icon="@drawable/lucide_arrow_left_right"
             app:key="quic.connection_receive_window"
             app:title="@string/hysteria_connection_receive_window"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_low_priority_24"
+            app:icon="@drawable/lucide_git_branch"
             app:key="quic.max_concurrent_streams"
             app:title="@string/quic_max_concurrent_streams"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_tune_24"
+            app:icon="@drawable/lucide_ruler"
             app:key="quic.initial_packet_size"
             app:title="@string/quic_initial_packet_size"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/ic_baseline_multiple_stop_24"
+            app:icon="@drawable/lucide_ban"
             app:key="quic.disable_path_mtu_discovery"
             app:title="@string/hysteria_disable_mtu_discovery"
             app:entries="@array/tri_state_entry"
@@ -298,7 +298,7 @@
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/baseline_send_24"
+            app:icon="@drawable/lucide_send"
             app:key="dial.quic_opener"
             app:title="@string/dial_quic_opener"
             app:summary="@string/dial_quic_opener_sum" />

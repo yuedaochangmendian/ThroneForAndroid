@@ -7,19 +7,24 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
-import io.github.suqi8.coui.kmp.preference.SlideSelectPreference
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.theme.DarkStyle
@@ -31,6 +36,8 @@ import io.nekohasekai.sagernet.coui.state.SettingValues
 import io.nekohasekai.sagernet.coui.ui.CouiPage
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
 import io.nekohasekai.sagernet.coui.ui.SettingMultiRow
+import io.nekohasekai.sagernet.coui.ui.settingStartAction
+import io.nekohasekai.sagernet.coui.ui.settingStatusSummary
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.utils.AppLocale
@@ -77,6 +84,15 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             .filter { it.rows.isNotEmpty() }
     }
     val languageIndex = languageValues.indexOf(DataStore.appLanguage).coerceAtLeast(0)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var statusRefresh by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) statusRefresh++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     CouiPage(
         title = stringResource(R.string.settings_appearance),
@@ -89,24 +105,23 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
                     item(key = "night") {
-                        // Four modes cycle in place — the official slide-select row.
-                        SlideSelectPreference(
+                        OverlayDropdownPreference(
                             title = stringResource(R.string.night_mode),
-                            selectionText = nightOptions.getOrElse(night.coerceIn(0, 3)) { "" },
-                            summary = stringResource(R.string.coui_tab_cycle_hint),
-                            onClick = { CouiAppearance.setNight((night + 1) % nightOptions.size) },
+                            items = nightOptions,
+                            selectedIndex = night.coerceIn(0, nightOptions.lastIndex),
+                            onSelectedIndexChange = { index -> CouiAppearance.setNight(index) },
                         )
                     }
                     if (systemDarkStyle != null) {
                         item(key = "dark-style") {
-                            SlideSelectPreference(
+                            OverlayDropdownPreference(
                                 title = stringResource(R.string.coui_dark_style),
-                                selectionText = darkStyleLabels.getOrElse(darkStyleIndex) { "" },
-                                summary = stringResource(R.string.coui_tab_cycle_hint),
-                                onClick = {
-                                    CouiAppearance.setDarkStyle(
-                                        darkStyleOptions[(darkStyleIndex + 1) % darkStyleOptions.size]
-                                    )
+                                items = darkStyleLabels,
+                                selectedIndex = darkStyleIndex,
+                                onSelectedIndexChange = { index ->
+                                    if (index in darkStyleOptions.indices) {
+                                        CouiAppearance.setDarkStyle(darkStyleOptions[index])
+                                    }
                                 },
                             )
                         }
@@ -153,7 +168,7 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     CardListGroup {
                         section.rows.forEachIndexed { ri, row ->
                             item(key = "extra-$si-$ri-${row.key}") {
-                                AppearanceRow(row, revision) { openNotificationSettings(context) }
+                                AppearanceRow(row, revision, statusRefresh) { openNotificationSettings(context) }
                             }
                         }
                     }
@@ -169,7 +184,8 @@ private val APPEARANCE_KEYS = setOf(
 )
 
 @Composable
-private fun AppearanceRow(row: SettingRow, revision: Long, onPermission: () -> Unit) {
+private fun AppearanceRow(row: SettingRow, revision: Long, statusRefresh: Int, onPermission: () -> Unit) {
+    val startAction = settingStartAction(row)
     when (row.kind) {
         SettingRow.Kind.SWITCH -> {
             val checked = remember(revision, row.key) {
@@ -180,10 +196,16 @@ private fun AppearanceRow(row: SettingRow, revision: Long, onPermission: () -> U
                 onCheckedChange = { row.key?.let { key -> SettingValues.setBool(key, it) } },
                 title = row.title,
                 summary = row.summary,
+                startAction = startAction,
             )
         }
         SettingRow.Kind.MULTI -> SettingMultiRow(row = row, enabled = true, revision = revision)
-        else -> BasicComponent(title = row.title, summary = row.summary, onClick = onPermission)
+        else -> BasicComponent(
+            title = row.title,
+            summary = settingStatusSummary(row.key, statusRefresh) ?: row.summary,
+            startAction = startAction,
+            onClick = onPermission,
+        )
     }
 }
 

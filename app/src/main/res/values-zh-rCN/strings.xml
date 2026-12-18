@@ -36,7 +36,7 @@
     <string name="metered">按流量计费</string>
     <string name="metered_summary">让系统认为此 VPN 按流量计费</string>
     <string name="allow_bypass">允许应用绕过 VPN</string>
-    <string name="allow_bypass_summary">请求绕过的应用可直接连接而不经过 VPN，例如 Google 推送通知（FCM）</string>
+    <string name="allow_bypass_summary">请求绕过的应用可直连而不经 VPN，如 Google FCM。</string>
     <string name="menu_route">路由</string>
     <string name="proxied_apps">分应用代理</string>
     <string name="proxied_apps_summary">代理被勾选应用的流量</string>
@@ -98,7 +98,7 @@
     <string name="mux_min_streams">最小流数</string>
     <string name="mux_mode">模式</string>
     <string name="mux_brutal">TCP Brutal 拥塞控制算法</string>
-    <string name="mux_brutal_sum">按下方速度使用 TCP Brutal 拥塞控制；服务器必须支持。此时所有流共用一个连接，因此模式设置会被忽略。</string>
+    <string name="mux_brutal_sum">按下方速率使用 TCP Brutal（需服务器支持），模式被忽略。</string>
     <string name="mux_brutal_up_mbps">上传带宽 (Mbps)</string>
     <string name="mux_brutal_down_mbps">下载带宽 (Mbps)</string>
     <string name="http_path">HTTP 路径</string>
@@ -129,7 +129,7 @@
     <string name="follow_system">跟随系统</string>
     <string name="security_settings">TLS 安全设置</string>
     <string name="allow_insecure">允许不安全的连接</string>
-    <string name="allow_insecure_sum">禁用证书检查. 启用后该配置安全性相当于明文</string>
+    <string name="allow_insecure_sum">禁用证书检查，安全性相当于明文。</string>
     <string name="lines">%d 行</string>
     <string name="unavailable">不可用</string>
     <string name="clear_traffic_statistics">清空流量统计数据</string>
@@ -148,7 +148,7 @@
     <string name="remote_dns">远程 DNS</string>
     <string name="direct_dns">直连 DNS</string>
     <string name="enable_dns_routing">启用 DNS 路由</string>
-    <string name="dns_routing_message">使用直连 DNS 解析绕过路由中的 domains. 注意潜在的 DNS 泄漏</string>
+    <string name="dns_routing_message">绕过路由的 domains 用直连 DNS，注意 DNS 泄漏。</string>
     <string name="enable_fakedns">启用 FakeDNS</string>
     <string name="fakedns_message">可能导致其他应用程序在代理停止后需要重新启动以重新连接到网络</string>
     <string name="apps">应用</string>
@@ -387,7 +387,7 @@
     <string name="dns_optimistic_sum">在后台刷新期间继续返回已过期的答案</string>
     <string name="dns_optimistic_timeout">乐观超时</string>
     <string name="dns_persist_cache">保存缓存到文件</string>
-    <string name="dns_persist_cache_sum">重启后保留缓存的应答（开启 FakeIP 时，FakeIP 映射始终保留）</string>
+    <string name="dns_persist_cache_sum">重启后保留 DNS 缓存（FakeIP 映射始终保留）。</string>
     <string name="dns_predefined_enable">预定义应答</string>
     <string name="dns_predefined_rules">预定义应答条目</string>
     <string name="dns_predefined_rules_dialog_message">每行一条，hosts 文件语法：地址 名称…\n示例：10.0.0.5 nas.lan files.lan\n只列出一种地址族的名称，对另一种返回 NXDOMAIN。</string>
@@ -439,7 +439,7 @@
     <string name="grp_imported_count">已导入 %1$d 个配置</string>
     <string name="grp_keep_default_state">保持默认（%1$s）</string>
     <string name="grp_keep_working">保留可用配置</string>
-    <string name="grp_keep_working_tip">当订阅不再列出上次测试成功的配置时，仍保留它们。</string>
+    <string name="grp_keep_working_tip">订阅移除上次测试成功的配置时仍保留它们。</string>
     <string name="grp_landing_proxy">落地代理</string>
     <string name="grp_last_update">上次更新：%1$s</string>
     <string name="grp_missing_profile">缺失的配置（#%1$d）</string>
@@ -470,7 +470,7 @@
     <string name="grp_settings_user_agent">UserAgent</string>
     <string name="grp_skip_auto_update">跳过自动更新</string>
     <string name="grp_import_sub_route">使用订阅提供的路由配置</string>
-    <string name="grp_import_sub_route_tip">将订阅的 Happ 路由保存为此分组的路由配置，忽略其 DNS</string>
+    <string name="grp_import_sub_route_tip">采用订阅的 Happ 路由作为本组路由，忽略其 DNS。</string>
     <string name="grp_sort_by_latency">按延迟排序</string>
     <string name="grp_sub_auto_update">订阅自动更新</string>
     <string name="grp_sub_auto_update_interval">间隔（分钟，小于 30 无效）</string>
@@ -487,7 +487,7 @@
     <string name="grp_url_detected">已检测到 URL</string>
     <string name="grp_url_test">运行 URL 测试</string>
     <string name="grp_url_test_only">仅在开启「运行 URL 测试」时</string>
-    <string name="grp_url_test_tip">更新完成后测试分组的配置，排在已在运行的测试之后。</string>
+    <string name="grp_url_test_tip">更新后测试分组配置，排在已在运行的测试之后。</string>
     <string name="grp_user_agent">UserAgent</string>
     <string name="grp_user_agent_tip">留空则使用「设置 › 订阅」中的 UserAgent。</string>
     <string name="headers_hint">一行请求头名称，下一行是其值</string>
@@ -560,7 +560,7 @@
     <string name="preset_fragment_default_on_sum">分片设置保持「保持默认」的分片配置</string>
     <string name="preset_fragment_size_message">仅自定义实现：每个 ClientHello 分片的字节数，范围最小-最大（如 10-100）。</string>
     <string name="preset_fragment_sleep_message">仅自定义实现：分片批次之间的休眠毫秒数，范围最小-最大（如 2-5）。</string>
-    <string name="preset_h2_quic_note">由字段留空的 Hysteria、Hysteria2、TUIC 与 MASQUE 配置使用。留空保持核心默认值。</string>
+    <string name="preset_h2_quic_note">用于 Hysteria2/TUIC/MASQUE 留空字段；空值用默认。</string>
     <string name="preset_mux_default_on_sum">多路复用设置保持「保持默认」的多路复用配置</string>
     <string name="preset_pmtud_default_on_sum">设置保持「保持默认」的配置</string>
     <string name="preset_quic_note">留空字段回退到「设置 › 预设」中的全局值</string>
@@ -913,7 +913,7 @@
     <string name="vpn_ipv6">Tun IPv6</string>
     <string name="vpn_ipv6_sum">为 tun 分配 IPv6 地址并将 IPv6 路由经其转发</string>
     <string name="kill_switch">急停开关</string>
-    <string name="kill_switch_summary">在 VPN 模式下阻止 Throne 之外的所有流量，即使没有运行任何配置</string>
+    <string name="kill_switch_summary">VPN 模式下阻止 Throne 之外全部流量，即使未运行配置。</string>
     <string name="kill_switch_blocking">急停开关正在拦截流量</string>
     <string name="kill_switch_disable">禁用急停开关</string>
     <string name="kill_switch_blocks_request">没有配置运行时，急停开关会阻止这个请求。</string>
@@ -1012,7 +1012,7 @@
     <string name="certificate_sha256_hint">服务器完整证书的 SHA-256（base64 编码），每行一个（分享链接中的 pcs）。匹配成功即可代替 CA 验证，因此自签名证书也能使用。不能与自定义证书同时使用。</string>
     <string name="cag_api_dashboard">sing-box API / 仪表板</string>
     <string name="api_dashboard_enable">启用 sing-box API</string>
-    <string name="api_dashboard_enable_sum">仅限本地回环。为侧边菜单中的 sing-box 仪表板提供服务，可查看实时流量、连接与日志。</string>
+    <string name="api_dashboard_enable_sum">仅本机回环监听，为侧栏 sing-box 仪表板提供服务。</string>
     <string name="api_dashboard_secret_hint">留空则生成新的随机密钥。应用内的仪表板会自动获取。</string>
     <string name="dashboard_retry">重试</string>
     <string name="dashboard_loading">正在加载仪表板…</string>
@@ -1032,14 +1032,14 @@
     <string name="route_rule_network_type_ethernet">Ethernet</string>
     <string name="route_rule_network_type_other">其他</string>
     <string name="route_rule_network_is_expensive">按流量计费网络</string>
-    <string name="route_rule_network_is_expensive_sum">仅在当前网络按流量计费时匹配，如移动数据或标记为按流量计费的 Wi-Fi</string>
+    <string name="route_rule_network_is_expensive_sum">仅当前网络按流量计费时匹配（移动数据或计费 Wi-Fi）。</string>
     <string name="route_rule_package_name_regex">包名正则</string>
     <string name="route_rule_package_name_regex_hint">包名匹配其中任一项的应用也视为已列入「应用」。每行一个正则表达式（Go RE2 语法），如 ^com\\.google\\.</string>
     <string name="backup_warn_unsupported_rules">已跳过 %1$d 条路由规则，因为它们使用了本应用不支持的字段（%2$s）。</string>
     <string name="dns_in_port">DNS 服务器端口</string>
     <string name="dns_in_port_dialog_message">供本机使用的 DNS 服务器监听此回环端口。若该端口已被另一个 Android 用户或其他应用占用，请另选一个。</string>
     <string name="append_http_proxy">为 VPN 附加 HTTP 代理</string>
-    <string name="append_http_proxy_sum">遵循系统代理的应用和浏览器会将流量直接发送到本地代理端口，而不经过 VPN 接口</string>
+    <string name="append_http_proxy_sum">遵循系统代理的应用会直连本地代理端口，不走 VPN。</string>
     <string name="rule_set_deferred_failed">无法下载规则集：%s</string>
     <string name="grp_filter">过滤</string>
     <string name="grp_filter_include">仅保留名称匹配项</string>
@@ -1459,7 +1459,7 @@
     <string name="validation_dns_server_item">第 %1$s 个服务器（\"%2$s\"）：%3$s</string>
     <string name="dns_server_list_race">同时查询，采用最快的应答。</string>
     <string name="dial_quic_opener">QUIC 前导包</string>
-    <string name="dial_quic_opener_sum">在每个新的 UDP 流之前发送一个诱饵包，使按首个数据包封锁 QUIC 的网络放行真正的握手。适用于基于 HTTP/3 的协议（MASQUE、Hysteria2、TUIC）。当此配置经由另一个配置拨号时无效。</string>
+    <string name="dial_quic_opener_sum">新 UDP 流前发诱饵包，助 QUIC 绕过首包封锁；串联无效。</string>
     <string name="grp_filter_type_exclude">移除类型</string>
     <string name="grp_filter_type_exclude_tip">每次获取订阅时，移除所勾选协议的全部配置。</string>
     <string name="subs_filter_unknown_type">「移除类型」中的未知协议，已忽略：%1$s</string>
@@ -1745,7 +1745,6 @@
     <string name="coui_copied">已复制</string>
     <string name="coui_about_license">许可证</string>
     <string name="coui_about_core">内核</string>
-    <string name="coui_tab_cycle_hint">点按切换</string>
     <string name="coui_diagnostics_stop">停止</string>
     <string name="coui_diagnostics_share">分享性能数据</string>
     <string name="upgrade_cleanup_title">不再支持的配置</string>
@@ -1848,4 +1847,12 @@
     <string name="warp_mode_masque" translatable="false">MASQUE</string>
     <string name="warp_mode_wireguard" translatable="false">WireGuard</string>
     <string name="ws_max_early_data" translatable="false">Max early data</string>
+
+    <string name="service_start_blocked_title">后台启动被限制</string>
+    <string name="service_start_blocked_text">系统拦截了后台启动代理服务，请打开应用手动连接。</string>
+    <string name="battery_state_unrestricted">不受限制</string>
+    <string name="battery_state_optimized">受电池优化</string>
+    <string name="battery_state_restricted">后台受限</string>
+    <string name="notification_state_enabled">已允许</string>
+    <string name="notification_state_disabled">系统设置中已关闭</string>
 </resources>

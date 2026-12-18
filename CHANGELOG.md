@@ -1,3 +1,12 @@
+#### 2.1.1-coui.29
+
+* Background retention: VPN and proxy services now return `START_STICKY` and persist a device-local desired-running flag, so a system-killed service rebuilds the connection from the saved profile while an explicit stop clears the flag and rejects stale sticky restarts; boot and package-replaced receivers resume a connection the user still wants running and report blocked background starts instead of crashing
+* Foreground service hardening: VPN and proxy services moved from `systemExempted` to `specialUse` foreground types with `vpn`/`proxy` subtypes; `startForeground` failures now stop the runner and surface the error instead of showing a Toast; the VPN notification uses a new visible low-importance channel; screen-on/unlock re-promotes the foreground notification; unit tests cover the service lifecycle policy and device-local state keys
+* Settings status and appearance: General and Appearance rows now show live battery-optimization, background-restriction and notification-permission state refreshed on resume; the night-mode and dark-style rows use overlay dropdowns instead of tap-to-cycle rows
+* Lucide settings icons: all 30 preference XMLs (567 rows) now use 117 locally generated 24dp Lucide VectorDrawables; 478 existing Material icons were replaced with per-row semantic matches, 89 rows that had no icon received one, the Appearance page renders its XML row icons, and 75 unused legacy drawables were removed
+* Settings copy: 14 long Chinese and English setting summaries were shortened to fit one or two lines, keeping the key behavior described without changing titles, controls or the COUI row layout
+* Build: VERSION_CODE moves to 125
+
 #### 2.1.1-coui.28
 
 * COUI bottom navigation: restored the shell-level page backdrop and fixed the bottom-bar material blur across tabs; the floating bar now samples the current page through the shell recording box, the scrim uses `backgroundWithCard`, tab selection switches immediately without cross-tab ghosting, and tab snackbars are hoisted above the floating dock

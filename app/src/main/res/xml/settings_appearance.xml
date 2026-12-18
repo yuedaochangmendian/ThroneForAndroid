@@ -6,22 +6,23 @@
     <PreferenceCategory app:title="@string/cag_notification">
         <SwitchPreference
             app:defaultValue="true"
-            app:icon="@drawable/ic_baseline_speed_24"
+            app:icon="@drawable/lucide_activity"
             app:key="showDirectSpeed"
             app:summary="@string/show_direct_speed_sum"
             app:title="@string/show_direct_speed" />
         <SwitchPreference
+            app:icon="@drawable/lucide_bell"
             app:key="showGroupInNotification"
             app:title="@string/show_group_in_notification" />
         <MultiSelectListPreference
             app:defaultValue="@array/notification_action_defaults"
             app:entries="@array/notification_action_entries"
             app:entryValues="@array/notification_action_values"
-            app:icon="@drawable/ic_baseline_compare_arrows_24"
+            app:icon="@drawable/lucide_bell_ring"
             app:key="notificationActions"
             app:title="@string/notification_actions" />
         <Preference
-            app:icon="@drawable/ic_baseline_info_24"
+            app:icon="@drawable/lucide_bell"
             app:key="notificationPermission"
             app:persistent="false"
             app:title="@string/notification_permission" />

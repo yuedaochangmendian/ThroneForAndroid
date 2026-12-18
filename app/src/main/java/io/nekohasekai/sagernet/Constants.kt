@@ -64,6 +64,8 @@ object Key {
     const val LOG_EXPORT_REDACT = "logExportRedact"
     const val HWID_FALLBACK = "hwidFallback"
     const val WIFI_PERMISSION_ASKED = "wifiPermissionAsked"
+    /** Whether the user wants the connection service to be running (system kill recovery; never backed up). */
+    const val SERVICE_DESIRED_RUNNING = "serviceDesiredRunning"
     const val SERVICE_ERROR = "serviceError"
     const val SERVICE_ERROR_DNS = "serviceErrorDns"
     const val SERVICE_ERROR_RULE_SETS = "serviceErrorRuleSets"

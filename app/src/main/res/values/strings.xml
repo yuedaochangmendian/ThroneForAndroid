@@ -33,8 +33,7 @@
         well</string>
     <string name="security_settings">TLS security settings</string>
     <string name="allow_insecure">Allow insecure</string>
-    <string name="allow_insecure_sum">Disable certificate checking. When enabled, this configuration
-        is as secure as plaintext</string>
+    <string name="allow_insecure_sum">Disable certificate checks; security is equivalent to plaintext.</string>
     <string name="traffic" translatable="false">↓%2$s ↑%1$s</string>
     <string name="speed_detail">Proxy: ↓%2$s ↑%1$s\nDirect: ↓%4$s ↑%3$s</string>
     <string name="speed">%s/s</string>
@@ -42,8 +41,7 @@
     <string name="remote_dns">Remote DNS</string>
     <string name="direct_dns">Direct DNS</string>
     <string name="enable_dns_routing">Enable DNS routing</string>
-    <string name="dns_routing_message">Resolve domains in bypass routes with Direct DNS. Be aware of
-        potential DNS leaks</string>
+    <string name="dns_routing_message">Resolve bypass-route domains with Direct DNS; watch for DNS leaks.</string>
     <string name="enable_fakedns">Enable FakeDNS</string>
     <string name="fakedns_message">Other apps may need a restart to reconnect to the network after the proxy stops</string>
     <string name="connection_test_url">Latency test URL</string>
@@ -71,7 +69,7 @@
     <string name="metered">Metered hint</string>
     <string name="metered_summary">Hint system to treat VPN as metered</string>
     <string name="allow_bypass">Allow apps to bypass VPN</string>
-    <string name="allow_bypass_summary">Apps that ask can connect outside the VPN, such as Google push notifications (FCM)</string>
+    <string name="allow_bypass_summary">Apps that ask can bypass the VPN, such as Google FCM push.</string>
     <string name="menu_route">Routing</string>
     <string name="route_profile">Select profile…</string>
     <string name="enable_mux">Enable multiplexer</string>
@@ -80,7 +78,7 @@
     <string name="mux_min_streams">Min streams</string>
     <string name="mux_mode">Mode</string>
     <string name="mux_brutal">TCP Brutal</string>
-    <string name="mux_brutal_sum">TCP Brutal congestion control at the speeds below; the server must support it. Every stream then shares one connection, so the mode is ignored.</string>
+    <string name="mux_brutal_sum">TCP Brutal at the speeds below (server must support it); mode ignored.</string>
     <string name="mux_brutal_up_mbps">Upload (Mbps)</string>
     <string name="mux_brutal_down_mbps">Download (Mbps)</string>
     <string name="proxied_apps">Apps VPN mode</string>
@@ -474,7 +472,7 @@
     <string name="dns_optimistic_sum">Keep serving an expired answer while it is refreshed in the background</string>
     <string name="dns_optimistic_timeout">Optimistic timeout</string>
     <string name="dns_persist_cache">Save cache to file</string>
-    <string name="dns_persist_cache_sum">Keep cached answers across restarts (FakeIP mappings are always kept while FakeIP is on)</string>
+    <string name="dns_persist_cache_sum">Keep DNS cache across restarts (FakeIP mappings are always kept).</string>
     <string name="dns_query_timeout">Query timeout</string>
     <string name="dns_reverse_mapping">Reverse mapping</string>
     <string name="duration_dialog_message">A number followed by ns, us, ms, s, m, h or d, e.g. 30s. Leave empty for the default.</string>
@@ -498,7 +496,7 @@
     <string name="clash_api_secret">Secret</string>
     <string name="cag_api_dashboard">sing-box API / Dashboard</string>
     <string name="api_dashboard_enable">Enable sing-box API</string>
-    <string name="api_dashboard_enable_sum">Loopback only. Serves the sing-box dashboard in the side menu, with live traffic, connections and logs.</string>
+    <string name="api_dashboard_enable_sum">Loopback only. Serves the side-menu sing-box dashboard.</string>
     <string name="api_dashboard_secret_hint">Leave empty to generate a new random secret. The dashboard in the app picks it up by itself.</string>
     <string name="dashboard_retry">Retry</string>
     <string name="dashboard_loading">Loading the dashboard…</string>
@@ -616,7 +614,7 @@
     <string name="route_rule_network_type_ethernet">Ethernet</string>
     <string name="route_rule_network_type_other">Other</string>
     <string name="route_rule_network_is_expensive">Metered network</string>
-    <string name="route_rule_network_is_expensive_sum">Match only while the current network is metered, like mobile data or a Wi-Fi marked as metered</string>
+    <string name="route_rule_network_is_expensive_sum">Match only on metered networks, like mobile data or metered Wi-Fi.</string>
     <string name="route_rule_advanced">Advanced</string>
     <string name="route_rule_advanced_count">Advanced (%d set)</string>
     <string name="route_rule_advanced_show">Show the other conditions and options</string>
@@ -700,7 +698,7 @@
     <string name="grp_url">URL</string>
     <string name="grp_skip_auto_update">Skip automatic update</string>
     <string name="grp_import_sub_route">Use the subscription\'s routing profile</string>
-    <string name="grp_import_sub_route_tip">Saves the subscription\'s Happ routing as this group\'s routing profile; its DNS is ignored</string>
+    <string name="grp_import_sub_route_tip">Import Happ routing for this group; its DNS is ignored.</string>
 
     <!-- Advanced Subscription Settings (dialog_edit_group_advanced) -->
     <string name="grp_advanced">Advanced</string>
@@ -718,14 +716,14 @@
     <string name="grp_device_model">Device model</string>
     <string name="grp_update">Update</string>
     <string name="grp_keep_working">Keep working profiles</string>
-    <string name="grp_keep_working_tip">Profiles whose last test succeeded are kept when the subscription no longer lists them.</string>
+    <string name="grp_keep_working_tip">Keep profiles whose last test passed after they leave the subscription.</string>
     <string name="grp_after_each_update">After each update:</string>
     <string name="grp_remove_duplicates">Remove duplicate profiles</string>
     <string name="grp_remove_insecure">Remove insecure profiles</string>
     <string name="grp_remove_invalid">Remove invalid profiles</string>
     <string name="grp_remove_invalid_tip">Profiles the core rejects. Skipped while the core is unreachable.</string>
     <string name="grp_url_test">Run URL test</string>
-    <string name="grp_url_test_tip">Tests the group\'s profiles once the update finishes, after any test already running.</string>
+    <string name="grp_url_test_tip">Test group profiles after update, following any running test.</string>
     <string name="grp_remove_unavailable">Remove unavailable profiles</string>
     <string name="grp_sort_by_latency">Sort by latency</string>
     <string name="grp_url_test_only">Only while \"Run URL test\" is on</string>
@@ -969,7 +967,7 @@
     <string name="preset_fragment_sleep_message">Custom implementation only: milliseconds to sleep between fragment bursts, as a range min-max (e.g. 2-5).</string>
     <string name="preset_fragment_default_on_sum">Fragment profiles whose Fragment setting is left on \"Keep default\"</string>
     <string name="preset_tls_tricks_default_on_sum">Mixed-case SNI for profiles whose TLS tricks setting is left on \"Keep default\"</string>
-    <string name="preset_h2_quic_note">Used by Hysteria, Hysteria2, TUIC and MASQUE profiles that leave a field empty. Empty keeps the core\'s default.</string>
+    <string name="preset_h2_quic_note">For empty Hysteria2 / TUIC / MASQUE fields; empty uses core defaults.</string>
     <string name="preset_pmtud_default_on_sum">For profiles whose setting is left on \"Keep default\"</string>
 
     <!-- JSON editor -->
@@ -1157,7 +1155,7 @@
 
     <!-- Kill switch -->
     <string name="kill_switch">Kill switch</string>
-    <string name="kill_switch_summary">In VPN mode, block all traffic outside Throne, even with no profile on</string>
+    <string name="kill_switch_summary">In VPN mode, block all traffic outside Throne, even with no profile.</string>
     <string name="kill_switch_blocking">Kill switch is blocking traffic</string>
     <string name="kill_switch_disable">Disable kill switch</string>
     <string name="kill_switch_blocks_request">The kill switch blocks this request while no profile is running.</string>
@@ -1194,7 +1192,7 @@
     <string name="dns_in_port">DNS server port</string>
     <string name="dns_in_port_dialog_message">A DNS server for local use listens on this loopback port. Pick another one when a second Android user or another app already holds it.</string>
     <string name="append_http_proxy">Append HTTP proxy to VPN</string>
-    <string name="append_http_proxy_sum">Apps and browsers that honour the system proxy send their traffic straight to the local proxy port instead of through the VPN interface</string>
+    <string name="append_http_proxy_sum">Apps using the system proxy use the local proxy port, not the VPN.</string>
 
     <string name="rule_set_deferred_failed">Could not download the rule-sets: %s</string>
 
@@ -1630,7 +1628,7 @@
     <string name="validation_dns_server_item">Server %1$s (\"%2$s\"): %3$s</string>
     <string name="dns_server_list_race">Queried together; the fastest answer wins.</string>
     <string name="dial_quic_opener">QUIC Opener</string>
-    <string name="dial_quic_opener_sum">Sends one decoy packet before each new UDP flow, so networks that block QUIC by its first packet let the real handshake through. It helps HTTP/3 carriers (MASQUE, Hysteria2, TUIC). It does nothing when the profile dials through another profile.</string>
+    <string name="dial_quic_opener_sum">Sends a decoy before each UDP flow to bypass QUIC first-packet blocks.</string>
     <string name="grp_filter_type_exclude">Remove types</string>
     <string name="grp_filter_type_exclude_tip">Removes every profile of the ticked protocols each time the subscription is fetched.</string>
     <string name="subs_filter_unknown_type">Unknown protocol in Remove types, ignored: %1$s</string>
@@ -1929,7 +1927,6 @@
     <string name="coui_copied">Copied</string>
     <string name="coui_about_license">License</string>
     <string name="coui_about_core">Core</string>
-    <string name="coui_tab_cycle_hint">Tap to switch</string>
     <string name="coui_diagnostics_stop">Stop</string>
     <string name="coui_diagnostics_share">Share profile</string>
     <string name="upgrade_cleanup_title">Unsupported profiles</string>
@@ -2010,4 +2007,12 @@
     <string name="protocol_chain">Chain</string>
     <string name="protocol_custom">Custom</string>
     <string name="confirm_disable_proxied_apps">Turn off Apps VPN mode and leave this page? The app list is kept.</string>
+
+    <string name="service_start_blocked_title">Background start blocked</string>
+    <string name="service_start_blocked_text">The system blocked starting the proxy service in the background. Open the app and connect manually.</string>
+    <string name="battery_state_unrestricted">Unrestricted</string>
+    <string name="battery_state_optimized">Battery optimized</string>
+    <string name="battery_state_restricted">Background restricted</string>
+    <string name="notification_state_enabled">Allowed</string>
+    <string name="notification_state_disabled">Blocked in system settings</string>
 </resources>

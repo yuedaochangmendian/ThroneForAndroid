@@ -90,7 +90,11 @@ class BaseService {
             when (intent.action) {
                 Intent.ACTION_SHUTDOWN -> service.persistStats()
                 Action.RELOAD -> service.reload()
-                Action.CLOSE -> service.stopRunner()
+                Action.CLOSE -> {
+                    // User-requested stop: persist before the async cleanup so a kill mid-stop cannot resurrect.
+                    DataStore.serviceDesiredRunning = false
+                    service.stopRunner()
+                }
                 Action.SWITCH_NEXT -> service.switchRelative(1)
                 Action.SWITCH_PREVIOUS -> service.switchRelative(-1)
                 Action.SWITCH_PROFILE -> service.switchProfile(intent.getLongExtra(Action.EXTRA_PROFILE_ID, 0L))
@@ -149,6 +153,9 @@ class BaseService {
         }
 
         var closeReceiverRegistered = false
+
+        /** True while this instance is the service that owns the persisted desired-running state. */
+        var ownsDesiredState = false
 
         val binder = Binder(this)
         var connectingJob: Job? = null
@@ -551,6 +558,7 @@ class BaseService {
          * from the notification or a widget never needs another foreground-service start from the background.
          */
         fun stopRunner(restart: Boolean = false, msg: String? = null) {
+            val ownsDesiredState = data.ownsDesiredState
             // Only clear references owned by this instance: when switching between VPN and proxy/root
             // service classes an older stopping instance can overlap the new one and must not null
             // the new service's VpnService channel mid-start (which broke TUN with "no VpnService").
@@ -569,6 +577,12 @@ class BaseService {
                     "state=${data.state} profileId=${proxy?.profile?.id ?: -1L} " +
                     "hasMessage=${msg != null} caller=$caller"
             )
+            // A non-restart stop is the user stopping or the start failing: revoke desired state immediately so a
+            // process kill during cleanup cannot be recovered as a sticky restart. Only the current owner writes it;
+            // an older instance overlapping a newer VPN/Proxy service must not clear the new service's state.
+            if (!restart && ownsDesiredState && DataStore.baseService == null) {
+                DataStore.serviceDesiredRunning = false
+            }
             if (data.state == State.Stopping) {
                 // the old core now closes off the main thread, so a Stop can arrive in the middle of a restart
                 if (!restart) {
@@ -645,6 +659,14 @@ class BaseService {
                 val finishRestart = restart && !stopInstead
                 // A start asked for meanwhile runs in place: on the kept notification or on the one it put up itself.
                 val startInPlace = startInstead || (finishRestart && data.notification != null)
+                // Keep desired true on restart paths; only the instance that still owns the service may clear it.
+                // Never rewrite true here: an explicit SagerNet.stopService() from another process must win.
+                if (!ServiceLifecyclePolicy.shouldKeepDesiredRunning(startInPlace, finishRestart) &&
+                    ownsDesiredState && DataStore.baseService == null
+                ) {
+                    DataStore.serviceDesiredRunning = false
+                }
+                if (!startInPlace && !finishRestart) data.ownsDesiredState = false
 
                 // Behind the kill switch the notification and the receiver stay until the switch goes off.
                 if (!startInPlace && !trafficBlocked) {
@@ -780,8 +802,31 @@ class BaseService {
         /** Always-on VPN starts the service by itself; without a profile it can only explain why nothing connects. */
         fun onNoProfile() {}
 
+        /** System-initiated recovery (START_STICKY) may run even when the desired-running flag is not set. */
+        fun shouldRecoverOnSystemRestart(): Boolean = false
+
         fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+            val systemRestart = intent == null
+            if (!ServiceLifecyclePolicy.shouldStartOnCommand(
+                    intentIsNull = systemRestart,
+                    desiredRunning = DataStore.serviceDesiredRunning,
+                    alwaysOnVpn = shouldRecoverOnSystemRestart(),
+                )
+            ) {
+                Logs.i("$tag: ignoring stale sticky restart (not desired anymore)")
+                // A sticky restart may still be delivered as a foreground-service start; satisfy the
+                // startForeground contract before stopping so the process is not killed by the system.
+                if (data.notification == null) data.notification = createNotification("")
+                // The receiver is normally registered by startProxy(); register it before stopRunner so a
+                // kill-switch hold after this stale restart can still receive KILL_SWITCH_OFF.
+                ensureServiceReceiver()
+                stopRunner()
+                return Service.START_NOT_STICKY
+            }
             DataStore.baseService = this
+            // An accepted start (explicit, sticky recovery or always-on) is now the desired state.
+            data.ownsDesiredState = true
+            DataStore.serviceDesiredRunning = true
 
             when (data.state) {
                 State.Stopped -> startProxy()
@@ -797,7 +842,34 @@ class BaseService {
 
                 else -> {}
             }
-            return Service.START_NOT_STICKY
+            return Service.START_STICKY
+        }
+
+        /** Registers the signed action receiver once for this service instance. */
+        fun ensureServiceReceiver() {
+            if (data.closeReceiverRegistered) return
+            this as Context
+            val filter = IntentFilter().apply {
+                addAction(Action.RELOAD)
+                addAction(Intent.ACTION_SHUTDOWN)
+                addAction(Action.CLOSE)
+                addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
+                addAction(Action.RESET_UPSTREAM_CONNECTIONS)
+                addAction(Action.SWITCH_NEXT)
+                addAction(Action.SWITCH_PREVIOUS)
+                addAction(Action.SWITCH_PROFILE)
+                addAction(Action.REFRESH_WIFI_STATE)
+                addAction(Action.REFRESH_NOTIFICATION)
+                addAction(Action.KILL_SWITCH_OFF)
+            }
+            registerReceiver(
+                data.receiver,
+                filter,
+                "$packageName.SERVICE",
+                null,
+                Context.RECEIVER_EXPORTED
+            )
+            data.closeReceiverRegistered = true
         }
 
         /** Starts the selected profile; the notification and the receiver of a restart are reused. */
@@ -813,34 +885,16 @@ class BaseService {
                 return
             }
             PlatformNotifications.cancelAlwaysOnNoProfile(this)
+            PlatformNotifications.cancelServiceStartBlocked(this)
 
             val proxy = ProxyInstance(profile, this)
             proxy.deferRuleSets = DeferredRuleSets.consume()
             data.proxy = proxy
+            // The service has a valid profile and is about to run: persist the user's desired state for recovery.
+            data.ownsDesiredState = true
+            DataStore.serviceDesiredRunning = true
             BootReceiver.enabled = DataStore.rememberEnable
-            if (!data.closeReceiverRegistered) {
-                val filter = IntentFilter().apply {
-                    addAction(Action.RELOAD)
-                    addAction(Intent.ACTION_SHUTDOWN)
-                    addAction(Action.CLOSE)
-                    addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
-                    addAction(Action.RESET_UPSTREAM_CONNECTIONS)
-                    addAction(Action.SWITCH_NEXT)
-                    addAction(Action.SWITCH_PREVIOUS)
-                    addAction(Action.SWITCH_PROFILE)
-                    addAction(Action.REFRESH_WIFI_STATE)
-                    addAction(Action.REFRESH_NOTIFICATION)
-                    addAction(Action.KILL_SWITCH_OFF)
-                }
-                registerReceiver(
-                    data.receiver,
-                    filter,
-                    "$packageName.SERVICE",
-                    null,
-                    Context.RECEIVER_EXPORTED
-                )
-                data.closeReceiverRegistered = true
-            }
+            ensureServiceReceiver()
 
             if (DataStore.serviceError.isNotEmpty()) {
                 DataStore.serviceError = ""

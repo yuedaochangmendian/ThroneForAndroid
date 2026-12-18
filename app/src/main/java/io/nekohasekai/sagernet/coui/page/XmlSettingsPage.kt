@@ -2,7 +2,9 @@ package io.nekohasekai.sagernet.coui.page
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -10,6 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
@@ -30,6 +35,7 @@ import io.nekohasekai.sagernet.coui.ui.CouiPage
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
 import io.nekohasekai.sagernet.coui.ui.settingDisabled
 import io.nekohasekai.sagernet.coui.ui.settingStartAction
+import io.nekohasekai.sagernet.coui.ui.settingStatusSummary
 import io.nekohasekai.sagernet.coui.ui.SettingDnsDialog
 import io.nekohasekai.sagernet.coui.ui.SettingJsonDialog
 import io.nekohasekai.sagernet.coui.ui.SettingMultiRow
@@ -40,7 +46,8 @@ import io.nekohasekai.sagernet.R
 
 /**
  * A settings sub-screen rendered from its upstream preference XML: every row keeps its key, title, summary,
- * entries and default, bound to the configuration store through the [SettingValues] registry. Action rows
+ * entries and default, bound to the configuration store through the [SettingValues] registry (background /
+ * notification permission action rows may replace the XML summary with their live system status). Action rows
  * (always-on VPN, battery, background restrictions, the JSON editors, the WARP entry) dispatch to the same
  * handlers the View screens used.
  */
@@ -63,6 +70,15 @@ fun XmlSettingsPage(
     var settingsError by remember { mutableStateOf<String?>(null) }
     val settingsTitle = stringResource(R.string.settings)
     val warpMode = remember(revision) { SettingValues.rawValue("warp_mode", "wireguard") ?: "wireguard" }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var statusRefresh by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) statusRefresh++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     CouiPage(
         title = title,
@@ -159,6 +175,7 @@ fun XmlSettingsPage(
                                 SettingRowView(
                                     row = row,
                                     revision = revision,
+                                    statusRefresh = statusRefresh,
                                     disabled = settingDisabled(row),
                                     onAction = { onAction(row) },
                                     onEdit = { textEdit = row },
@@ -180,6 +197,7 @@ fun XmlSettingsPage(
 private fun SettingRowView(
     row: SettingRow,
     revision: Long,
+    statusRefresh: Int,
     disabled: Boolean,
     onAction: () -> Unit,
     onEdit: () -> Unit,
@@ -306,10 +324,11 @@ private fun SettingRowView(
             // Only rows that push a sub-page get the jump chevron; reset / permission / external
             // settings rows are plain actions (the MainActivity handler owns the actual behaviour).
             val navigates = row.fragment != null || row.key in NAVIGATE_ACTION_KEYS
+            val summary = settingStatusSummary(row.key, statusRefresh) ?: row.summary
             if (navigates) {
                 ArrowPreference(
                     title = row.title,
-                    summary = row.summary,
+                    summary = summary,
                     startAction = startAction,
                     enabled = !disabled,
                     onClick = onAction,
@@ -317,7 +336,7 @@ private fun SettingRowView(
             } else {
                 BasicComponent(
                     title = row.title,
-                    summary = row.summary,
+                    summary = summary,
                     startAction = startAction,
                     enabled = !disabled,
                     onClick = onAction,

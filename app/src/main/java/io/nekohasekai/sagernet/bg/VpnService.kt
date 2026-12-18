@@ -149,10 +149,12 @@ class VpnService : BaseVpnService(),
     override val data = BaseService.Data(this)
     override val tag = "SagerNetVpnService"
     override fun createNotification(profileName: String) =
-        ServiceNotification(this, profileName, "service-vpn")
+        ServiceNotification(this, profileName, ServiceNotification.CHANNEL_VPN)
 
     private fun isAlwaysOnVpn(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && runCatching { isAlwaysOn }.getOrDefault(false)
+
+    override fun shouldRecoverOnSystemRestart(): Boolean = isAlwaysOnVpn()
 
     override fun onNoProfile() {
         if (isAlwaysOnVpn()) PlatformNotifications.alwaysOnNoProfile(this)
@@ -177,9 +179,21 @@ class VpnService : BaseVpnService(),
         if (data.notification == null) data.notification = createNotification("")
         if (vpnMode) {
             Logs.w("VpnService start refused: VPN permission not granted or another VPN is active")
-            startActivity(Intent(this, VpnRequestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            // The system Always-on VPN starts us with the SERVICE_INTERFACE action (non-null intent), just like a
+            // sticky restart with a null intent; only an app-created intent (no action) is an explicit user start.
+            val systemStart = intent == null || intent.action == BaseVpnService.SERVICE_INTERFACE
+            if (!systemStart) {
+                startActivity(Intent(this, VpnRequestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                stopRunner()
+            } else {
+                val message = getString(R.string.vpn_permission_denied)
+                DataStore.serviceError = message
+                // Pass the message to stopRunner too: COUI ServiceBridge shows stateChanged(msg), not serviceError.
+                stopRunner(false, message)
+            }
+        } else {
+            stopRunner()
         }
-        stopRunner()
         return Service.START_NOT_STICKY
     }
 

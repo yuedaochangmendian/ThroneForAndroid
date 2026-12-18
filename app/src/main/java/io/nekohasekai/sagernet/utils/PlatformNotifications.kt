@@ -20,6 +20,7 @@ object PlatformNotifications {
     private const val TAG = "platform"
     private const val ID_WIFI_RULES = 1
     private const val ID_ALWAYS_ON = 2
+    private const val ID_SERVICE_START_BLOCKED = 3
 
     fun wifiRulesInactive(context: Context) = post(
         context, ID_WIFI_RULES, R.string.wifi_rules_inactive_title, R.string.wifi_rules_inactive_text,
@@ -34,6 +35,13 @@ object PlatformNotifications {
     )
 
     fun cancelAlwaysOnNoProfile(context: Context) = cancel(context, ID_ALWAYS_ON)
+
+    fun serviceStartBlocked(context: Context) = post(
+        context, ID_SERVICE_START_BLOCKED, R.string.service_start_blocked_title, R.string.service_start_blocked_text,
+        mainIntent(context),
+    )
+
+    fun cancelServiceStartBlocked(context: Context) = cancel(context, ID_SERVICE_START_BLOCKED)
 
     private fun mainIntent(context: Context) = Intent(context, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)

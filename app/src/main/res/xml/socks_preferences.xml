@@ -1,7 +1,7 @@
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <EditTextPreference
-        app:icon="@drawable/ic_social_emoji_symbols"
+        app:icon="@drawable/lucide_tag"
         app:key="name"
         app:title="@string/profile_name"
         app:useSimpleSummaryProvider="true" />
@@ -9,7 +9,7 @@
     <PreferenceCategory
         app:title="@string/proxy_cat">
         <io.nekohasekai.sagernet.matsuri.ui.SimpleMenuPreference
-            app:icon="@drawable/ic_baseline_nfc_24"
+            app:icon="@drawable/lucide_badge_info"
             app:key="version"
             app:title="@string/protocol_version"
             app:entries="@array/socks_version_entry"
@@ -17,32 +17,32 @@
             app:defaultValue="5"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_hardware_router"
+            app:icon="@drawable/lucide_server"
             app:key="server"
             app:title="@string/server_address"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_maps_directions_boat"
+            app:icon="@drawable/lucide_plug"
             app:key="serverPort"
             app:title="@string/server_port"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:icon="@drawable/ic_communication_phonelink_ring"
+            app:icon="@drawable/lucide_router"
             app:key="useGateway"
             app:title="@string/use_network_gateway"
             app:summary="@string/use_network_gateway_sum" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_person_24"
+            app:icon="@drawable/lucide_user"
             app:key="username"
             app:title="@string/username_opt"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_settings_password"
+            app:icon="@drawable/lucide_key_round"
             app:key="password"
             app:title="@string/password_opt"
             app:dialogLayout="@layout/layout_password_dialog" />
         <SwitchPreference
-            app:icon="@drawable/ic_baseline_compare_arrows_24"
+            app:icon="@drawable/lucide_arrow_left_right"
             app:key="uot"
             app:title="@string/udp_over_tcp" />
     </PreferenceCategory>
