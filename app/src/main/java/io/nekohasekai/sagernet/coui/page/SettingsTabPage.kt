@@ -46,6 +46,7 @@ import io.nekohasekai.sagernet.coui.ui.CouiPageScaffold
 import io.nekohasekai.sagernet.coui.ui.couiPageScroll
 import io.nekohasekai.sagernet.coui.ui.CouiTopBarStyle
 import io.nekohasekai.sagernet.coui.ui.isWideWindow
+import io.nekohasekai.sagernet.coui.ui.SettingRowIcon
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.R
@@ -53,11 +54,28 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private data class SettingsSearchResult(
-    val label: String,
-    val target: SettingsTarget? = null,
-    val profile: ProxyEntity? = null,
-)
+private sealed interface SettingsSearchResult {
+    val label: String
+    val id: String
+
+    data class Page(override val label: String, val target: SettingsTarget) : SettingsSearchResult {
+        override val id: String = "page-${target.name}"
+    }
+
+    data class Row(
+        override val label: String,
+        val target: SettingsTarget,
+        val highlightKey: String?,
+        val summary: String?,
+        val iconRes: Int?,
+    ) : SettingsSearchResult {
+        override val id: String = "row-${target.name}-${highlightKey ?: label}"
+    }
+
+    data class Profile(override val label: String, val profile: ProxyEntity) : SettingsSearchResult {
+        override val id: String = "profile-${profile.id}"
+    }
+}
 
 /**
  * The 设置 tab: the settings entries in two groups — 网络 (inbound / TUN / routing / DNS / presets /
@@ -66,8 +84,7 @@ private data class SettingsSearchResult(
  */
 @Composable
 fun SettingsTabPage(
-    onSettings: (SettingsTarget) -> Unit,
-    onOpenProfiles: () -> Unit,
+    onSettings: (SettingsTarget, String?) -> Unit,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
     onOpenProfile: (ProxyEntity) -> Unit = {},
@@ -75,6 +92,7 @@ fun SettingsTabPage(
     val dataVersion = rememberDataVersion()
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
+    var settingEntries by remember { mutableStateOf<List<SettingsSearchEntry>?>(null) }
 
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -146,18 +164,40 @@ fun SettingsTabPage(
             resultsLoading = false
             return@LaunchedEffect
         }
-        val q = searchQuery.trim().lowercase()
-        resultsLoading = true
-        val profileResults = withContext(Dispatchers.IO) {
-            runCatching {
-                SagerDatabase.proxyDao.getAll()
-                    .filter { it.displayName().lowercase().contains(q) }
-                    .map { SettingsSearchResult(label = it.displayName(), profile = it) }
-            }.getOrDefault(emptyList())
+        val tokens = settingsSearchTokens(searchQuery)
+        if (tokens.isEmpty()) {
+            results = emptyList()
+            resultsFor = searchQuery
+            resultsLoading = false
+            return@LaunchedEffect
         }
-        val settings = allItems.filter { it.first.lowercase().contains(q) }
-            .map { SettingsSearchResult(label = it.first, target = it.second) }
-        results = profileResults + settings
+        resultsLoading = true
+        val cachedEntries = settingEntries
+        val (profileResults, entries) = withContext(Dispatchers.IO) {
+            val profiles = runCatching {
+                SagerDatabase.proxyDao.getAll()
+                    .filter { matchesSettingsSearch(tokens, normalizeSettingsSearchText(it.displayName())) }
+                    .map { SettingsSearchResult.Profile(it.displayName(), it) }
+            }.getOrDefault(emptyList())
+            val allEntries = cachedEntries ?: buildSettingsSearchEntries(context)
+            profiles to allEntries
+        }
+        if (cachedEntries == null) settingEntries = entries
+        val pageResults = allItems
+            .filter { matchesSettingsSearch(tokens, normalizeSettingsSearchText(it.first)) }
+            .map { SettingsSearchResult.Page(it.first, it.second) }
+        val rowResults = entries
+            .filter { matchesSettingsSearch(tokens, it.searchText) }
+            .map { entry ->
+                SettingsSearchResult.Row(
+                    label = entry.title,
+                    target = entry.target,
+                    highlightKey = entry.key,
+                    summary = listOfNotNull(entry.pageTitle, entry.sectionTitle).joinToString(" › "),
+                    iconRes = entry.iconRes,
+                )
+            }
+        results = pageResults + rowResults + profileResults
         resultsFor = searchQuery
         resultsLoading = false
     }
@@ -201,7 +241,7 @@ fun SettingsTabPage(
                             items = networkItems,
                             onSettings = { target ->
                                 focusManager.clearFocus()
-                                onSettings(target)
+                                onSettings(target, null)
                             },
                         )
                     }
@@ -213,7 +253,7 @@ fun SettingsTabPage(
                             items = generalItems,
                             onSettings = { target ->
                                 focusManager.clearFocus()
-                                onSettings(target)
+                                onSettings(target, null)
                             },
                         )
                     }
@@ -258,35 +298,38 @@ fun SettingsTabPage(
                     }
                     if (query.isNotBlank() && !loading) items(
                         results.size,
-                        key = { index ->
-                            val item = results[index]
-                            when {
-                                item.profile != null -> "profile-${item.profile?.id}"
-                                item.target != null -> "setting-${item.target?.name}"
-                                else -> "res-$index"
-                            }
-                        },
+                        key = { index -> results[index].id },
                     ) { index ->
                         val item = results[index]
                         Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                             CardListGroup {
-                                item(key = "res-$index") {
-                                    ArrowPreference(
-                                        title = item.label,
-                                        onClick = {
-                                            rememberQuery(query)
-                                            focusManager.clearFocus()
-                                            searching = false
-                                            query = ""
-                                            val target = item.target
-                                            if (target != null) {
-                                                onSettings(target)
+                                item(key = "res-${item.id}") {
+                                    val onClick: () -> Unit = {
+                                        rememberQuery(query)
+                                        focusManager.clearFocus()
+                                        searching = false
+                                        query = ""
+                                        when (item) {
+                                            is SettingsSearchResult.Page -> onSettings(item.target, null)
+                                            is SettingsSearchResult.Row -> onSettings(item.target, item.highlightKey)
+                                            is SettingsSearchResult.Profile -> onOpenProfile(item.profile)
+                                        }
+                                    }
+                                    if (item is SettingsSearchResult.Row) {
+                                        val iconRes = item.iconRes
+                                        ArrowPreference(
+                                            title = item.label,
+                                            summary = item.summary,
+                                            startAction = if (iconRes != null) {
+                                                { SettingRowIcon(iconRes) }
                                             } else {
-                                                val profile = item.profile
-                                                if (profile != null) onOpenProfile(profile) else onOpenProfiles()
-                                            }
-                                        },
-                                    )
+                                                null
+                                            },
+                                            onClick = onClick,
+                                        )
+                                    } else {
+                                        ArrowPreference(title = item.label, onClick = onClick)
+                                    }
                                 }
                             }
                         }

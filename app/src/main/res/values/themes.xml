@@ -113,15 +113,9 @@
 
         <item name="android:dialogCornerRadius">@dimen/dialog_corner_radius</item>
 
-        <item name="windowFixedHeightMajor" type="dimen">95%</item>
 
     </style>
 
-    <!-- Dialog activities sized by their content (the updater) instead of the dialog theme's fixed 95% height -->
-    <style name="ThemeOverlay.SagerNet.Dialog.WrapHeight" parent="">
-        <item name="windowFixedHeightMajor">@null</item>
-        <item name="windowFixedHeightMinor">@null</item>
-    </style>
 
     <!-- Every alert dialog: MaterialAlertDialogBuilder, and AppCompat's builder (the preference dialogs) through
          ThemeOverlay.SagerNet.AlertDialog. The Material 3 layout keeps the buttons on the 24dp content margins. -->
@@ -262,21 +256,7 @@
         <item name="rippleColor">@color/dialog_button_ripple</item>
     </style>
 
-    <!-- Choice chips and outlined (toggle) buttons of the black and white themes, whose colorPrimary does not show on
-         their surfaces: the stock ones draw their checked state and text in that colour -->
-    <style name="Widget.SagerNet.Chip.Choice" parent="Widget.MaterialComponents.Chip.Choice">
-        <item name="chipBackgroundColor">@color/chip_background</item>
-        <item name="android:textColor">@color/chip_text_color</item>
-        <item name="checkedIconTint">?primaryOrTextPrimary</item>
-        <item name="rippleColor">@color/chip_ripple_color</item>
-    </style>
 
-    <style name="Widget.SagerNet.Button.Toggle" parent="Widget.MaterialComponents.Button.OutlinedButton">
-        <item name="android:textColor">@color/toggle_text</item>
-        <item name="strokeColor">@color/toggle_stroke</item>
-        <item name="backgroundTint">@color/toggle_background</item>
-        <item name="rippleColor">@color/chip_ripple_color</item>
-    </style>
 
 
     <style name="ThemeOverlay.SagerNet.AlertDialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet">

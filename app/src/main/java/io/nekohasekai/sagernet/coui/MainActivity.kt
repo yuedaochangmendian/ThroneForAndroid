@@ -654,21 +654,21 @@ class MainActivity : FragmentActivity() {
                                 }
                             )
                         },
-                        onSettings = { target ->
+                        onSettings = { target, highlightKey ->
                             nav.push(
                                 when (target) {
-                                    SettingsTarget.General -> Route.General
-                                    SettingsTarget.Appearance -> Route.Appearance
-                                    SettingsTarget.Inbound -> Route.Inbound
-                                    SettingsTarget.Tun -> Route.Tun
-                                    SettingsTarget.Routing -> Route.RoutingSettings
-                                    SettingsTarget.Dns -> Route.Dns
-                                    SettingsTarget.DnsAdvanced -> Route.DnsAdvanced
-                                    SettingsTarget.Presets -> Route.Presets
-                                    SettingsTarget.Testing -> Route.Testing
-                                    SettingsTarget.Subscriptions -> Route.Subscriptions
-                                    SettingsTarget.Core -> Route.Core
-                                    SettingsTarget.Warp -> Route.Warp
+                                    SettingsTarget.General -> Route.General(highlightKey)
+                                    SettingsTarget.Appearance -> Route.Appearance(highlightKey)
+                                    SettingsTarget.Inbound -> Route.Inbound(highlightKey)
+                                    SettingsTarget.Tun -> Route.Tun(highlightKey)
+                                    SettingsTarget.Routing -> Route.RoutingSettings(highlightKey)
+                                    SettingsTarget.Dns -> Route.Dns(highlightKey)
+                                    SettingsTarget.DnsAdvanced -> Route.DnsAdvanced(highlightKey)
+                                    SettingsTarget.Presets -> Route.Presets(highlightKey)
+                                    SettingsTarget.Testing -> Route.Testing(highlightKey)
+                                    SettingsTarget.Subscriptions -> Route.Subscriptions(highlightKey)
+                                    SettingsTarget.Core -> Route.Core(highlightKey)
+                                    SettingsTarget.Warp -> Route.Warp(highlightKey)
                                     SettingsTarget.Root -> Route.Root
                                     SettingsTarget.Backup -> Route.Backup
                                     SettingsTarget.WebDav -> Route.WebDav
@@ -793,39 +793,41 @@ class MainActivity : FragmentActivity() {
                     )
                 }
                 entry<Route.PerApp> { PerAppPage(onBack = { nav.pop() }) }
-                entry<Route.General> {
-                    XmlSettingsPage(stringResource(R.string.settings_general), R.xml.settings_general, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                entry<Route.General> { route ->
+                    XmlSettingsPage(stringResource(R.string.settings_general), R.xml.settings_general, onBack = { nav.pop() }, highlightKey = route.highlightKey, onAction = { row -> handleSettingsAction(row, nav) })
                 }
-                entry<Route.Appearance> { AppearancePage(onBack = { nav.pop() }) }
-                entry<Route.Inbound> {
-                    XmlSettingsPage(stringResource(R.string.settings_inbound), R.xml.settings_inbound, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                entry<Route.Appearance> { route ->
+                    AppearancePage(onBack = { nav.pop() }, highlightKey = route.highlightKey)
                 }
-                entry<Route.Tun> {
-                    XmlSettingsPage(stringResource(R.string.settings_tun), R.xml.settings_tun, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                entry<Route.Inbound> { route ->
+                    XmlSettingsPage(stringResource(R.string.settings_inbound), R.xml.settings_inbound, onBack = { nav.pop() }, highlightKey = route.highlightKey, onAction = { row -> handleSettingsAction(row, nav) })
                 }
-                entry<Route.RoutingSettings> {
-                    XmlSettingsPage(stringResource(R.string.settings_routing), R.xml.settings_routing, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                entry<Route.Tun> { route ->
+                    XmlSettingsPage(stringResource(R.string.settings_tun), R.xml.settings_tun, onBack = { nav.pop() }, highlightKey = route.highlightKey, onAction = { row -> handleSettingsAction(row, nav) })
                 }
-                entry<Route.Dns> {
-                    XmlSettingsPage(stringResource(R.string.settings_dns), R.xml.settings_dns, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                entry<Route.RoutingSettings> { route ->
+                    XmlSettingsPage(stringResource(R.string.settings_routing), R.xml.settings_routing, onBack = { nav.pop() }, highlightKey = route.highlightKey, onAction = { row -> handleSettingsAction(row, nav) })
                 }
-                entry<Route.DnsAdvanced> {
-                    XmlSettingsPage(stringResource(R.string.dns_advanced), R.xml.settings_dns_advanced, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                entry<Route.Dns> { route ->
+                    XmlSettingsPage(stringResource(R.string.settings_dns), R.xml.settings_dns, onBack = { nav.pop() }, highlightKey = route.highlightKey, onAction = { row -> handleSettingsAction(row, nav) })
                 }
-                entry<Route.Presets> {
-                    XmlSettingsPage(stringResource(R.string.settings_presets), R.xml.settings_presets, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                entry<Route.DnsAdvanced> { route ->
+                    XmlSettingsPage(stringResource(R.string.dns_advanced), R.xml.settings_dns_advanced, onBack = { nav.pop() }, highlightKey = route.highlightKey, onAction = { row -> handleSettingsAction(row, nav) })
                 }
-                entry<Route.Testing> {
-                    XmlSettingsPage(stringResource(R.string.settings_testing), R.xml.settings_testing, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                entry<Route.Presets> { route ->
+                    XmlSettingsPage(stringResource(R.string.settings_presets), R.xml.settings_presets, onBack = { nav.pop() }, highlightKey = route.highlightKey, onAction = { row -> handleSettingsAction(row, nav) })
                 }
-                entry<Route.Subscriptions> {
-                    XmlSettingsPage(stringResource(R.string.subscriptions), R.xml.settings_subscriptions, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                entry<Route.Testing> { route ->
+                    XmlSettingsPage(stringResource(R.string.settings_testing), R.xml.settings_testing, onBack = { nav.pop() }, highlightKey = route.highlightKey, onAction = { row -> handleSettingsAction(row, nav) })
                 }
-                entry<Route.Core> {
-                    XmlSettingsPage(stringResource(R.string.settings_core), R.xml.settings_core, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                entry<Route.Subscriptions> { route ->
+                    XmlSettingsPage(stringResource(R.string.subscriptions), R.xml.settings_subscriptions, onBack = { nav.pop() }, highlightKey = route.highlightKey, onAction = { row -> handleSettingsAction(row, nav) })
                 }
-                entry<Route.Warp> {
-                    XmlSettingsPage(stringResource(R.string.warp_page_title), R.xml.settings_warp, onBack = { nav.pop() }, onAction = { row -> handleSettingsAction(row, nav) })
+                entry<Route.Core> { route ->
+                    XmlSettingsPage(stringResource(R.string.settings_core), R.xml.settings_core, onBack = { nav.pop() }, highlightKey = route.highlightKey, onAction = { row -> handleSettingsAction(row, nav) })
+                }
+                entry<Route.Warp> { route ->
+                    XmlSettingsPage(stringResource(R.string.warp_page_title), R.xml.settings_warp, onBack = { nav.pop() }, highlightKey = route.highlightKey, onAction = { row -> handleSettingsAction(row, nav) })
                 }
                 entry<Route.Backup> {
                     BackupPage(
@@ -1455,8 +1457,8 @@ class MainActivity : FragmentActivity() {
                 // switch turned the mode on as it opened the list — the divided row keeps them apart).
                 nav.push(Route.PerApp)
             }
-            "settingsWarp" -> nav.push(Route.Warp)
-            "dnsAdvanced" -> nav.push(Route.DnsAdvanced)
+            "settingsWarp" -> nav.push(Route.Warp())
+            "dnsAdvanced" -> nav.push(Route.DnsAdvanced())
             "dnsRouteOverride" -> nav.push(Route.RouteProfiles)
             "routeProfiles", "currentRouteProfile" -> nav.push(Route.RouteProfiles)
             "service_check_services" -> nav.push(Route.ServiceChecks)

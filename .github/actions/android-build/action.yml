@@ -42,6 +42,9 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Check preference icons
+      shell: bash
+      run: python3 tools/diagnostics/preference_icons_check.py
     - name: Setup Java
       uses: actions/setup-java@v6
       with:

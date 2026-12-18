@@ -245,7 +245,22 @@ private fun formatScaled(value: Long, suffix: String = ""): String {
 
 enum class ToolTarget { Graphs, Logs, Dashboard, Diagnostics, Update, CoreGroups }
 
-enum class SettingsTarget {
-    General, Appearance, Inbound, Tun, Routing, Dns, DnsAdvanced, Presets, Testing,
-    Subscriptions, Core, Warp, Backup, WebDav, About, Update, Root,
+enum class SettingsTarget(val titleRes: Int, val xmlRes: Int? = null) {
+    General(R.string.settings_general, R.xml.settings_general),
+    Appearance(R.string.settings_appearance, R.xml.settings_appearance),
+    Inbound(R.string.settings_inbound, R.xml.settings_inbound),
+    Tun(R.string.settings_tun, R.xml.settings_tun),
+    Routing(R.string.settings_routing, R.xml.settings_routing),
+    Dns(R.string.settings_dns, R.xml.settings_dns),
+    DnsAdvanced(R.string.dns_advanced, R.xml.settings_dns_advanced),
+    Presets(R.string.settings_presets, R.xml.settings_presets),
+    Testing(R.string.settings_testing, R.xml.settings_testing),
+    Subscriptions(R.string.subscriptions, R.xml.settings_subscriptions),
+    Core(R.string.settings_core, R.xml.settings_core),
+    Warp(R.string.warp_page_title, R.xml.settings_warp),
+    Backup(R.string.settings_backup),
+    WebDav(R.string.webdav_settings),
+    About(R.string.menu_about),
+    Update(R.string.update_check),
+    Root(R.string.root_page_title),
 }

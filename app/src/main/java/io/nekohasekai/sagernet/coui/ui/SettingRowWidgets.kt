@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -52,14 +53,14 @@ internal fun settingDisabled(row: SettingRow): Boolean {
     return !SettingValues.boolValue(dependency, false)
 }
 
-/** The XML row's 24dp leading icon, tinted with the COUI primary colour. */
+/** The XML row's 24dp leading icon, drawn with its own colours (no Compose tint). */
 @Composable
 internal fun SettingRowIcon(res: Int, modifier: Modifier = Modifier) {
     Icon(
         painter = painterResource(id = res),
         contentDescription = null,
         modifier = modifier.size(24.dp),
-        tint = COUITheme.colorScheme.primary,
+        tint = Color.Unspecified,
     )
 }
 

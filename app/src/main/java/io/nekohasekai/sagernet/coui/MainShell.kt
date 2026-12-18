@@ -93,7 +93,7 @@ private fun tabSelectedIcon(tab: ShellTab): ImageVector = when (tab) {
 fun MainShell(
     onStartRequest: () -> Unit,
     onTools: (ToolTarget) -> Unit,
-    onSettings: (SettingsTarget) -> Unit,
+    onSettings: (SettingsTarget, String?) -> Unit,
     onEditProfile: (ProxyEntity) -> Unit,
     onAddProfile: () -> Unit,
     onImportClipboard: () -> Unit,
@@ -201,7 +201,6 @@ fun MainShell(
                         )
                         ShellTab.Settings -> SettingsTabPage(
                             onSettings = onSettings,
-                            onOpenProfiles = { selectTab(ShellTab.Profiles.ordinal) },
                             onOpenProfile = onEditProfile,
                             bottomInset = bottomInset,
                         )

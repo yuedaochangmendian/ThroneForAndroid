@@ -81,12 +81,6 @@
         <item>9000</item>
     </string-array>
 
-    <string-array name="night_mode">
-        <item>@string/follow_system</item>
-        <item>@string/enable</item>
-        <item>@string/disable</item>
-        <item>@string/follow_battery_saver</item>
-    </string-array>
 
     <string-array name="notification_action_entries">
         <item>@string/stop</item>

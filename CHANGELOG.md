@@ -1,3 +1,11 @@
+#### 2.1.1-coui.30
+
+* Settings search: the 设置 tab now indexes every row of the 12 settings sub-pages (142 preference XML rows) plus the five Appearance theme controls, matching page/section titles, row titles, summaries, keys, dropdown entries and dialog descriptions with punctuation/case-insensitive tokens; results show the row icon and its page › section path, and tapping one opens the page at that row with a brief highlight (including rows in the inactive WARP section)
+* Settings icon rendering: the 117 Lucide setting drawables and the shared row icon no longer apply the COUI primary tint; icons now render with their own `?attr/colorControlNormal` stroke/fill colour so light and dark themes keep the neutral icon colour
+* CI checks: added `tools/diagnostics/preference_icons_check.py`, which verifies all 30 preference XMLs (567 rows) reference existing untinted Lucide drawables with no orphaned vectors, wired into a new push/pull-request Check workflow and the shared Android build action
+* Resource cleanup: removed 126 unused resources (legacy Material colour palette, unused theme/dialog styles and strings, old drawables and toggle colour selectors, retired v31 Monet colour files); lint reports no issues
+* Build: VERSION_CODE moves to 126
+
 #### 2.1.1-coui.29
 
 * Background retention: VPN and proxy services now return `START_STICKY` and persist a device-local desired-running flag, so a system-killed service rebuilds the connection from the saved profile while an explicit stop clears the flag and rejects stale sticky restarts; boot and package-replaced receivers resume a connection the user still wants running and report blocked background starts instead of crashing

@@ -1,14 +1,24 @@
 package io.nekohasekai.sagernet.coui.page
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -24,7 +34,9 @@ import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.preference.SwitchWithDividerPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.coui.state.SettingRow
+import io.nekohasekai.sagernet.coui.state.SettingSection
 import io.nekohasekai.sagernet.coui.state.SettingsBehavior
 import io.nekohasekai.sagernet.coui.state.SettingsRevision
 import io.nekohasekai.sagernet.coui.state.SettingsXml
@@ -57,12 +69,22 @@ fun XmlSettingsPage(
     xmlRes: Int,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    highlightKey: String? = null,
     onAction: (SettingRow) -> Unit = {},
 ) {
     val context = LocalContext.current
     SettingsRevision.install()
     val revision by SettingsRevision.version.collectAsStateWithLifecycle()
     val sections = remember(xmlRes) { SettingsXml.parse(context, xmlRes) }
+    val listState = rememberLazyListState()
+    var highlightedKey by remember(highlightKey) { mutableStateOf(highlightKey) }
+    LaunchedEffect(highlightKey) {
+        if (highlightKey != null) {
+            highlightedKey = highlightKey
+            kotlinx.coroutines.delay(2600)
+            highlightedKey = null
+        }
+    }
     var textEdit by remember { mutableStateOf<SettingRow?>(null) }
     var dnsEdit by remember { mutableStateOf<SettingRow?>(null) }
     var jsonEdit by remember { mutableStateOf<SettingRow?>(null) }
@@ -70,6 +92,21 @@ fun XmlSettingsPage(
     var settingsError by remember { mutableStateOf<String?>(null) }
     val settingsTitle = stringResource(R.string.settings)
     val warpMode = remember(revision) { SettingValues.rawValue("warp_mode", "wireguard") ?: "wireguard" }
+    LaunchedEffect(highlightKey, sections, warpMode) {
+        val target = highlightKey ?: return@LaunchedEffect
+        val targetSection = sections.indexOfFirst { section -> section.rows.any { it.key == target } }
+        if (targetSection < 0) return@LaunchedEffect
+        var itemIndex = 0
+        for (index in 0 until targetSection) {
+            val section = sections[index]
+            if (isSectionHidden(section, warpMode, target)) continue
+            if (section.title != null) itemIndex++
+            itemIndex++
+        }
+        if (sections[targetSection].title != null) itemIndex++
+        withFrameNanos { }
+        listState.scrollToItem(itemIndex)
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     var statusRefresh by remember { mutableIntStateOf(0) }
     DisposableEffect(lifecycleOwner) {
@@ -85,6 +122,7 @@ fun XmlSettingsPage(
         modifier = modifier,
         onBack = onBack,
         wide = isWideWindow(),
+        listState = listState,
         overlays = {
             val text = textEdit
             if (text != null) {
@@ -161,9 +199,7 @@ fun XmlSettingsPage(
     ) {
         sections.forEachIndexed { sectionIndex, section ->
             // The two WARP mode groups belong to the selected warp_mode (WireGuard vs MASQUE).
-            val hidden = (section.key == "warpWireGuard" && warpMode == "masque") ||
-                (section.key == "warpMasque" && warpMode != "masque")
-            if (hidden) return@forEachIndexed
+            if (isSectionHidden(section, warpMode, highlightKey)) return@forEachIndexed
             if (section.title != null) {
                 item(key = "cat-$sectionIndex") { PreferenceCategory(title = section.title) }
             }
@@ -172,18 +208,41 @@ fun XmlSettingsPage(
                     CardListGroup {
                         section.rows.forEachIndexed { rowIndex, row ->
                             item(key = "r-$sectionIndex-$rowIndex-${row.key}") {
-                                SettingRowView(
-                                    row = row,
-                                    revision = revision,
-                                    statusRefresh = statusRefresh,
-                                    disabled = settingDisabled(row),
-                                    onAction = { onAction(row) },
-                                    onEdit = { textEdit = row },
-                                    onDns = { dnsEdit = row },
-                                    onJson = { jsonEdit = row },
-                                    onUrlTest = { urlTestEdit = row },
-                                    onError = { settingsError = it },
+                                val shouldBringIntoView = highlightKey != null && row.key == highlightKey
+                                val requester = remember(row.key) { BringIntoViewRequester() }
+                                val highlightColor by animateColorAsState(
+                                    targetValue = if (highlightedKey != null && row.key == highlightedKey) {
+                                        COUITheme.colorScheme.primary.copy(alpha = 0.15f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    label = "settingRowHighlight",
                                 )
+                                LaunchedEffect(shouldBringIntoView) {
+                                    if (shouldBringIntoView) {
+                                        withFrameNanos { }
+                                        requester.bringIntoView()
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .bringIntoViewRequester(requester)
+                                        .background(highlightColor),
+                                ) {
+                                    SettingRowView(
+                                        row = row,
+                                        revision = revision,
+                                        statusRefresh = statusRefresh,
+                                        disabled = settingDisabled(row),
+                                        onAction = { onAction(row) },
+                                        onEdit = { textEdit = row },
+                                        onDns = { dnsEdit = row },
+                                        onJson = { jsonEdit = row },
+                                        onUrlTest = { urlTestEdit = row },
+                                        onError = { settingsError = it },
+                                    )
+                                }
                             }
                         }
                     }
@@ -191,6 +250,12 @@ fun XmlSettingsPage(
             }
         }
     }
+}
+
+private fun isSectionHidden(section: SettingSection, warpMode: String, highlightKey: String?): Boolean {
+    if (highlightKey != null && section.rows.any { it.key == highlightKey }) return false
+    return (section.key == "warpWireGuard" && warpMode == "masque") ||
+        (section.key == "warpMasque" && warpMode != "masque")
 }
 
 @Composable

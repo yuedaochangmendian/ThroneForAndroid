@@ -5,14 +5,25 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -41,13 +52,14 @@ import io.nekohasekai.sagernet.coui.ui.settingStatusSummary
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.utils.AppLocale
+import kotlinx.coroutines.delay
 
 /**
  * Appearance: the COUI colour-scheme modes (follow system / light / dark, Monet on/off), the material-blur
  * switch and the in-app language. The upstream 24 theme colours and AMOLED overlay are gone — COUI blue / Monet.
  */
 @Composable
-fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier, highlightKey: String? = null) {
     val context = LocalContext.current
     CouiAppearance.install()
     SettingsRevision.install()
@@ -84,6 +96,35 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             .filter { it.rows.isNotEmpty() }
     }
     val languageIndex = languageValues.indexOf(DataStore.appLanguage).coerceAtLeast(0)
+    val listState = rememberLazyListState()
+    var activeHighlight by remember(highlightKey) { mutableStateOf(highlightKey) }
+    LaunchedEffect(highlightKey) {
+        if (highlightKey != null) {
+            activeHighlight = highlightKey
+            delay(2600)
+            activeHighlight = null
+        }
+    }
+    LaunchedEffect(highlightKey, extraSections) {
+        val key = highlightKey ?: return@LaunchedEffect
+        val itemIndex = if (key in APPEARANCE_THEME_KEYS) {
+            1
+        } else {
+            var index = 2
+            var found: Int? = null
+            for (section in extraSections) {
+                if (section.title != null) index++
+                if (section.rows.any { it.key == key }) {
+                    found = index
+                    break
+                }
+                index++
+            }
+            found ?: return@LaunchedEffect
+        }
+        withFrameNanos { }
+        listState.scrollToItem(itemIndex)
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     var statusRefresh by remember { mutableIntStateOf(0) }
     DisposableEffect(lifecycleOwner) {
@@ -99,61 +140,72 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier,
         onBack = onBack,
         wide = isWideWindow(),
+        listState = listState,
     ) {
         item(key = "cat-theme") { PreferenceCategory(title = stringResource(R.string.theme)) }
         item(key = "theme") {
             Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                 CardListGroup {
                     item(key = "night") {
-                        OverlayDropdownPreference(
-                            title = stringResource(R.string.night_mode),
-                            items = nightOptions,
-                            selectedIndex = night.coerceIn(0, nightOptions.lastIndex),
-                            onSelectedIndexChange = { index -> CouiAppearance.setNight(index) },
-                        )
+                        AppearanceRowHighlight(activeHighlight == "night") {
+                            OverlayDropdownPreference(
+                                title = stringResource(R.string.night_mode),
+                                items = nightOptions,
+                                selectedIndex = night.coerceIn(0, nightOptions.lastIndex),
+                                onSelectedIndexChange = { index -> CouiAppearance.setNight(index) },
+                            )
+                        }
                     }
                     if (systemDarkStyle != null) {
                         item(key = "dark-style") {
+                            AppearanceRowHighlight(activeHighlight == "dark-style") {
+                                OverlayDropdownPreference(
+                                    title = stringResource(R.string.coui_dark_style),
+                                    items = darkStyleLabels,
+                                    selectedIndex = darkStyleIndex,
+                                    onSelectedIndexChange = { index ->
+                                        if (index in darkStyleOptions.indices) {
+                                            CouiAppearance.setDarkStyle(darkStyleOptions[index])
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    item(key = "monet") {
+                        AppearanceRowHighlight(activeHighlight == "monet") {
+                            SwitchPreference(
+                                checked = monet,
+                                onCheckedChange = { CouiAppearance.setMonet(it) },
+                                title = stringResource(R.string.use_system_theme),
+                                summary = stringResource(R.string.use_system_theme_summary),
+                            )
+                        }
+                    }
+                    item(key = "blur") {
+                        AppearanceRowHighlight(activeHighlight == "blur") {
+                            SwitchPreference(
+                                checked = blur,
+                                onCheckedChange = { CouiAppearance.setBlur(it) },
+                                title = stringResource(R.string.material_blur),
+                                summary = stringResource(R.string.material_blur_summary),
+                            )
+                        }
+                    }
+                    item(key = "language") {
+                        AppearanceRowHighlight(activeHighlight == "language") {
                             OverlayDropdownPreference(
-                                title = stringResource(R.string.coui_dark_style),
-                                items = darkStyleLabels,
-                                selectedIndex = darkStyleIndex,
-                                onSelectedIndexChange = { index ->
-                                    if (index in darkStyleOptions.indices) {
-                                        CouiAppearance.setDarkStyle(darkStyleOptions[index])
+                                title = stringResource(R.string.language),
+                                items = languageEntries,
+                                selectedIndex = languageIndex,
+                                onSelectedIndexChange = { i ->
+                                    languageValues.getOrNull(i)?.let { tag ->
+                                        DataStore.appLanguage = tag
+                                        AppLocale.apply(tag)
                                     }
                                 },
                             )
                         }
-                    }
-                    item(key = "monet") {
-                        SwitchPreference(
-                            checked = monet,
-                            onCheckedChange = { CouiAppearance.setMonet(it) },
-                            title = stringResource(R.string.use_system_theme),
-                            summary = stringResource(R.string.use_system_theme_summary),
-                        )
-                    }
-                    item(key = "blur") {
-                        SwitchPreference(
-                            checked = blur,
-                            onCheckedChange = { CouiAppearance.setBlur(it) },
-                            title = stringResource(R.string.material_blur),
-                            summary = stringResource(R.string.material_blur_summary),
-                        )
-                    }
-                    item(key = "language") {
-                        OverlayDropdownPreference(
-                            title = stringResource(R.string.language),
-                            items = languageEntries,
-                            selectedIndex = languageIndex,
-                            onSelectedIndexChange = { i ->
-                                languageValues.getOrNull(i)?.let { tag ->
-                                    DataStore.appLanguage = tag
-                                    AppLocale.apply(tag)
-                                }
-                            },
-                        )
                     }
                 }
             }
@@ -168,13 +220,40 @@ fun AppearancePage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     CardListGroup {
                         section.rows.forEachIndexed { ri, row ->
                             item(key = "extra-$si-$ri-${row.key}") {
-                                AppearanceRow(row, revision, statusRefresh) { openNotificationSettings(context) }
+                                AppearanceRowHighlight(activeHighlight != null && activeHighlight == row.key) {
+                                    AppearanceRow(row, revision, statusRefresh) { openNotificationSettings(context) }
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+private val APPEARANCE_THEME_KEYS = setOf("night", "dark-style", "monet", "blur", "language")
+
+@Composable
+private fun AppearanceRowHighlight(active: Boolean, content: @Composable () -> Unit) {
+    val requester = remember { BringIntoViewRequester() }
+    val highlightColor by animateColorAsState(
+        targetValue = if (active) COUITheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent,
+        label = "appearanceRowHighlight",
+    )
+    LaunchedEffect(active) {
+        if (active) {
+            withFrameNanos { }
+            requester.bringIntoView()
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(requester)
+            .background(highlightColor),
+    ) {
+        content()
     }
 }
 

@@ -88,12 +88,6 @@
         -->
     </string-array>
 
-    <string-array name="night_mode">
-        <item>@string/follow_system</item>
-        <item>@string/enable</item>
-        <item>@string/disable</item>
-        <item>@string/follow_battery_saver</item>
-    </string-array>
 
     <string-array name="group_types">
         <item>@string/group_basic</item>

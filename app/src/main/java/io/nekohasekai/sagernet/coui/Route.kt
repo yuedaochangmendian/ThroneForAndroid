@@ -38,18 +38,18 @@ sealed interface Route : NavKey {
     @Serializable data class RouteTester(val routeId: Long = 0L, val useDraft: Boolean = false) : Route
 
     // 设置
-    @Serializable data object General : Route
-    @Serializable data object Appearance : Route
-    @Serializable data object Inbound : Route
-    @Serializable data object Tun : Route
-    @Serializable data object RoutingSettings : Route
-    @Serializable data object Dns : Route
-    @Serializable data object DnsAdvanced : Route
-    @Serializable data object Presets : Route
-    @Serializable data object Testing : Route
-    @Serializable data object Subscriptions : Route
-    @Serializable data object Core : Route
-    @Serializable data object Warp : Route
+    @Serializable data class General(val highlightKey: String? = null) : Route
+    @Serializable data class Appearance(val highlightKey: String? = null) : Route
+    @Serializable data class Inbound(val highlightKey: String? = null) : Route
+    @Serializable data class Tun(val highlightKey: String? = null) : Route
+    @Serializable data class RoutingSettings(val highlightKey: String? = null) : Route
+    @Serializable data class Dns(val highlightKey: String? = null) : Route
+    @Serializable data class DnsAdvanced(val highlightKey: String? = null) : Route
+    @Serializable data class Presets(val highlightKey: String? = null) : Route
+    @Serializable data class Testing(val highlightKey: String? = null) : Route
+    @Serializable data class Subscriptions(val highlightKey: String? = null) : Route
+    @Serializable data class Core(val highlightKey: String? = null) : Route
+    @Serializable data class Warp(val highlightKey: String? = null) : Route
     @Serializable data object Root : Route
     @Serializable data object Backup : Route
     @Serializable data object WebDav : Route
