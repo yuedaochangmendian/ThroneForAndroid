@@ -42,6 +42,20 @@ awk '
     print
   }
 ' "$THRONE_DIR/go.mod" > "$THRONE_DIR/core/go.mod"
+# Newer fork revisions no longer list gomobile in their root go.mod (it was only for mobile builds);
+# core/mobile pins it here and gomobile bind needs the package in the nested module's graph.
+if ! grep -Eq '^[[:space:]]*github\.com/sagernet/gomobile([[:space:]]|$)' "$THRONE_DIR/core/go.mod"; then
+  awk '
+    /^require \(/ && !inserted {
+      print
+      print "\tgithub.com/sagernet/gomobile v0.1.13"
+      inserted = 1
+      next
+    }
+    { print }
+  ' "$THRONE_DIR/core/go.mod" > "$THRONE_DIR/core/go.mod.tmp"
+  mv "$THRONE_DIR/core/go.mod.tmp" "$THRONE_DIR/core/go.mod"
+fi
 if ! grep -q '^replace github.com/sagernet/sing-box ' "$THRONE_DIR/core/go.mod"; then
   printf '\nreplace github.com/sagernet/sing-box => ../\n' >> "$THRONE_DIR/core/go.mod"
 fi
