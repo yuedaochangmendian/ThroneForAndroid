@@ -569,9 +569,21 @@ func launchRootHelper(mode, arg string) (*rootHelperProcess, error) {
 		return nil, E.Cause(err, "start root helper")
 	}
 	process := &rootHelperProcess{cmd: cmd, exited: make(chan struct{})}
-	go process.drain(stdout)
-	go process.drain(stderr)
+	var drains sync.WaitGroup
+	drains.Add(2)
 	go func() {
+		defer drains.Done()
+		process.drain(stdout)
+	}()
+	go func() {
+		defer drains.Done()
+		process.drain(stderr)
+	}()
+	go func() {
+		// Drain both pipes to EOF before calling Wait: Wait closes the pipe ends as soon as the child is
+		// reaped, which can drop the helper's final output (the failure reason) before the readers see it.
+		// EOF arrives once the helper and anything it handed the streams to has exited.
+		drains.Wait()
 		waitErr := cmd.Wait()
 		process.outputLock.Lock()
 		process.err = waitErr
@@ -726,6 +738,19 @@ func (s *rootAutoRedirectSession) cleanupAfterCrash() {
 	}
 }
 
+// rootHelperExitError describes a helper that exited before connecting. E.Cause panics on a nil
+// cause (the sing exceptions package), so a helper that exits with status 0 is described with E.New:
+// it must fail the start cleanly instead of aborting the core process in a restart loop.
+func rootHelperExitError(waitErr error, output string) error {
+	if output != "" {
+		return E.New("root helper exited before connecting: ", output)
+	}
+	if waitErr == nil {
+		return E.New("root helper exited before connecting with exit status 0 and no output")
+	}
+	return E.Cause(waitErr, "root helper exited before connecting (root permission denied?)")
+}
+
 func createPlatformAutoRedirect(options adapter.AutoRedirectOptions, onHelperExit func(string)) (adapter.AutoRedirectSession, error) {
 	if sBasePath == "" {
 		return nil, E.New("root auto-redirect: app path is not configured")
@@ -792,10 +817,7 @@ func createPlatformAutoRedirect(options adapter.AutoRedirectOptions, onHelperExi
 		<-acceptCh
 		output := process.lastOutput()
 		waitErr := process.waitErr()
-		if output != "" {
-			return nil, E.New("root helper exited before connecting: ", output)
-		}
-		return nil, E.Cause(waitErr, "root helper exited before connecting (root permission denied?)")
+		return nil, rootHelperExitError(waitErr, output)
 	case <-time.After(rootHelperReadyTimeout):
 		_ = listener.Close()
 		process.stop(2 * time.Second)
@@ -1012,6 +1034,9 @@ func dialRootHelperSocket(socketPath string, timeout time.Duration) (*net.UnixCo
 		}
 		lastErr = err
 		time.Sleep(50 * time.Millisecond)
+	}
+	if lastErr == nil {
+		lastErr = E.New("connect app auto-redirect socket timed out")
 	}
 	return nil, E.Cause(lastErr, "connect app auto-redirect socket")
 }

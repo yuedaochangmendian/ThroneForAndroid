@@ -1,3 +1,9 @@
+#### 2.1.1-coui.34
+
+* Subscriptions: the current group's row now shows the same selected look as the plain groups' rows (COUI keeps the press layer on) instead of a leading check icon that shifted the row content
+* Root auto_redirect: a helper that exits with status 0 before connecting no longer aborts the core process — `exceptions.Cause` panics on a nil cause ("cause on an nil error"), so the pre-connect exit now returns a clear start error instead of putting `:bg` into a crash loop when the VPN + auto_redirect switch is toggled; the helper's stdout/stderr are drained to EOF before `Wait` so its failure output is not lost, and the helper socket dial timeout always carries an error; ThroneCore is rebuilt with the fix
+* Build: VERSION_CODE moves to 130
+
 #### 2.1.1-coui.33
 
 * Navigation crash: the protocol and JSON editor routes (`ProtocolEditCompose`, `RawJsonEdit`, `JsonEdit`) no longer name their protocol-type property `type`, which collided with kotlinx.serialization's class discriminator for the `Route` sealed interface; saving the activity state while the protocol editor was open (leaving the app or switching to the browser) crashed the UI process on every backgrounding

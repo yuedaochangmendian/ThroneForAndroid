@@ -1,25 +1,18 @@
 package io.nekohasekai.sagernet.coui.ui
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
-import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.InstallLoadState
 import io.github.suqi8.coui.kmp.basic.SwipeActionItem
 import io.github.suqi8.coui.kmp.basic.rememberSwipeActionItemState
-import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.preference.LoadInstallProgressPreference
-import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.group.SubscriptionClient
@@ -194,18 +187,9 @@ fun SubscriptionQueueRow(
             summary = summary,
             progressText = progressText,
             state = state,
-            startAction = if (current) {
-                {
-                    Icon(
-                        imageVector = COUIIcons.Ok,
-                        contentDescription = stringResource(R.string.zz_ui_current_group),
-                        tint = COUITheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            } else {
-                null
-            },
+            // The same selected look as the plain groups' ArrowPreference(selected): COUI keeps the
+            // press layer on instead of adding a leading check icon that shifted the row content.
+            holdDownState = current,
             onProgressClick = { queue.retry(group.id) },
             onClick = onEdit,
         )
