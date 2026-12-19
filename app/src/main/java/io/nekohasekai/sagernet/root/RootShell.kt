@@ -1,7 +1,9 @@
 package io.nekohasekai.sagernet.root
 
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.readableMessage
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -28,14 +30,30 @@ object RootShell {
         val timedOut: Boolean = false,
     )
 
+    /** The last probe result, valid for its TTL; what [probe] answers from. */
     @Volatile
     private var cached: Availability? = null
 
     @Volatile
-    private var noneCachedAtNanos: Long = 0L
+    private var cachedAtNanos: Long = 0L
+
+    /**
+     * The last backend that answered, kept until [invalidate] so a command never pays for (or waits on) a
+     * fresh probe in the middle of a transaction. A revoked grant surfaces as a failing command, and
+     * [requireRootSu] re-validates before anything is started.
+     */
+    @Volatile
+    private var backend: Availability? = null
 
     /** A negative probe result is re-tried after this short window instead of on every call. */
     private const val NONE_CACHE_TTL_NANOS = 8_000_000_000L
+
+    /**
+     * A positive result is re-checked after this window: a grant can be revoked (the manager's per-app
+     * toggle, a policy change) while the long-lived :bg process keeps the cached answer, and a stale ROOT
+     * would only surface as a helper that cannot start, up to 30 s later.
+     */
+    private const val POSITIVE_CACHE_TTL_NANOS = 30_000_000_000L
 
     private val suCandidates = listOf(
         "/system/bin/su",
@@ -74,10 +92,9 @@ object RootShell {
         return null
     }
 
-    /** Executes one command string with the cached/current backend; null when no backend is available. */
+    /** Executes one command string with the last known backend; null when no backend is available. */
     fun exec(command: String, timeoutMs: Long = 15_000): RootExecResult? {
-        val availability = probe()
-        if (availability.kind == Kind.NONE) return null
+        val availability = backend ?: probe().takeIf { it.kind != Kind.NONE } ?: return null
         return when (availability.kind) {
             Kind.ROOT -> {
                 val su = findSu() ?: "su"
@@ -91,14 +108,14 @@ object RootShell {
         }
     }
 
-    /** Probes root first, then rish; successful backends are cached until [invalidate]. */
+    /** Probes root first, then rish; a result is cached until [invalidate] or its TTL runs out. */
     @Synchronized
     fun probe(force: Boolean = false): Availability {
         if (!force) {
             val current = cached
             if (current != null) {
-                if (current.kind != Kind.NONE) return current
-                if (System.nanoTime() - noneCachedAtNanos < NONE_CACHE_TTL_NANOS) return current
+                val ttl = if (current.kind == Kind.NONE) NONE_CACHE_TTL_NANOS else POSITIVE_CACHE_TTL_NANOS
+                if (System.nanoTime() - cachedAtNanos in 0 until ttl) return current
             }
         }
         val su = findSu()
@@ -107,24 +124,37 @@ object RootShell {
             val result = run(listOf(su, "-c", "id"), 20_000)
             if (result.timedOut) anyTimedOut = true
             if (!result.timedOut && result.code == 0 && Regex("\\buid=0\\b").containsMatchIn(result.output)) {
-                val availability = Availability(Kind.ROOT, detail = result.output.lineSequence().firstOrNull().orEmpty())
-                cached = availability
-                return availability
+                return cache(Availability(Kind.ROOT, detail = result.output.lineSequence().firstOrNull().orEmpty()))
             }
         }
         for (rish in rishCandidates()) {
             val result = run(listOf("sh", rish, "-c", "id"), 8_000)
             if (result.timedOut) anyTimedOut = true
             if (!result.timedOut && result.code == 0 && Regex("\\buid=").containsMatchIn(result.output)) {
-                val availability = Availability(Kind.RISH, rishPath = rish, detail = result.output.lineSequence().firstOrNull().orEmpty())
-                cached = availability
-                return availability
+                // A su probe that timed out (an unanswered prompt) says nothing about uid 0: carry the flag so
+                // callers do not treat this rish answer as "no root" and disable the features that need it.
+                return cache(
+                    Availability(
+                        Kind.RISH,
+                        rishPath = rish,
+                        detail = result.output.lineSequence().firstOrNull().orEmpty(),
+                        timedOut = anyTimedOut,
+                    )
+                )
             }
         }
-        val none = Availability(Kind.NONE, timedOut = anyTimedOut)
-        cached = none
-        noneCachedAtNanos = System.nanoTime()
-        return none
+        return cache(Availability(Kind.NONE, timedOut = anyTimedOut))
+    }
+
+    private fun cache(availability: Availability): Availability {
+        // A probe whose waits were interrupted (a start the user cancelled) says nothing about the device:
+        // every command it ran was torn down at once. Keep that verdict out of the cache, so the next
+        // caller probes for real instead of reading "no root" for the whole TTL.
+        if (Thread.currentThread().isInterrupted) return availability
+        cached = availability
+        cachedAtNanos = System.nanoTime()
+        if (availability.kind != Kind.NONE) backend = availability
+        return availability
     }
 
     /** Requires real root (uid 0); throws with a clear message when only rish or nothing is available. */
@@ -137,10 +167,10 @@ object RootShell {
         }
         if (availability.kind != Kind.ROOT) {
             throw IllegalStateException(
-                if (availability.kind == Kind.RISH) {
-                    "该功能需要真正的 root (su, uid 0)，Shizuku/rish 仅支持全局 HTTP 代理"
-                } else {
-                    "未检测到 root (su)，请先在 Root 页面授权"
+                when {
+                    availability.timedOut -> app.getString(R.string.root_su_probe_timeout)
+                    availability.kind == Kind.RISH -> app.getString(R.string.root_su_required_rish_only)
+                    else -> app.getString(R.string.root_su_required)
                 }
             )
         }
@@ -149,7 +179,8 @@ object RootShell {
 
     fun invalidate() {
         cached = null
-        noneCachedAtNanos = 0L
+        cachedAtNanos = 0L
+        backend = null
     }
 
     private fun run(args: List<String>, timeoutMs: Long): RootExecResult {
@@ -182,6 +213,7 @@ object RootShell {
             val finished = try {
                 process.waitFor(boundedTimeout, TimeUnit.MILLISECONDS)
             } catch (_: InterruptedException) {
+                // A cancelled caller (runInterruptible) interrupts the wait: the command is torn down below.
                 Thread.currentThread().interrupt()
                 false
             }
@@ -189,6 +221,12 @@ object RootShell {
                 code = runCatching { process.exitValue() }.getOrDefault(-1)
             } else {
                 timedOut.set(true)
+                // Only su itself is signalled here. Its `settings` child runs as root, so this app cannot
+                // signal it, and it must not be killed as a process group either: `su -c` shares the app's
+                // own group, and killing that group would take the app down. A child that outlives su can
+                // therefore still land its command, which is why the proxy transaction keeps its write-ahead
+                // state (and its lease) after a timed-out put, so a late landing stays tracked and is
+                // undone by the connection's own restore.
                 runCatching { process.destroy() }
                 val graceful = try {
                     process.waitFor(500, TimeUnit.MILLISECONDS)
@@ -212,11 +250,12 @@ object RootShell {
         }
         // Let the reader drain the process's remaining output before closing its stream: closing
         // inputStream first can discard the last lines (e.g. `settings get` output or errors).
-        reader.join(500)
+        // The joins must not throw when this thread was interrupted for cancellation.
+        runCatching { reader.join(500) }
         if (reader.isAlive) {
             runCatching { process.inputStream.close() }
             runCatching { process.errorStream.close() }
-            reader.join(200)
+            runCatching { reader.join(200) }
         }
         val text = synchronized(output) { output.toString().trim() }
         Logs.d("RootShell ${args.joinToString(" ")} -> $code $text")

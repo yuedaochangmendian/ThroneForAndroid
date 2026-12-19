@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -176,9 +176,8 @@ fun CouiPageScaffold(
         },
     ) { innerPadding ->
         val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-        val padding = remember(innerPadding, navBottom, imeBottom) {
-            PageContentPadding(innerPadding, navBottom, imeBottom)
+        val padding = remember(innerPadding, navBottom) {
+            PageContentPadding(innerPadding, navBottom)
         }
         val scope = remember(padding, scrollBehavior, backdrop) {
             CouiPageContentScope(padding, scrollBehavior, backdrop)
@@ -196,7 +195,12 @@ fun CouiPageScaffold(
                 // siblings of the recording, so they keep the provider; the page's own rows must not have it.
                 LocalMaterialBackdrop provides null,
             ) {
-                content(scope)
+                // Keep the IME inset in the layout phase: reading WindowInsets.ime in composition
+                // recomposed the whole page (and recreated contentPadding/backdrop state) on every
+                // frame of the keyboard animation, which made the IME slide visibly janky.
+                Box(Modifier.fillMaxSize().imePadding()) {
+                    content(scope)
+                }
             }
         }
         // Dialogs and sheets are siblings of the page recording (never inside it), so they may
@@ -226,12 +230,11 @@ private fun CouiBackdropProvider(
     ) { content() }
 }
 
-/** The page content padding: scaffold padding + 12dp top gap, plus navigation-bar / IME bottom space. */
+/** The page content padding: scaffold padding + 12dp top gap, plus navigation-bar bottom space. */
 @Stable
 private class PageContentPadding(
     private val innerPadding: PaddingValues,
     private val navBottom: Dp,
-    private val imeBottom: Dp,
 ) : PaddingValues {
     override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = innerPadding.calculateLeftPadding(layoutDirection)
 
@@ -240,7 +243,7 @@ private class PageContentPadding(
     override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = innerPadding.calculateRightPadding(layoutDirection)
 
     override fun calculateBottomPadding(): Dp =
-        max(max(innerPadding.calculateBottomPadding(), navBottom), imeBottom)
+        max(innerPadding.calculateBottomPadding(), navBottom)
 }
 
 /**

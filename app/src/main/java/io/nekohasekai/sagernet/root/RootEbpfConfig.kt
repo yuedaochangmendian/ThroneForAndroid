@@ -103,7 +103,9 @@ object RootEbpfConfig {
             // still capture port 53 from bypassed/direct apps, breaking their local DNS. For
             // intercepted apps port 53 is hijacked and forwarded to the app core's dns-in.
             .put("dns_mode", "respect_policy")
-            .put("ipv6", settings.ipv6Enabled)
+            // Always let the eBPF helper own both families: with vpn_ipv6 off the route below
+            // rejects IPv6 after DNS hijacking, so browser IPv6 traffic can never leak around it.
+            .put("ipv6", true)
             .put("bypass_private_address", settings.bypassLan)
         if (perAppListed && !settings.perAppBypass) {
             val includeArray = JSONArray()
@@ -130,7 +132,7 @@ object RootEbpfConfig {
             // eBPF's bypass_private_address covers its fixed private ranges. User ranges removed from
             // the list are re-intercepted through bypass_exclude; ranges outside the built-in set
             // cannot be added to the kernel bypass table and are reported instead of silently failing.
-            val relevant = defaults.filter { settings.ipv6Enabled || !it.contains(':') }
+            val relevant = defaults
             val removed = relevant.filter { it !in configured }
             if (removed.isNotEmpty()) {
                 local.put("bypass_exclude", JSONArray().also { array -> removed.forEach { array.put(it) } })
@@ -139,7 +141,7 @@ object RootEbpfConfig {
                 "0.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "255.255.255.255/32",
                 "::/128", "::1/128",
             )
-            val extensions = configured.filter { (settings.ipv6Enabled || !it.contains(':')) && it !in builtInSet }
+            val extensions = configured.filter { it !in builtInSet }
             if (extensions.isNotEmpty()) {
                 onWarning(
                     "custom private ranges cannot extend the eBPF private bypass table " +
@@ -172,12 +174,15 @@ object RootEbpfConfig {
         )
 
         val route = JSONObject()
-        route.put(
-            "rules",
-            JSONArray()
-                .put(JSONObject().put("action", "sniff"))
-                .put(JSONObject().put("protocol", "dns").put("action", "hijack-dns")),
-        )
+        val routeRules = JSONArray()
+            .put(JSONObject().put("action", "sniff"))
+            .put(JSONObject().put("protocol", "dns").put("action", "hijack-dns"))
+        if (!settings.ipv6Enabled) {
+            // DNS is hijacked above (the app core answers AAAA empty); everything else over IPv6
+            // fails fast instead of leaving the device outside the proxy.
+            routeRules.put(JSONObject().put("ip_version", 6).put("action", "reject"))
+        }
+        route.put("rules", routeRules)
         route.put("final", "proxy")
         route.put("default_domain_resolver", JSONObject().put("server", DNS_CORE_TAG))
         config.put("route", route)

@@ -183,6 +183,8 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                 stringResource(R.string.root_status_root) + current.detail.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
                             current?.kind == RootShell.Kind.RISH ->
                                 stringResource(R.string.root_status_rish) + (current.rishPath?.let { " · $it" }.orEmpty())
+                            // An unanswered su prompt is not "no root": say so instead of inviting a rollback.
+                            current?.timedOut == true -> stringResource(R.string.root_status_probe_timeout)
                             else -> stringResource(R.string.root_status_none)
                         }
                         BasicComponent(
@@ -258,19 +260,29 @@ fun RootPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             summary = stringResource(R.string.root_ebpf_sum),
                             onCheckedChange = { enabled ->
                                 if (!enabled || hasAccess(needRoot = true)) {
+                                    // The global proxy is device-wide and cannot honor the eBPF UID policy: the two
+                                    // modes are mutually exclusive, so refuse here instead of starting both.
+                                    val conflict = if (enabled && rootGlobalProxy) {
+                                        context.getString(R.string.root_global_proxy_ebpf_conflict)
+                                    } else {
+                                        null
+                                    }
                                     // eBPF needs the mixed inbound listening even when VPN mode had it disabled:
                                     // check its port does not collide with another active listener now.
                                     val pending = mapOf(SettingsRegistry.ROOT_EBPF.key to SettingsRegistry.ROOT_EBPF.encode(true))
-                                    if (enabled && SettingsRegistry.portConflict(pending) != null) {
-                                        showMessage(SettingChecks.portConflict(pending))
-                                    } else {
-                                        rootEbpf = enabled
-                                        DataStore.rootEbpf = enabled
-                                        if (enabled && rootAutoRedirect) {
-                                            rootAutoRedirect = false
-                                            DataStore.rootAutoRedirect = false
+                                    when {
+                                        conflict != null -> showMessage(conflict)
+                                        enabled && SettingsRegistry.portConflict(pending) != null ->
+                                            showMessage(SettingChecks.portConflict(pending))
+                                        else -> {
+                                            rootEbpf = enabled
+                                            DataStore.rootEbpf = enabled
+                                            if (enabled && rootAutoRedirect) {
+                                                rootAutoRedirect = false
+                                                DataStore.rootAutoRedirect = false
+                                            }
+                                            stopForRestart()
                                         }
-                                        stopForRestart()
                                     }
                                 }
                             },

@@ -2,7 +2,11 @@
 
 package io.nekohasekai.sagernet.coui.page
 
+import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.layout.Box
@@ -97,6 +101,36 @@ private fun parseIndividual(raw: String): Set<String> =
     raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toCollection(LinkedHashSet())
 
 /**
+ * The browser packages installed on this device: every handler for web links plus the system's
+ * default browser. The bundled preset can only know common packages, so this catches OEM browsers
+ * (ColorOS/MIUI/OriginOS/HarmonyOS, etc.) that "auto select proxy apps" would otherwise leave out.
+ */
+private fun installedBrowserPackages(context: Context): Set<String> {
+    val pm = context.packageManager
+    val result = LinkedHashSet<String>()
+    val browserIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER)
+    runCatching {
+        pm.resolveActivity(browserIntent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+    }.getOrNull()?.let(result::add)
+    runCatching {
+        pm.queryIntentActivities(browserIntent, PackageManager.MATCH_DEFAULT_ONLY)
+    }.getOrNull()?.forEach { result.add(it.activityInfo.packageName) }
+    // resolveActivity only reports the default handler, so query every handler for both web schemes
+    // as well to cover browsers that are installed but not currently set as the default.
+    for (url in listOf("https://example.com", "http://example.com")) {
+        val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        runCatching {
+            pm.resolveActivity(viewIntent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        }.getOrNull()?.let(result::add)
+        runCatching {
+            pm.queryIntentActivities(viewIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        }.getOrNull()?.forEach { result.add(it.activityInfo.packageName) }
+    }
+    result.remove(BuildConfig.APPLICATION_ID)
+    return result
+}
+
+/**
  * Application-scoped single writer for the per-app preferences. Writes from rapid toggles are queued in order
  * and survive page disposal (leaving the screen must not cancel an in-flight write).
  */
@@ -162,6 +196,7 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var bypass by remember { mutableStateOf(false) }
     var proxyApps by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }
+    var prefsLoaded by remember { mutableStateOf(false) }
     var apps by remember { mutableStateOf<List<PerAppEntry>>(emptyList()) }
     var snapshot by remember { mutableStateOf<PackageCache.Snapshot?>(null) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
@@ -201,6 +236,7 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
             bypass = prefs.bypass
             proxyApps = prefs.proxyApps
         }
+        prefsLoaded = true
     }
 
     // Package listing is scanned on IO (PackageCache's loader blocks until the first snapshot). Refresh when the
@@ -239,8 +275,17 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
         loaded = true
     }
 
-    val shownApps = remember(apps, showSystem) {
-        if (showSystem) apps else apps.filter { !it.system }
+    // "Selected first" is fixed when the list / preferences become ready (and again when the list refreshes
+    // or the system-app filter changes), never on `selected`: recomputing on every toggle would re-sort the
+    // list while the user is looking at it and make the row they just tapped jump to the top. Only the
+    // rows' `checked` state follows `selected` after that.
+    val shownApps = remember(apps, showSystem, prefsLoaded) {
+        val base = if (showSystem) apps else apps.filter { !it.system }
+        base.sortedWith(
+            compareByDescending<PerAppEntry> { it.packageName in selected }
+                .thenBy { it.label.lowercase() }
+                .thenBy { it.packageName.lowercase() }
+        )
     }
     val visible by remember(shownApps) {
         derivedStateOf {
@@ -385,16 +430,23 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     confirmText = stringResource(android.R.string.ok),
                     cancelText = stringResource(android.R.string.cancel),
                     onConfirm = {
-                        val preset = runCatching {
-                            context.assets.open("proxy_packagename.txt").bufferedReader().useLines { lines ->
-                                lines.map { it.trim() }.filter { it.isNotEmpty() && PackageNameInput.isPackageName(it) }.toSet()
-                            }
-                        }.getOrDefault(emptySet())
-                        // Preset lists apps that need proxying; in bypass mode select everything else.
+                        val bypassMode = bypass
                         val installed = snapshot?.installedPackages?.keys
                             ?.filter { it != BuildConfig.APPLICATION_ID }?.toSet().orEmpty()
-                        persistSelection(if (bypass) installed - preset + "android" else preset, enableMode = true)
                         autoSelect = false
+                        pageScope.launch {
+                            // Asset + PackageManager reads are IO work; keep the main thread free.
+                            val preset = withContext(Dispatchers.IO) {
+                                val fromAsset = runCatching {
+                                    context.assets.open("proxy_packagename.txt").bufferedReader().useLines { lines ->
+                                        lines.map { it.trim() }.filter { it.isNotEmpty() && PackageNameInput.isPackageName(it) }.toSet()
+                                    }
+                                }.getOrDefault(emptySet())
+                                fromAsset + installedBrowserPackages(context)
+                            }
+                            // Preset lists apps that need proxying; in bypass mode select everything else.
+                            persistSelection(if (bypassMode) installed - preset + "android" else preset, enableMode = true)
+                        }
                     },
                     onDismiss = { autoSelect = false },
                 )
@@ -425,7 +477,9 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                             }
                                         },
                                         title = stringResource(R.string.proxied_apps),
-                                        summary = stringResource(R.string.proxied_apps_summary),
+                                        summary = stringResource(
+                                            if (bypass) R.string.bypass_apps_summary else R.string.proxied_apps_summary
+                                        ),
                                     )
                                 }
                                 item(key = "bypass") {
@@ -433,7 +487,9 @@ fun PerAppPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                         checked = bypass,
                                         onCheckedChange = { saveBypass(it) },
                                         title = stringResource(R.string.bypass_apps),
-                                        summary = stringResource(R.string.bypass_apps),
+                                        summary = stringResource(
+                                            if (bypass) R.string.bypass_apps_summary else R.string.proxied_apps_summary
+                                        ),
                                         enabled = proxyApps,
                                     )
                                 }

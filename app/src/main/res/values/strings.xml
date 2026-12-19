@@ -80,11 +80,12 @@
     <string name="mux_brutal_up_mbps">Upload (Mbps)</string>
     <string name="mux_brutal_down_mbps">Download (Mbps)</string>
     <string name="proxied_apps">Apps VPN mode</string>
-    <string name="proxied_apps_summary">Configure VPN mode for selected apps</string>
+    <string name="proxied_apps_summary">Only the selected apps use the VPN</string>
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="search_apps">Search…</string>
     <string name="bypass_apps">Bypass</string>
+    <string name="bypass_apps_summary">Selected apps skip the VPN</string>
     <string name="show_system_apps">Show system apps</string>
     <string name="auto_connect">Auto connect</string>
     <string name="auto_connect_summary">Enable proxy on startup/app update if it was running before</string>
@@ -2002,4 +2003,14 @@
     <string name="battery_state_restricted">Background restricted</string>
     <string name="notification_state_enabled">Allowed</string>
     <string name="notification_state_disabled">Blocked in system settings</string>
+    <string name="root_su_required">No root (su) detected; grant it in the Root capabilities page.</string>
+    <string name="root_su_required_rish_only">This feature needs real root (su, uid 0); Shizuku/rish only supports the global HTTP proxy.</string>
+    <string name="root_su_probe_timeout">The root (su) check did not answer in time; grant root in the Root capabilities page and try again.</string>
+    <string name="root_status_probe_timeout">The root check did not answer in time; tap to check again.</string>
+    <string name="root_global_proxy_ebpf_conflict">The global HTTP proxy and independent eBPF mode cannot run together: the proxy applies to every app, which the eBPF UID policy cannot honor. Turn one of them off.</string>
+    <string name="root_ebpf_route_unreadable">Independent eBPF mode could not read the active routing profile to check its rules. Reconnect to try again.</string>
+    <string name="root_ebpf_helper_lib_missing">The core library was not found: %1$s</string>
+    <string name="root_ebpf_helper_start_cancelled">The eBPF root helper start was cancelled.</string>
+    <string name="root_ebpf_helper_start_failed">The eBPF root helper failed to start: make sure root is granted and the kernel supports eBPF/cgroup v2.</string>
+    <string name="root_ebpf_helper_start_failed_detail">The eBPF root helper failed to start: %1$s</string>
 </resources>

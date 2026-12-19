@@ -14,7 +14,7 @@ object RootHelper {
     @SuppressLint("UnsafeDynamicallyLoadedCode") // app_process helper loads the APK's own libthrone.so by path
     fun main(args: Array<String>) {
         if (args.size < 3) {
-            System.err.println("usage: RootHelper <libthrone.so> <auto_redirect|ebpf> <arg>")
+            System.err.println("usage: RootHelper <libthrone.so> <auto_redirect|auto_redirect_cleanup|ebpf> <arg>")
             exitProcess(2)
         }
         try {

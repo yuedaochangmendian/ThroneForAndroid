@@ -53,12 +53,22 @@ class RootProxyTransactionsTest {
             if (raw.startsWith("'") && raw.endsWith("'") && raw.length >= 2) raw.substring(1, raw.length - 1) else raw
     }
 
-    private fun transactions(shell: FakeShell, state: File = File(temp.root, "root-proxy-state.properties")) =
-        RootProxyTransactions(
-            stateFile = state,
-            lockFile = File(temp.root, "root-proxy-state.lock"),
-            exec = shell::exec,
-        )
+    private fun transactions(
+        shell: FakeShell,
+        state: File = File(temp.root, "root-proxy-state.properties"),
+        lock: File = File(temp.root, "root-proxy-state.lock"),
+        lease: File = File(temp.root, "root-proxy-connection.lock"),
+    ) = RootProxyTransactions(
+        stateFile = state,
+        lockFile = lock,
+        leaseFile = lease,
+        exec = shell::exec,
+    )
+
+    private fun stateFile(): File = File(temp.root, "root-proxy-state.properties")
+
+    private fun loadState(): java.util.Properties =
+        java.util.Properties().apply { stateFile().inputStream().use(::load) }
 
     @Test
     fun enableAppliesProxyAndRestoreRevertsIt() {
@@ -73,8 +83,7 @@ class RootProxyTransactionsTest {
             shell.commands,
         )
 
-        val state = File(temp.root, "root-proxy-state.properties")
-        val loaded = java.util.Properties().apply { state.inputStream().use(::load) }
+        val loaded = loadState()
         assertEquals("true", loaded.getProperty("applied"))
         assertEquals("127.0.0.1:2081", loaded.getProperty("value"))
         assertEquals("proxy.lan:8080", loaded.getProperty("previous"))
@@ -82,7 +91,7 @@ class RootProxyTransactionsTest {
         val restored = txn.restore()
         assertEquals(true, restored.getOrNull())
         assertEquals("proxy.lan:8080", shell.setting)
-        assertFalse(state.exists())
+        assertFalse(stateFile().exists())
     }
 
     @Test
@@ -107,11 +116,11 @@ class RootProxyTransactionsTest {
         shell.intercept = null
         assertEquals(true, txn.restore().getOrNull())
         assertEquals("proxy.lan:8080", shell.setting)
-        assertFalse(File(temp.root, "root-proxy-state.properties").exists())
+        assertFalse(stateFile().exists())
     }
 
     @Test
-    fun putTimeoutWithUnchangedValueRollsBackWriteAheadState() {
+    fun putTimeoutWithUnchangedValueKeepsStateSoALatePutStaysTracked() {
         val shell = FakeShell("proxy.lan:8080")
         shell.intercept = { command ->
             if (command.startsWith("settings put global http_proxy ")) {
@@ -125,7 +134,35 @@ class RootProxyTransactionsTest {
         val result = txn.enable("127.0.0.1", 2081)
         assertTrue(result.isFailure)
         assertEquals("proxy.lan:8080", shell.setting)
-        assertFalse(File(temp.root, "root-proxy-state.properties").exists())
+        // Killing su does not kill the `settings` child, which may still land the put after the
+        // verification: the state has to survive that, and a restore then recognises the value.
+        assertTrue(stateFile().exists())
+
+        shell.intercept = null
+        assertEquals(true, txn.restore().getOrNull())
+        assertEquals("proxy.lan:8080", shell.setting)
+        assertFalse(stateFile().exists())
+    }
+
+    @Test
+    fun latePutAfterATimedOutEnableIsStillRestored() {
+        val shell = FakeShell("proxy.lan:8080")
+        shell.intercept = { command ->
+            if (command.startsWith("settings put global http_proxy ")) {
+                RootExecResult(-1, "", timedOut = true)
+            } else {
+                null
+            }
+        }
+        val txn = transactions(shell)
+        assertTrue(txn.enable("127.0.0.1", 2081).isFailure)
+
+        // The orphaned `settings` process lands the put after the verification said it had not.
+        shell.intercept = null
+        shell.setting = "127.0.0.1:2081"
+        assertEquals(true, txn.restore().getOrNull())
+        assertEquals("proxy.lan:8080", shell.setting)
+        assertFalse(stateFile().exists())
     }
 
     @Test
@@ -149,15 +186,14 @@ class RootProxyTransactionsTest {
 
         val result = txn.enable("127.0.0.1", 2081)
         assertTrue(result.isFailure)
-        val state = File(temp.root, "root-proxy-state.properties")
-        assertTrue(state.exists())
+        assertTrue(stateFile().exists())
 
         // Later, when root answers again, the retained write-ahead state still recognises our value.
         verifyFails = false
         shell.intercept = null
         assertEquals(true, txn.restore().getOrNull())
         assertEquals("proxy.lan:8080", shell.setting)
-        assertFalse(state.exists())
+        assertFalse(stateFile().exists())
     }
 
     @Test
@@ -172,13 +208,12 @@ class RootProxyTransactionsTest {
         val failed = txn.restore()
         assertTrue(failed.isFailure)
         assertTrue(failed.exceptionOrNull()!!.message!!.contains("恢复系统 http_proxy 失败"))
-        val state = File(temp.root, "root-proxy-state.properties")
-        assertTrue(state.exists())
+        assertTrue(stateFile().exists())
 
         shell.intercept = null
         assertEquals(true, txn.restore().getOrNull())
         assertEquals("proxy.lan:8080", shell.setting)
-        assertFalse(state.exists())
+        assertFalse(stateFile().exists())
     }
 
     @Test
@@ -197,7 +232,7 @@ class RootProxyTransactionsTest {
         }
         assertEquals(true, txn.restore().getOrNull())
         assertEquals("proxy.lan:8080", shell.setting)
-        assertFalse(File(temp.root, "root-proxy-state.properties").exists())
+        assertFalse(stateFile().exists())
     }
 
     @Test
@@ -217,29 +252,99 @@ class RootProxyTransactionsTest {
         shell.setting = "" // another component cleared the system proxy to :0 / null
         assertEquals(true, txn.restore().getOrNull())
         assertEquals("", shell.setting)
-        assertFalse(File(temp.root, "root-proxy-state.properties").exists())
+        assertFalse(stateFile().exists())
 
         // Re-enabling after the external clear records the empty value as the new previous.
         assertTrue(txn.enable("127.0.0.1", 2082).isSuccess)
-        val state = File(temp.root, "root-proxy-state.properties")
-        val loaded = java.util.Properties().apply { state.inputStream().use(::load) }
-        assertEquals("", loaded.getProperty("previous"))
+        assertEquals("", loadState().getProperty("previous"))
         assertEquals(true, txn.restore().getOrNull())
         assertEquals("", RootProxyState.normalize(shell.setting))
-        assertFalse(state.exists())
+        assertFalse(stateFile().exists())
     }
 
     @Test
-    fun startupRecoveryRestoresStaleProxy() {
+    fun startupRecoveryRestoresProxyLeftByADeadConnection() {
         val shell = FakeShell("proxy.lan:8080")
         val first = transactions(shell)
         assertTrue(first.enable("127.0.0.1", 2081).isSuccess)
-        // Simulate a killed process: a fresh instance finds the state file and the system value.
+        // The process that applied it is gone: the kernel released its lease, only the state file is left.
+        first.releaseConnectionLease()
+
         val next = transactions(shell)
         val token = next.beginStartupRecovery()
         next.recoverStartup(token)
         assertEquals("proxy.lan:8080", shell.setting)
-        assertFalse(File(temp.root, "root-proxy-state.properties").exists())
+        assertFalse(stateFile().exists())
+    }
+
+    @Test
+    fun startupRecoveryKeepsProxyWhileAConnectionHoldsTheLease() {
+        val shell = FakeShell("proxy.lan:8080")
+        // The :bg service applied the proxy and is still running, so its lease is held.
+        val bg = transactions(shell)
+        assertTrue(bg.enable("127.0.0.1", 2081).isSuccess)
+
+        // A fresh main process must not restore the active connection's proxy.
+        val main = transactions(shell)
+        main.recoverStartup(main.beginStartupRecovery())
+        assertEquals("127.0.0.1:2081", shell.setting)
+        assertTrue(stateFile().exists())
+
+        // Once the connection is gone, recovery restores the previous value.
+        bg.releaseConnectionLease()
+        val afterCrash = transactions(shell)
+        afterCrash.recoverStartup(afterCrash.beginStartupRecovery())
+        assertEquals("proxy.lan:8080", shell.setting)
+        assertFalse(stateFile().exists())
+    }
+
+    @Test
+    fun failedRestoreStillReleasesTheLeaseSoRecoveryCanFinishTheJob() {
+        val shell = FakeShell("proxy.lan:8080")
+        val bg = transactions(shell)
+        assertTrue(bg.enable("127.0.0.1", 2081).isSuccess)
+
+        // The connection stops while root is unavailable: the restore fails and the proxy stays behind.
+        shell.available = false
+        assertTrue(bg.restore().isFailure)
+        assertTrue(stateFile().exists())
+        shell.available = true
+
+        // The stale proxy no longer looks like a live connection, so a later startup heals it.
+        val main = transactions(shell)
+        main.recoverStartup(main.beginStartupRecovery())
+        assertEquals("proxy.lan:8080", shell.setting)
+        assertFalse(stateFile().exists())
+    }
+
+    @Test
+    fun enableRefusesWhileAnotherConnectionHoldsTheLease() {
+        val shell = FakeShell("proxy.lan:8080")
+        val running = transactions(shell)
+        assertTrue(running.enable("127.0.0.1", 2081).isSuccess)
+
+        val second = transactions(shell)
+        val result = second.enable("127.0.0.1", 2082)
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()!!.message!!.contains("另一个连接"))
+        // The running connection's setting and state are untouched.
+        assertEquals("127.0.0.1:2081", shell.setting)
+        assertEquals("127.0.0.1:2081", loadState().getProperty("value"))
+    }
+
+    @Test
+    fun restoreRefusesWhileAnotherConnectionHoldsTheLease() {
+        val shell = FakeShell("proxy.lan:8080")
+        val running = transactions(shell)
+        assertTrue(running.enable("127.0.0.1", 2081).isSuccess)
+
+        // The manual restore button of the main process must not undo a running connection's proxy.
+        val manual = transactions(shell)
+        val result = manual.restore()
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()!!.message!!.contains("运行中的连接"))
+        assertEquals("127.0.0.1:2081", shell.setting)
+        assertTrue(stateFile().exists())
     }
 
     @Test
@@ -247,6 +352,7 @@ class RootProxyTransactionsTest {
         val shell = FakeShell("proxy.lan:8080")
         val first = transactions(shell)
         assertTrue(first.enable("127.0.0.1", 2081).isSuccess)
+        first.releaseConnectionLease()
 
         val next = transactions(shell)
         val token = next.beginStartupRecovery()
@@ -257,18 +363,90 @@ class RootProxyTransactionsTest {
 
         assertEquals("127.0.0.1:2082", shell.setting)
         assertEquals(commandsAfterEnable, shell.commands)
-        val state = File(temp.root, "root-proxy-state.properties")
-        val loaded = java.util.Properties().apply { state.inputStream().use(::load) }
+        val loaded = loadState()
         assertEquals("127.0.0.1:2082", loaded.getProperty("value"))
         assertEquals("proxy.lan:8080", loaded.getProperty("previous"))
+    }
+
+    @Test
+    fun enableThatChangesNothingLeavesAPendingStartupRecoveryAlone() {
+        val shell = FakeShell("proxy.lan:8080")
+        val first = transactions(shell)
+        assertTrue(first.enable("127.0.0.1", 2081).isSuccess)
+        first.releaseConnectionLease()
+
+        // A start that fails before writing anything must not cancel the pending recovery.
+        val next = transactions(shell)
+        val token = next.beginStartupRecovery()
+        shell.available = false
+        assertTrue(next.enable("127.0.0.1", 2082).isFailure)
+        shell.available = true
+
+        next.recoverStartup(token)
+        assertEquals("proxy.lan:8080", shell.setting)
+        assertFalse(stateFile().exists())
+    }
+
+    @Test
+    fun corruptStateFileFailsRestoreAndIsQuarantined() {
+        val shell = FakeShell("proxy.lan:8080")
+        val txn = transactions(shell)
+        assertTrue(txn.enable("127.0.0.1", 2081).isSuccess)
+        stateFile().writeText("applied=true\nvalue=\\uZZZZ")
+        val commandsBefore = shell.commands.size
+
+        val failed = txn.restore()
+        assertTrue(failed.isFailure)
+        assertTrue(failed.exceptionOrNull()!!.message!!.contains("已损坏"))
+        // Nothing was run against the system setting, and the unreadable file is out of the way.
+        assertEquals(commandsBefore, shell.commands.size)
+        assertEquals("127.0.0.1:2081", shell.setting)
+        assertFalse(stateFile().exists())
+        assertTrue(File(temp.root, "root-proxy-state.properties.corrupt").exists())
+    }
+
+    @Test
+    fun enableStartsFreshWhenTheStateFileIsCorrupt() {
+        val shell = FakeShell("proxy.lan:8080")
+        stateFile().writeText("applied=true\nvalue=\\uZZZZ")
+
+        val txn = transactions(shell)
+        assertTrue(txn.enable("127.0.0.1", 2081).isSuccess)
+        val loaded = loadState()
+        assertEquals("127.0.0.1:2081", loaded.getProperty("value"))
+        assertEquals("proxy.lan:8080", loaded.getProperty("previous"))
+    }
+
+    @Test
+    fun truncatedStateFileIsNotMistakenForNoState() {
+        val shell = FakeShell("proxy.lan:8080")
+        stateFile().writeText("applied=true\n")
+
+        val txn = transactions(shell)
+        val failed = txn.restore()
+        assertTrue(failed.isFailure)
+        assertTrue(shell.commands.isEmpty())
+    }
+
+    @Test
+    fun transactionFailsInsteadOfRunningWithoutTheStateLock() {
+        val shell = FakeShell("proxy.lan:8080")
+        val missingDir = File(temp.root, "does-not-exist")
+        val txn = transactions(shell, lock = File(missingDir, "root-proxy-state.lock"))
+
+        val result = txn.enable("127.0.0.1", 2081)
+        assertTrue(result.isFailure)
+        assertTrue(shell.commands.isEmpty())
+        assertFalse(stateFile().exists())
     }
 
     @Test
     fun operationsFromTwoInstancesShareTheStateLock() {
         val shell = FakeShell("proxy.lan:8080")
         shell.busyNanos = 20_000_000L
-        val first = transactions(shell)
-        val second = transactions(shell)
+        // Separate leases: the two instances stand in for connections that do not contend for the setting.
+        val first = transactions(shell, lease = File(temp.root, "lease-a.lock"))
+        val second = transactions(shell, lease = File(temp.root, "lease-b.lock"))
         val start = CountDownLatch(1)
         val done = CountDownLatch(2)
         val failures = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
@@ -291,6 +469,6 @@ class RootProxyTransactionsTest {
         assertTrue(done.await(10, TimeUnit.SECONDS))
         if (failures.get() != null) throw AssertionError(failures.get())
         assertEquals(1, shell.maxActive.get())
-        assertNotNull(File(temp.root, "root-proxy-state.properties").takeIf { it.isFile })
+        assertNotNull(stateFile().takeIf { it.isFile })
     }
 }

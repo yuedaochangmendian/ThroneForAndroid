@@ -32,6 +32,11 @@ object RootRuntime {
         if (DataStore.inboundAuth) {
             return app.getString(R.string.root_global_proxy_no_auth)
         }
+        // Independent eBPF mode keeps apps out of the proxy by UID; a device-wide system proxy would route
+        // those very apps through the mixed inbound anyway, so the two cannot be combined.
+        if (DataStore.rootEbpf) {
+            return app.getString(R.string.root_global_proxy_ebpf_conflict)
+        }
         // Android's global http_proxy is system-wide: it cannot honor the per-app include/exclude
         // list or a VPN-proxy bypass list. Refuse instead of silently proxying apps that should bypass.
         if (DataStore.proxyApps && GeneratorSettings.splitLines(DataStore.individual).isNotEmpty()) {
@@ -68,13 +73,32 @@ object RootRuntime {
         if ((rootEbpf || rootAutoRedirect || rootGlobalProxy) && customFull) {
             throw IllegalStateException(app.getString(R.string.root_custom_config_unsupported))
         }
+        if (rootEbpf && rootGlobalProxy) {
+            // Checked before any root probe: the combination is never valid, so nothing should wait for su first.
+            throw IllegalStateException(app.getString(R.string.root_global_proxy_ebpf_conflict))
+        }
         // Fail before the core starts when no root backend exists instead of after the service is
         // already Connected and the helper can no longer start.
-        if (rootEbpf || rootAutoRedirect) {
+        val needsRootSu = rootEbpf || rootAutoRedirect
+        if (needsRootSu) {
             RootShell.requireRootSu()
         }
-        if (rootGlobalProxy && RootShell.probe().kind == RootShell.Kind.NONE) {
-            throw IllegalStateException(app.getString(R.string.root_status_none))
+        if (rootGlobalProxy) {
+            // A cached none/timed-out probe may predate the root/rish grant: confirm with a fresh probe. A cached
+            // ROOT/RISH answer is trusted until its TTL, so a start does not pay for a second probe.
+            var availability = RootShell.probe()
+            if (availability.kind == RootShell.Kind.NONE) {
+                availability = RootShell.probe(force = true)
+            }
+            if (availability.kind == RootShell.Kind.NONE) {
+                throw IllegalStateException(
+                    if (availability.timedOut) {
+                        app.getString(R.string.root_su_probe_timeout)
+                    } else {
+                        app.getString(R.string.root_status_none)
+                    }
+                )
+            }
         }
         if (rootEbpf) {
             if (DataStore.vpnModeActive) {
@@ -84,10 +108,24 @@ object RootRuntime {
             }
             // The helper forwards through SOCKS into mixed-in: package/process, inbound and source
             // conditions of the active route profile can no longer be evaluated for the true app.
+            // A route that cannot be read is not "no rules": fail closed rather than route silently wrong.
             val route = if (profile != null) {
-                runCatching { RouteManager.routeFor(profile.groupId) }.getOrNull()
+                try {
+                    RouteManager.routeFor(profile.groupId)
+                } catch (e: Throwable) {
+                    throw IllegalStateException(app.getString(R.string.root_ebpf_route_unreadable), e)
+                }
             } else {
-                DataStore.runningRouteId.takeIf { it > 0L }?.let { runCatching { RouteManager.get(it) }.getOrNull() }
+                val runningId = DataStore.runningRouteId
+                if (runningId > 0L) {
+                    try {
+                        RouteManager.get(runningId)
+                    } catch (e: Throwable) {
+                        throw IllegalStateException(app.getString(R.string.root_ebpf_route_unreadable), e)
+                    }
+                } else {
+                    null
+                }
             }
             val problems = RootEbpfCompatibility.problems(route)
             if (problems.isNotEmpty()) {

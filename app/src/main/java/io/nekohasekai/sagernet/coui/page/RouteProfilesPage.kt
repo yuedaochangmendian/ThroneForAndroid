@@ -27,7 +27,6 @@ import io.github.suqi8.coui.kmp.icon.extended.Delete
 import io.github.suqi8.coui.kmp.icon.extended.Edit
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
 import io.github.suqi8.coui.kmp.icon.extended.Stopwatch
-import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
 import io.nekohasekai.sagernet.bg.BaseService
@@ -51,13 +50,12 @@ import kotlinx.coroutines.withContext
 
 /**
  * Routing profiles: the list with the active one marked, tap to switch (RouteQuickSwitch), edit / new via the
- * upstream route editor (COUI-themed), and the per-app proxy entry.
+ * upstream route editor (COUI-themed).
  */
 @Composable
 fun RouteProfilesPage(
     onBack: () -> Unit,
     onEdit: (Long) -> Unit,
-    onPerApp: () -> Unit,
     modifier: Modifier = Modifier,
     onRouteTester: (Long) -> Unit = {},
 ) {
@@ -253,16 +251,6 @@ fun RouteProfilesPage(
                                 },
                             )
                         }
-                    }
-                }
-            }
-        }
-        item(key = "cat-app") { PreferenceCategory(title = stringResource(R.string.proxied_apps)) }
-        item(key = "perapp") {
-            Card(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                CardListGroup {
-                    item(key = "perapp-row") {
-                        ArrowPreference(title = stringResource(R.string.proxied_apps), onClick = onPerApp)
                     }
                 }
             }

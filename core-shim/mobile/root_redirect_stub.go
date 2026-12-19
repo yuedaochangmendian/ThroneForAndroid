@@ -17,6 +17,10 @@ func runAutoRedirectHelper(socketPath string) error {
 	return os.ErrInvalid
 }
 
+func runAutoRedirectCleanup(path string) error {
+	return os.ErrInvalid
+}
+
 func platformAutoRedirectSupported() bool { return false }
 
 var _ = control.NewDefaultInterfaceFinder

@@ -95,7 +95,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var meteredNetwork by configurationStore.boolean(Key.METERED_NETWORK)
     var allowBypass by configurationStore.boolean(Key.ALLOW_BYPASS)
     var proxyApps by configurationStore.boolean(Key.PROXY_APPS)
-    var bypass by configurationStore.boolean(Key.BYPASS_MODE) { true }
+    var bypass by configurationStore.boolean(Key.BYPASS_MODE) { false }
     var individual by configurationStore.string(Key.INDIVIDUAL)
     /** The VPN hands the mixed inbound to apps as the system HTTP proxy (only without inbound_auth). */
     var appendHttpProxy by configurationStore.boolean(Key.APPEND_HTTP_PROXY)
@@ -389,6 +389,14 @@ object DataStore : OnPreferenceDataStoreChangeListener {
                     write(concurrent.key, concurrent.encodedDefault)
                 }
                 mark(MarkerEntity.TEST_DEFAULTS_2026_12)
+            }
+            if (!marked(MarkerEntity.BYPASS_MODE_LEGACY_DEFAULT)) {
+                // bypass_mode's default flipped from "bypass the listed apps" to "route only the listed apps". An
+                // install that enabled Apps VPN mode without ever touching the bypass switch has no bypass_mode row
+                // and would silently invert its routing, so it gets the old default written once. A fresh install
+                // (no proxy_apps row) keeps the new default.
+                SettingsRegistry.migratedBypassMode { read(it) }?.let { write(Key.BYPASS_MODE, it) }
+                mark(MarkerEntity.BYPASS_MODE_LEGACY_DEFAULT)
             }
             val seconds = SettingsRegistry.TRAFFIC_GRAPH_SECONDS
             if (read(seconds.key) == null) {

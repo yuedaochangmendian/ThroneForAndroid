@@ -780,7 +780,9 @@ class BaseService {
             data.notification?.postConnected()
             // After the core is connected and the mixed inbound listens: start the root eBPF helper and/or apply
             // the global HTTP proxy. Failures propagate to startRunner's failRunner so the user sees why.
-            withContext(Dispatchers.IO) { io.nekohasekai.sagernet.root.RootRuntime.onServiceConnected() }
+            // runInterruptible: a stop cancels the job, which must interrupt the helper's 30 s readiness wait and
+            // the root probe instead of letting stopRunner's cancelAndJoin() block on them.
+            runInterruptible(Dispatchers.IO) { io.nekohasekai.sagernet.root.RootRuntime.onServiceConnected() }
         }
 
         /** Wi-Fi rules (route, DNS or rule-set ones) need location access and a fresh Wi-Fi state on roaming. */
@@ -915,7 +917,9 @@ class BaseService {
             data.connectingJob = CoroutineScope(Dispatchers.Main).launch {
                 try {
                     preInit()
-                    withContext(Dispatchers.IO) { io.nekohasekai.sagernet.root.RootRuntime.preflight(profile) }
+                    // runInterruptible: a stop must interrupt the root probe (su prompt, rish) instead of waiting
+                    // out its timeouts inside stopRunner's cancelAndJoin().
+                    runInterruptible(Dispatchers.IO) { io.nekohasekai.sagernet.root.RootRuntime.preflight(profile) }
                     withContext(coreDispatcher) { proxy.init() }
                     DataStore.currentProfile = profile.id
                     DataStore.runningProfiles = proxy.config.involvedProfileIds.map { it.toString() }

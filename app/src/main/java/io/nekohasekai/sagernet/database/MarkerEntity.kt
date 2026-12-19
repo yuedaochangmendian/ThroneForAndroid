@@ -31,6 +31,12 @@ data class MarkerEntity(
         const val TEST_DEFAULTS_2026_12 = "migration.test_defaults_2026_12"
 
         /**
+         * Set once an install that enabled Apps VPN mode without ever touching the bypass switch has been given
+         * bypass_mode's old default explicitly ([DataStore.migrateSettings]).
+         */
+        const val BYPASS_MODE_LEGACY_DEFAULT = "migration.bypass_mode_legacy_default"
+
+        /**
          * Set once the upgrade cleanup of profiles the MiChongs core no longer supports has finished (final type set
          * of tasks 2.6 + 3.8: xrayvless, custom Xray outbound/full config, mieru, trusttunnel, dnstt, masterdns,
          * openvpn, openconnect, autoselector). A later type-set extension must use a new key so it is scanned again.

@@ -76,6 +76,17 @@ object AppUidResolver {
                     if (packagesOfUid.size > 1) shared[candidate] = packagesOfUid.toList().sorted()
                 }
             }
+            // getPackagesForUid only sees the current user, so a package that is installed in both the
+            // current user and a work profile yields only the current-user uid above. LauncherApps can
+            // query each profile individually and reports the real uid installed there, so ask it for
+            // every profile (including the current user) and add those uids directly.
+            for (uid in launcherProfileUids(raw)) {
+                if (uids.add(uid)) found = true
+                // Shared-UID packages of other profiles are invisible to this PM; a null result is
+                // expected there and simply skips the shared-UID report for that uid.
+                runCatching { pm.getPackagesForUid(uid) }.getOrNull()?.takeIf { it.size > 1 }
+                    ?.let { shared[uid] = it.toList().sorted() }
+            }
             if (!found) {
                 // The current user always has the package (getApplicationInfo succeeded above);
                 // keep the actual uid as a fallback if getPackagesForUid failed or omitted it.
@@ -85,6 +96,25 @@ object AppUidResolver {
             }
         }
         return Result(uids.sorted(), unresolved, shared)
+    }
+
+    /**
+     * The real uid of [packageName] in every profile where LauncherApps can see it. Unlike
+     * PackageManager.getPackagesForUid, LauncherApps.getApplicationInfo(packageName, 0, user) is the
+     * authoritative "installed in this user" check for any user in [LauncherApps.getProfiles].
+     * Returns an empty list when LauncherApps is unavailable or the package is in no profile.
+     */
+    private fun launcherProfileUids(packageName: String): List<Int> {
+        val launcherApps = runCatching {
+            app.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+        }.getOrNull() ?: return emptyList()
+        val profiles = runCatching { launcherApps.profiles }.getOrNull() ?: return emptyList()
+        val result = LinkedHashSet<Int>()
+        for (user in profiles) {
+            runCatching { launcherApps.getApplicationInfo(packageName, 0, user).uid }
+                .getOrNull()?.let(result::add)
+        }
+        return result.toList()
     }
 
     private fun logChanges(result: Result) {

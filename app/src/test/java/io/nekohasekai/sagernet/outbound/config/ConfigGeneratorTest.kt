@@ -239,6 +239,39 @@ class ConfigGeneratorTest {
     }
 
     @Test
+    fun customDnsObjectKeepsTheAaaaGuardInEbpfModeWithoutIpv6() {
+        // A custom DNS object replaces the whole section, but the app-family guard is an app-level constraint:
+        // without it the helper rejects non-DNS IPv6 while the core keeps handing apps AAAA answers.
+        val dnsObject = """{"servers":[{"type":"udp","server":"1.1.1.1","tag":"my-dns"}],"rules":[]}"""
+        val generated = build(
+            generator(
+                mapOf(1L to socks(1L, "main", "127.0.0.1")),
+                settings = GeneratorSettings(rootEbpf = true, ipv6Enabled = false, dnsObject = dnsObject),
+                ctx = BuildContext(useDnsObject = true),
+            )
+        )
+        assertTrue(generated.error.orEmpty(), generated.ok)
+        val dns = JSONObject(generated.coreConfig).getJSONObject("dns")
+        assertEquals("my-dns", dns.getJSONArray("servers").getJSONObject(0).getString("tag"))
+        assertTrue(hasAaaaGuard(generated))
+        // The guard goes in front of the object's own rules.
+        val rules = dns.getJSONArray("rules")
+        assertEquals("predefined", rules.getJSONObject(0).getString("action"))
+
+        // With IPv6 on there is nothing to guard, so the object's rules stay as written.
+        val withIpv6 = build(
+            generator(
+                mapOf(1L to socks(1L, "main", "127.0.0.1")),
+                settings = GeneratorSettings(rootEbpf = true, ipv6Enabled = true, dnsObject = dnsObject),
+                ctx = BuildContext(useDnsObject = true),
+            )
+        )
+        assertTrue(withIpv6.error.orEmpty(), withIpv6.ok)
+        assertFalse(hasAaaaGuard(withIpv6))
+        assertEquals(0, JSONObject(withIpv6.coreConfig).getJSONObject("dns").getJSONArray("rules").length())
+    }
+
+    @Test
     fun rootGlobalProxyExcludesConcreteLanInboundAddressFromTun() {
         val settings = GeneratorSettings(
             vpnMode = true,

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	E "github.com/sagernet/sing/common/exceptions"
+	"golang.org/x/sys/unix"
 )
 
 // rootHelperPlatform is the Go-side PlatformInterface for the minimal eBPF root helper box.
@@ -123,8 +124,29 @@ func (p *rootHelperPlatform) GetInterfaces() (NetworkInterfaceIterator, error) {
 	defaultName, _, hasDefault := detectRootDefaultInterface()
 	result := make([]*NetworkInterface, 0, len(interfaces))
 	for _, iface := range interfaces {
-		flags := uint32(iface.Flags)
-		if flags&0x1 == 0 {
+		// NetworkInterface.Flags is decoded as Linux IFF_* bits on the app side (linkFlags), while
+		// net.Flags uses different bit positions (point-to-point is 0x8 here but loopback is 0x8 in
+		// the kernel); translate bit by bit instead of casting so the kernel bitfield is reported.
+		var flags uint32
+		if iface.Flags&net.FlagUp != 0 {
+			flags |= unix.IFF_UP
+		}
+		if iface.Flags&net.FlagBroadcast != 0 {
+			flags |= unix.IFF_BROADCAST
+		}
+		if iface.Flags&net.FlagLoopback != 0 {
+			flags |= unix.IFF_LOOPBACK
+		}
+		if iface.Flags&net.FlagPointToPoint != 0 {
+			flags |= unix.IFF_POINTOPOINT
+		}
+		if iface.Flags&net.FlagRunning != 0 {
+			flags |= unix.IFF_RUNNING
+		}
+		if iface.Flags&net.FlagMulticast != 0 {
+			flags |= unix.IFF_MULTICAST
+		}
+		if flags&unix.IFF_UP == 0 {
 			continue
 		}
 		var addresses []string
@@ -267,4 +289,3 @@ func rootDefaultGateway() string {
 	}
 	return ""
 }
-

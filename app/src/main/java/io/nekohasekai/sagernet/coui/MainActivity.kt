@@ -12,17 +12,19 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.core.view.WindowCompat
@@ -284,6 +286,15 @@ class MainActivity : FragmentActivity() {
             val blur = rememberCouiBlurEnabled()
             val darkStyle by CouiAppearance.darkStyle.collectAsStateWithLifecycle()
             val controller = remember(mode, darkStyle) { ThemeController(mode, darkStyle = darkStyle) }
+            // Reading the boolean through derivedStateOf avoids a per-frame recomposition while the
+            // IME animates; the backdrop recording and RuntimeShader effects are dropped only while
+            // the keyboard is up, which keeps the IME slide smooth on pages with heavy blur.
+            val density = LocalDensity.current
+            val imeInsets = WindowInsets.ime
+            val imeVisible by remember(density, imeInsets) {
+                derivedStateOf { imeInsets.getBottom(density) > 0 }
+            }
+            val effectiveBlur = blur && !imeVisible
             COUITheme(controller = controller) {
                 // Compose resolves ColorSchemeMode.System via isSystemInDarkTheme(), which updates on
                 // configuration changes even with configChanges="uiMode". Sync the system bar icons with
@@ -297,10 +308,10 @@ class MainActivity : FragmentActivity() {
                     }
                 }
                 CompositionLocalProvider(
-                    LocalCouiBlurEnabled provides blur,
+                    LocalCouiBlurEnabled provides effectiveBlur,
                     // COUI 2.2.0's RuntimeShader material effects (edge light, caustics, shadows) follow
                     // the same appearance switch as the blur, so turning 材质模糊 off also drops them.
-                    LocalCOUIMaterialEffectEnabled provides blur,
+                    LocalCOUIMaterialEffectEnabled provides effectiveBlur,
                 ) {
                     AppShell()
                 }
@@ -544,7 +555,7 @@ class MainActivity : FragmentActivity() {
             snackbarHost = {
                 SnackbarHost(
                     rootSnackbar,
-                    modifier = Modifier.navigationBarsPadding().imePadding(),
+                    modifier = Modifier.navigationBarsPadding(),
                 )
             },
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -1010,7 +1021,6 @@ class MainActivity : FragmentActivity() {
                     RouteProfilesPage(
                         onBack = { nav.pop() },
                         onEdit = { nav.push(Route.RouteEdit(it)) },
-                        onPerApp = { nav.push(Route.PerApp) },
                         onRouteTester = { routeId -> nav.push(Route.RouteTester(routeId, useDraft = false)) },
                     )
                 }

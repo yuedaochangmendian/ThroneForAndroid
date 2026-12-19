@@ -851,6 +851,19 @@ class ConfigGenerator @JvmOverloads constructor(
                 dns.array("rules").filterNot(::referencesRuleSet).forEach { rules.add(it) }
                 dns["rules"] = rules
             }
+            // A custom object stands in for the whole section, so it would otherwise drop the app-family guard:
+            // in eBPF mode with vpn_ipv6 off the helper rejects non-DNS IPv6, and apps handed AAAA answers
+            // would only time out. The guard is an app-level constraint, not part of the DNS policy the object
+            // replaces, so it goes in front of the object's own rules. A `rules` value that is not an array is
+            // left as it is: the core rejects it, as it did before.
+            if (!dns.contains("rules") || dns.isArray("rules")) {
+                appFamilyGuard(state)?.let { guard ->
+                    val rules = JsonArray()
+                    rules.add(guard)
+                    dns.array("rules").forEach { rules.add(it) }
+                    dns["rules"] = rules
+                }
+            }
             state.coreConfig["dns"] = dns
             return
         }

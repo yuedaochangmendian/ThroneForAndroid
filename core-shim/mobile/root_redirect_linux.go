@@ -583,12 +583,21 @@ func launchRootHelper(mode, arg string) (*rootHelperProcess, error) {
 
 // ------------------------------------------------------------------------------------------------ app side session
 
+// rootAutoRedirectAccess serialises session creation with post-crash kernel cleanup: a cleanup
+// runs only when no live session exists, and a new session waits for any in-flight cleanup to
+// finish (that new session's Start() reclaims stale rules itself anyway).
+var (
+	rootAutoRedirectAccess   sync.Mutex
+	rootAutoRedirectSessions int
+)
+
 type rootAutoRedirectSession struct {
 	conn          *net.UnixConn
 	judgeServe    *judgeFlowServer
 	process       *rootHelperProcess
 	routeSetFD    func() (int, error)
 	onHelperExit  func(string)
+	options       adapter.AutoRedirectOptions
 	access        sync.Mutex
 	closed        bool
 	resourcesOnce sync.Once
@@ -596,6 +605,11 @@ type rootAutoRedirectSession struct {
 
 func (s *rootAutoRedirectSession) closeResources() {
 	s.resourcesOnce.Do(func() {
+		// The session was counted in createPlatformAutoRedirect before it was handed out, so
+		// resourcesOnce guarantees the active-session count is decremented exactly once.
+		rootAutoRedirectAccess.Lock()
+		rootAutoRedirectSessions--
+		rootAutoRedirectAccess.Unlock()
 		_ = s.conn.Close()
 		if s.judgeServe != nil {
 			_ = s.judgeServe.Close()
@@ -641,6 +655,9 @@ func (s *rootAutoRedirectSession) superviseHelper() {
 	s.access.Unlock()
 	detail := s.helperExitDetail()
 	s.closeResources()
+	// The dead helper could not run its own cleanup (SIGKILL/OOM kill/panic), so kernel rules may
+	// still be in place. Run a cleanup helper in the background without blocking the exit callback.
+	go s.cleanupAfterCrash()
 	if s.onHelperExit == nil {
 		return
 	}
@@ -654,9 +671,83 @@ func (s *rootAutoRedirectSession) superviseHelper() {
 	}()
 }
 
+// cleanupAfterCrash removes the kernel auto-redirect state (iptables chains and jumps, nfqueue
+// rules, policy routing rules/routes) left behind when the helper process died without running its
+// own cleanup (SIGKILL, OOM kill, panic). It launches a short-lived root helper in the
+// "auto_redirect_cleanup" mode with the session options, and never panics on the supervisor path.
+func (s *rootAutoRedirectSession) cleanupAfterCrash() {
+	defer func() {
+		if r := recover(); r != nil {
+			pump.push(LogLevelError, fmt.Sprintf("auto-redirect crash cleanup panic: %v", r))
+		}
+	}()
+	rootAutoRedirectAccess.Lock()
+	defer rootAutoRedirectAccess.Unlock()
+	if rootAutoRedirectSessions > 0 {
+		// Another session is already active; its Start() cleans up stale rules before installing
+		// its own, so a concurrent cleanup must not run alongside it.
+		pump.push(LogLevelInfo, "auto-redirect: skipped crash cleanup, another session is active")
+		return
+	}
+	if sBasePath == "" {
+		pump.push(LogLevelWarn, "auto-redirect: cannot run crash cleanup: app path is not configured")
+		return
+	}
+	content, err := encodeAutoRedirectOptions(s.options)
+	if err != nil {
+		pump.push(LogLevelError, fmt.Sprintf("auto-redirect: encode crash cleanup options: %v", err))
+		return
+	}
+	cleanupPath := filepath.Join(sBasePath, fmt.Sprintf("ar-cleanup-%d.json", time.Now().UnixNano()))
+	if err = os.WriteFile(cleanupPath, content, 0o600); err != nil {
+		pump.push(LogLevelError, fmt.Sprintf("auto-redirect: write crash cleanup options: %v", err))
+		return
+	}
+	defer func() {
+		if removeErr := os.Remove(cleanupPath); removeErr != nil && !os.IsNotExist(removeErr) {
+			pump.push(LogLevelWarn, fmt.Sprintf("auto-redirect: remove crash cleanup options %s: %v", cleanupPath, removeErr))
+		}
+	}()
+	process, err := launchRootHelper("auto_redirect_cleanup", cleanupPath)
+	if err != nil {
+		pump.push(LogLevelError, fmt.Sprintf("auto-redirect: launch crash cleanup helper: %v", err))
+		return
+	}
+	timer := time.NewTimer(30 * time.Second)
+	defer timer.Stop()
+	select {
+	case <-process.exited:
+	case <-timer.C:
+		pump.push(LogLevelWarn, "auto-redirect: crash cleanup helper timed out, killing it")
+		process.stop(2 * time.Second)
+	}
+	if waitErr := process.waitErr(); waitErr != nil {
+		pump.push(LogLevelWarn, fmt.Sprintf("auto-redirect: crash cleanup helper failed: %v; output: %s", waitErr, process.lastOutput()))
+	}
+}
+
 func createPlatformAutoRedirect(options adapter.AutoRedirectOptions, onHelperExit func(string)) (adapter.AutoRedirectSession, error) {
 	if sBasePath == "" {
 		return nil, E.New("root auto-redirect: app path is not configured")
+	}
+	// Hold the access lock for the whole handshake so an in-flight post-crash cleanup finishes first;
+	// the session counter is only incremented once the session is about to be handed out.
+	rootAutoRedirectAccess.Lock()
+	defer rootAutoRedirectAccess.Unlock()
+	// Remove sockets and cleanup option files left by a previous process that was killed before it
+	// could shut down (ar-*.sock / ar-cleanup-*.json). Only one session exists at a time and this
+	// runs before this session's own socket is created, so the removals cannot hit live state.
+	for _, pattern := range []string{"ar-*.sock", "ar-cleanup-*.json"} {
+		matches, globErr := filepath.Glob(filepath.Join(sBasePath, pattern))
+		if globErr != nil {
+			pump.push(LogLevelWarn, fmt.Sprintf("auto-redirect: glob stale %s: %v", pattern, globErr))
+			continue
+		}
+		for _, match := range matches {
+			if removeErr := os.Remove(match); removeErr != nil && !os.IsNotExist(removeErr) {
+				pump.push(LogLevelWarn, fmt.Sprintf("auto-redirect: remove stale %s: %v", match, removeErr))
+			}
+		}
 	}
 	sockPath := filepath.Join(sBasePath, fmt.Sprintf("ar-%d.sock", time.Now().UnixNano()))
 	_ = os.Remove(sockPath)
@@ -801,7 +892,9 @@ func createPlatformAutoRedirect(options adapter.AutoRedirectOptions, onHelperExi
 		process:      process,
 		routeSetFD:   options.RouteAddressSetFileDescriptor,
 		onHelperExit: onHelperExit,
+		options:      options,
 	}
+	rootAutoRedirectSessions++
 	go session.superviseHelper()
 	return session, nil
 }
@@ -841,11 +934,27 @@ func (s *rootAutoRedirectSession) Close() error {
 	s.closed = true
 	s.access.Unlock()
 	var closeErr error
+	acknowledged := false
 	_ = s.conn.SetDeadline(time.Now().Add(15 * time.Second))
 	if _, err := s.conn.Write([]byte{2}); err == nil {
 		closeErr = readRootHelperResult(s.conn)
+		acknowledged = closeErr == nil
 	}
 	s.closeResources()
+	if !acknowledged {
+		// The helper never confirmed that it removed its kernel rules, and closeResources has stopped it, so
+		// whatever it left behind is reclaimed the way an unexpected exit's leftovers are. superviseHelper cannot
+		// do it: it returns early once Close has set closed. The cleanup waits for the helper to be really gone,
+		// so it never races one that is still running.
+		go func() {
+			select {
+			case <-s.process.exited:
+				s.cleanupAfterCrash()
+			case <-time.After(15 * time.Second):
+				pump.push(LogLevelWarn, "auto-redirect: helper still running after close; skipping crash cleanup")
+			}
+		}()
+	}
 	return closeErr
 }
 
@@ -1105,16 +1214,27 @@ func runAutoRedirectHelper(socketPath string) error {
 		}
 	}()
 
+	// A start that failed answers only after its own cleanup: the app stops the helper as soon as it reads the
+	// error, and whatever the failed Start installed must be gone before that. cleanupOnce makes the deferred
+	// cleanup a no-op afterwards.
+	failStart := func(err error) {
+		if cleanupErr := cleanup(); cleanupErr != nil {
+			cleanupLogged = true
+			fmt.Fprintln(os.Stderr, "root-helper auto_redirect cleanup failed: ", cleanupErr)
+		}
+		_ = writeRootHelperResult(conn, err)
+	}
+
 	autoRedirectLogger := &rootAutoRedirectLogger{}
 	tunOptions.AutoRedirectMarkMode = true
 	tunOptions.Logger = autoRedirectLogger
 	networkMonitor, err = tun.NewNetworkUpdateMonitor(autoRedirectLogger)
 	if err != nil {
-		_ = writeRootHelperResult(conn, err)
+		failStart(err)
 		return E.Cause(err, "create auto-redirect network monitor")
 	}
 	if err = networkMonitor.Start(); err != nil {
-		_ = writeRootHelperResult(conn, err)
+		failStart(err)
 		return E.Cause(err, "start auto-redirect network monitor")
 	}
 	autoRedirect, err = tun.NewAutoRedirect(tun.AutoRedirectOptions{
@@ -1141,11 +1261,11 @@ func runAutoRedirectHelper(socketPath string) error {
 		AndroidVPNService: true,
 	})
 	if err != nil {
-		_ = writeRootHelperResult(conn, err)
+		failStart(err)
 		return E.Cause(err, "initialize auto-redirect")
 	}
 	if err = autoRedirect.Start(); err != nil {
-		_ = writeRootHelperResult(conn, err)
+		failStart(err)
 		return E.Cause(err, "start auto-redirect")
 	}
 	if err = writeRootHelperResult(conn, nil); err != nil {
@@ -1201,6 +1321,52 @@ func runAutoRedirectHelper(socketPath string) error {
 	}
 }
 
+// runAutoRedirectCleanup removes kernel auto-redirect state (iptables chains/jumps, nfqueue, ip
+// rules/routes) left behind by a helper that died without running its own cleanup. path points to
+// a JSON file holding encodeAutoRedirectOptions output written by the app.
+//
+// It builds a tun.AutoRedirect instance but never calls Start(). Closing an instance that was
+// never started is safe in sing-tun: redirectServer is nil; useNFTables is false on Android;
+// unregisterNetworkCallback is a no-op with nil listeners; cleanupIPTables only deletes the
+// chains owned by tableName (tableName+"-" prefix with a known suffix or cont/include/local/
+// redirect-<n>) and first deletes the -j jumps to them from builtin chains; cleanupRedirectRoutes
+// and cleanupBypassRoute return early because the route/table indexes are still 0;
+// cleanupAndroidVPNServiceRules restores nothing because its rule/address lists are empty;
+// nfqueueHandler is nil. Leftover ip rules/routes are harmless once the jumps are gone: nothing
+// sets the fwmark any more so they never match, and the next Start() reclaims them.
+func runAutoRedirectCleanup(path string) error {
+	content, err := os.ReadFile(path)
+	// Remove the options file (in the app's private dir) as soon as it has been read.
+	_ = os.Remove(path)
+	if err != nil {
+		return E.Cause(err, "read auto-redirect cleanup options")
+	}
+	tunOptions, tableName, redirectPort, err := decodeAutoRedirectOptions(content)
+	if err != nil {
+		return err
+	}
+	autoRedirectLogger := &rootAutoRedirectLogger{}
+	tunOptions.AutoRedirectMarkMode = true
+	tunOptions.Logger = autoRedirectLogger
+	autoRedirect, err := tun.NewAutoRedirect(tun.AutoRedirectOptions{
+		TunOptions:      tunOptions,
+		Context:         context.Background(),
+		Handler:         &rootAutoRedirectCleanupHandler{},
+		Logger:          autoRedirectLogger,
+		NetworkMonitor:  nil,
+		InterfaceFinder: control.NewDefaultInterfaceFinder(),
+		TableName:       tableName,
+		CustomRedirectPort: func() int {
+			return int(redirectPort)
+		},
+		AndroidVPNService: true,
+	})
+	if err != nil {
+		return E.Cause(err, "initialize auto-redirect cleanup")
+	}
+	return common.Close(autoRedirect)
+}
+
 // ------------------------------------------------------------------------------------------------ helper handlers
 
 type rootAutoRedirectLogger struct{}
@@ -1250,10 +1416,30 @@ func (h *rootAutoRedirectHandler) NewPacketConnectionEx(ctx context.Context, con
 func (h *rootAutoRedirectHandler) NewDNSPacket(payload []byte, source M.Socksaddr, destination M.Socksaddr, writer N.PacketWriter) {
 }
 
+// rootAutoRedirectCleanupHandler is a no-op handler for the never-started cleanup instance; it can
+// never receive traffic, so every method fails open/closes immediately.
+type rootAutoRedirectCleanupHandler struct{}
+
+func (h *rootAutoRedirectCleanupHandler) JudgeFlow(network uint8, source netip.AddrPort, destination netip.AddrPort, firstPacket []byte) tun.FlowVerdict {
+	return tun.FlowVerdict{Action: tun.ActionAccept}
+}
+
+func (h *rootAutoRedirectCleanupHandler) NewConnectionEx(ctx context.Context, conn net.Conn, source M.Socksaddr, destination M.Socksaddr, onClose N.CloseHandlerFunc) {
+	_ = conn.Close()
+}
+
+func (h *rootAutoRedirectCleanupHandler) NewPacketConnectionEx(ctx context.Context, conn N.PacketConn, source M.Socksaddr, destination M.Socksaddr, onClose N.CloseHandlerFunc) {
+	_ = conn.Close()
+}
+
+func (h *rootAutoRedirectCleanupHandler) NewDNSPacket(payload []byte, source M.Socksaddr, destination M.Socksaddr, writer N.PacketWriter) {
+}
+
 func platformAutoRedirectSupported() bool { return true }
 
 var (
 	_ adapter.AutoRedirectSession = (*rootAutoRedirectSession)(nil)
 	_ tun.AutoRedirectHandler     = (*rootAutoRedirectHandler)(nil)
+	_ tun.AutoRedirectHandler     = (*rootAutoRedirectCleanupHandler)(nil)
 	_ logger.Logger               = (*rootAutoRedirectLogger)(nil)
 )

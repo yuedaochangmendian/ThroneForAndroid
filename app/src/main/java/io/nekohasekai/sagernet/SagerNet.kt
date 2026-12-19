@@ -61,10 +61,11 @@ class SagerNet : Application(),
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler)
 
         if (isMainProcess || isBgProcess) {
+            // Restore a global http_proxy left behind by a crash/force-stop unless the :bg service
+            // that applied it is still alive. Runs in both processes: opening the app UI heals a
+            // stale proxy even when no new connection is started.
+            RootProxyManager.scheduleStartupRecovery()
             if (isBgProcess) {
-                // A fresh :bg process means no service is running: restore a global http_proxy
-                // left behind by a crash/force-stop before a new connection applies its own.
-                RootProxyManager.scheduleStartupRecovery()
                 // The tile, shortcuts, widgets and the boot receiver start the foreground service from here.
                 updateNotificationChannels()
                 // A new :bg process means no service runs: heal widgets left "Connected" by a killed one.

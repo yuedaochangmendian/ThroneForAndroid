@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.coui.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -23,7 +24,7 @@ import io.github.suqi8.coui.kmp.effect.MaterialBlurSpec
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /** Whether the COUI 17 material blur is used at all (wired to the appearance setting). */
-val LocalCouiBlurEnabled = staticCompositionLocalOf { true }
+val LocalCouiBlurEnabled = compositionLocalOf { true }
 
 /**
  * The backdrop recording the current page, provided by [CouiPageScaffold] so dialogs, sheets and

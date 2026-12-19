@@ -47,8 +47,13 @@ class RootEbpfConfigTest {
         assertEquals("cgroup", local.getString("data_plane"))
         assertEquals("respect_policy", local.getString("dns_mode"))
         assertTrue(local.has("ipv6"))
-        assertFalse(local.getBoolean("ipv6"))
+        // Both families are captured so vpn_ipv6 off cannot leak IPv6 around the helper.
+        assertTrue(local.getBoolean("ipv6"))
         assertTrue(local.getBoolean("bypass_private_address"))
+        val routeRules = config.getJSONObject("route").getJSONArray("rules")
+        val rejectV6 = (0 until routeRules.length()).map { routeRules.getJSONObject(it) }
+            .any { it.optInt("ip_version") == 6 && it.optString("action") == "reject" }
+        assertTrue(rejectV6)
         val excluded = local.getJSONArray("exclude_uid").let { array -> (0 until array.length()).map { array.getInt(it) } }
         assertTrue(excluded.contains(10123))
         assertTrue(excluded.contains(0))
@@ -63,6 +68,11 @@ class RootEbpfConfigTest {
         assertTrue(local.getBoolean("ipv6"))
         assertFalse(local.getBoolean("bypass_private_address"))
         assertFalse(local.has("bypass_exclude"))
+        val routeRules = config.getJSONObject("route").getJSONArray("rules")
+        assertFalse(
+            (0 until routeRules.length()).map { routeRules.getJSONObject(it) }
+                .any { it.optInt("ip_version") == 6 && it.optString("action") == "reject" },
+        )
     }
 
     @Test

@@ -33,6 +33,17 @@ class TestSettingsContractTest {
     }
 
     @Test
+    fun bypassModeKeepsItsOldDefaultOnlyForInstallsThatReliedOnIt() {
+        // Apps VPN mode was on and the bypass switch was never touched: the old default is written once.
+        assertEquals("true", SettingsRegistry.migratedBypassMode { key -> if (key == Key.PROXY_APPS) "true" else null })
+        // A fresh install, or one that never enabled the mode, takes the new default.
+        assertEquals(null, SettingsRegistry.migratedBypassMode { null })
+        assertEquals(null, SettingsRegistry.migratedBypassMode { key -> if (key == Key.PROXY_APPS) "false" else null })
+        // A stored value, whatever it is, stays.
+        assertEquals(null, SettingsRegistry.migratedBypassMode { key -> if (key == Key.BYPASS_MODE) "false" else "true" })
+    }
+
+    @Test
     fun preferenceProxyPrefersStoredValuesOverDefaults() {
         val values = mutableMapOf<String, Any>(
             SettingsRegistry.TEST_URL.key to "https://example.com/custom-latency",

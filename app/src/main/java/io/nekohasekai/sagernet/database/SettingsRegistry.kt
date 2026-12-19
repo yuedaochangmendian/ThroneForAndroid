@@ -366,6 +366,21 @@ object SettingsRegistry {
         return ExitThrough.of(stored).value.takeIf { it != stored }
     }
 
+    // ------------------------------------------------------------------------------------------------ per-app
+
+    /**
+     * bypass_mode's default changed from "the listed apps bypass the VPN" to "only the listed apps use the VPN".
+     * An install that had Apps VPN mode on (a proxy_apps row set to true) without ever touching the bypass switch
+     * has no bypass_mode row and relied on the old default, so it keeps it; null when the stored value stays. A
+     * fresh install has no proxy_apps row and takes the new default.
+     */
+    @JvmStatic
+    fun migratedBypassMode(read: (String) -> String?): String? {
+        if (read(Key.BYPASS_MODE) != null) return null
+        if (read(Key.PROXY_APPS)?.let { SettingsStore.decodeBoolean(it) } != true) return null
+        return SettingsStore.encodeBoolean(true)
+    }
+
     // ------------------------------------------------------------------------------------------------ warp
 
     @JvmField val WARP_MODE = oneOf("warp_mode", "wireguard", WARP_MODES)
