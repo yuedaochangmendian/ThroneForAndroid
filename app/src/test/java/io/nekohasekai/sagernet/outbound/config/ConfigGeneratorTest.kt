@@ -272,6 +272,38 @@ class ConfigGeneratorTest {
     }
 
     @Test
+    fun fakeipRangesStayStableWhenIpv6IsDisabled() {
+        fun fakeipDns(disableIpv6: Boolean): JSONObject {
+            val settings = GeneratorSettings(fakeDns = true, fakeIpDisableIpv6 = disableIpv6)
+            val generated = build(generator(mapOf(1L to socks(1L, "main", "127.0.0.1")), settings = settings))
+            assertTrue(generated.error.orEmpty(), generated.ok)
+            return JSONObject(generated.coreConfig).getJSONObject("dns")
+        }
+
+        val enabled = fakeipDns(disableIpv6 = false)
+        val disabled = fakeipDns(disableIpv6 = true)
+        for (dns in listOf(enabled, disabled)) {
+            val servers = dns.getJSONArray("servers")
+            val fake = (0 until servers.length()).map { servers.getJSONObject(it) }
+                .first { it.getString("type") == "fakeip" }
+            assertEquals("198.18.0.0/15", fake.getString("inet4_range"))
+            // The same ranges in both modes keep the persisted FakeIP store from being reset between profiles.
+            assertEquals("2001:db8::/32", fake.getString("inet6_range"))
+        }
+        // Disabling IPv6 answers AAAA empty before the FakeIP rule rather than dropping the IPv6 range.
+        val servers = disabled.getJSONArray("servers")
+        val fakeTag = (0 until servers.length()).map { servers.getJSONObject(it) }
+            .first { it.getString("type") == "fakeip" }.getString("tag")
+        val rules = disabled.getJSONArray("rules")
+        val fakeRuleIndex = (0 until rules.length()).map { rules.getJSONObject(it) }
+            .indexOfFirst { it.optString("action") == "route" && it.optString("server") == fakeTag }
+        assertTrue(fakeRuleIndex > 0)
+        val guard = rules.getJSONObject(fakeRuleIndex - 1)
+        assertEquals("predefined", guard.getString("action"))
+        assertEquals("AAAA", guard.getJSONArray("query_type").getString(0))
+    }
+
+    @Test
     fun rootGlobalProxyExcludesConcreteLanInboundAddressFromTun() {
         val settings = GeneratorSettings(
             vpnMode = true,

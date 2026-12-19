@@ -10,15 +10,20 @@ sealed interface Route : NavKey {
 
     // 配置
     @Serializable data class GroupEdit(val groupId: Long = 0L) : Route
-    @Serializable data class ProtocolEditCompose(val profileId: Long = 0L, val type: String = "") : Route
+
+    // The protocol-type property must not be called `type`: that is the default class discriminator of
+    // kotlinx.serialization's polymorphic encoding of this sealed interface, and a subclass declaring it fails to
+    // serialize ("property name that conflicts with JSON class discriminator") when the back stack is saved.
+
+    @Serializable data class ProtocolEditCompose(val profileId: Long = 0L, val protocolType: String = "") : Route
 
     /** The whole-JSON editor of a type with no typed editor (tailscale, unknown types). */
-    @Serializable data class RawJsonEdit(val profileId: Long = 0L, val type: String = "") : Route
+    @Serializable data class RawJsonEdit(val profileId: Long = 0L, val protocolType: String = "") : Route
 
     /** The in-page JSON editor; [fromRaw] tells RawJsonEdit's path (the JSON is saved there) from a typed one. */
     @Serializable data class JsonEdit(
         val profileId: Long = 0L,
-        val type: String = "",
+        val protocolType: String = "",
         val fromRaw: Boolean = false,
         /** The editor's unsaved-edits state when it was opened, handed back if the JSON is cancelled. */
         val dirty: Boolean = false,

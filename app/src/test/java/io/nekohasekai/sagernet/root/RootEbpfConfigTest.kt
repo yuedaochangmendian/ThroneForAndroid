@@ -151,6 +151,17 @@ class RootEbpfConfigTest {
         assertEquals("p", proxy.getString("password"))
     }
 
+    @Test
+    fun helperLogLevelFollowsTheConfiguredLogLevel() {
+        val normal = baseSettings().copy(logLevel = "Trace")
+        val trace = JSONObject(RootEbpfConfig.buildConfig(normal, appUid = 10123, perAppUids = emptyList()))
+        assertEquals("trace", trace.getJSONObject("log").getString("level"))
+
+        val invalid = baseSettings().copy(logLevel = "verbose")
+        val fallback = JSONObject(RootEbpfConfig.buildConfig(invalid, appUid = 10123, perAppUids = emptyList()))
+        assertEquals("warn", fallback.getJSONObject("log").getString("level"))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun invalidDnsPortIsRejected() {
         RootEbpfConfig.buildConfig(baseSettings().copy(dnsInPort = 0), appUid = 1, perAppUids = emptyList())

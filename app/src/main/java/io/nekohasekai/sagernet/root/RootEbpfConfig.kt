@@ -23,6 +23,9 @@ object RootEbpfConfig {
 
     private const val DNS_CORE_TAG = "dns-core"
 
+    /** The levels sing-box accepts for log.level. */
+    private val LOG_LEVELS = setOf("trace", "debug", "info", "warn", "error", "fatal", "panic")
+
     fun build(): String {
         val settings = SettingsMapper.generatorSettings()
         val packages = if (settings.perAppEnabled) {
@@ -54,7 +57,10 @@ object RootEbpfConfig {
         val mixedHost = MixedInboundEndpoint.clientHost(settings.inboundAddress)
 
         val config = JSONObject()
-        config.put("log", JSONObject().put("level", "warn"))
+        // Follow the app's log level so a diagnostic capture (trace/debug) also shows the helper's
+        // routing of intercepted traffic; the helper's lines reach the app log through its stdout.
+        val logLevel = settings.logLevel.trim().lowercase().takeIf { it in LOG_LEVELS } ?: "warn"
+        config.put("log", JSONObject().put("level", logLevel))
         // Use the core's embedded Mozilla roots: the app_process helper has no Android UI/Context for
         // system-store loading, while the core may still need a trust store for its own machinery.
         config.put("certificate", JSONObject().put("store", "mozilla"))

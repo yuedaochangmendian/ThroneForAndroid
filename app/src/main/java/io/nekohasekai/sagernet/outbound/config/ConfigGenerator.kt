@@ -940,10 +940,16 @@ class ConfigGenerator @JvmOverloads constructor(
 
         if (settings.fakeDns) {
             val fakeServer = jsonObjectOf("tag" to Tags.DNS_FAKE, "type" to "fakeip", "inet4_range" to "198.18.0.0/15")
-            // No inet6_range makes the transport answer AAAA empty itself; the rule stays on both types.
+            // Keep both ranges whatever the settings: the FakeIP store loads its persisted mappings only while the
+            // configured ranges equal the ones saved in cache.db, so dropping inet6_range for fakeip_disable_ipv6
+            // made switching to such a route (or toggling the option) call FakeIPReset and forget every address
+            // apps still had cached (TTL 600 s). The option answers AAAA empty with a rule instead.
             // Not fc00::/18: the Tun's fc00::/7 private-range bypass would route fake addresses outside it.
-            if (!settings.fakeIpDisableIpv6) fakeServer["inet6_range"] = "2001:db8::/32"
+            fakeServer["inet6_range"] = "2001:db8::/32"
             servers.add(fakeServer)
+            if (settings.fakeIpDisableIpv6) {
+                rules.add(jsonObjectOf("query_type" to JsonArray.of("AAAA"), "action" to "predefined"))
+            }
             rules.add(jsonObjectOf("query_type" to JsonArray.of("A", "AAAA"), "action" to "route", "server" to Tags.DNS_FAKE))
             independentCache = true
         }

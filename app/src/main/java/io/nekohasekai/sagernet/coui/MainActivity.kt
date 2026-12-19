@@ -957,29 +957,29 @@ class MainActivity : FragmentActivity() {
                 entry<Route.ProtocolEditCompose> { route ->
                     ProtocolEditorPage(
                         profileId = route.profileId,
-                        type = route.type,
+                        type = route.protocolType,
                         onBack = { nav.pop() },
                         onSaved = { nav.pop() },
                         onEditJson = { dirty ->
-                            nav.push(Route.JsonEdit(route.profileId, route.type, dirty = dirty))
+                            nav.push(Route.JsonEdit(route.profileId, route.protocolType, dirty = dirty))
                         },
                     )
                 }
                 entry<Route.RawJsonEdit> { route ->
                     RawJsonEditorPage(
                         profileId = route.profileId,
-                        type = route.type,
+                        type = route.protocolType,
                         onBack = { nav.pop() },
                         onSaved = { nav.pop() },
                         onEditJson = { dirty ->
-                            nav.push(Route.JsonEdit(route.profileId, route.type, fromRaw = true, dirty = dirty))
+                            nav.push(Route.JsonEdit(route.profileId, route.protocolType, fromRaw = true, dirty = dirty))
                         },
                     )
                 }
                 entry<Route.JsonEdit> { route ->
                     JsonEditPage(
                         profileId = route.profileId,
-                        type = route.type,
+                        type = route.protocolType,
                         fromRaw = route.fromRaw,
                         onBack = { nav.pop() },
                         onSaved = { nav.pop() },

@@ -65,6 +65,17 @@ object RootHelperManager {
         return token
     }
 
+    /**
+     * Forwards one helper stdout line into the app log. The helper's sing-box lines carry their level
+     * marker; warnings and worse are logged through Logs.w so they also survive the default warn log
+     * level, the rest only with a verbose log level chosen by the user.
+     */
+    private fun logHelperLine(line: String) {
+        val severe = line.contains("[Warning]") || line.contains("[Error]") ||
+            line.contains("[Fatal]") || line.contains("[Panic]")
+        if (severe) Logs.w("root-ebpf: $line") else Logs.i("root-ebpf: $line")
+    }
+
     fun startEbpfHelper(onUnexpectedExit: ((String) -> Unit)? = null) {
         // Detach and stop any previous helper outside the lock: startup waits and graceful stop polls
         // must never block another start/stop call.
@@ -108,7 +119,7 @@ object RootHelperManager {
                                 output.add(line)
                                 if (output.size > 30) output.removeAt(0)
                             }
-                            Logs.i("root-ebpf: $line")
+                            logHelperLine(line)
                             if (line.contains("THRONE_ROOT_HELPER_READY")) {
                                 readySeen.set(true)
                                 ready.countDown()

@@ -54,6 +54,16 @@ func configureRootHelperDirectories(configPath string) error {
 	return E.Cause(lastErr, "root helper has no writable working directory (tried app files and /data/local/tmp/throne-root-helper)")
 }
 
+// helperLogSink makes the helper's sing-box log lines reachable from the app: the app process
+// only drains the log pump after Mobile.setLogSink, which the helper process never calls, so
+// without a sink every helper-side warning (eBPF attach, UDP forwarding, SOCKS relay) was
+// dropped. Writing them to stdout lets RootHelperManager's reader forward them into the app log.
+type helperLogSink struct{}
+
+func (helperLogSink) Write(_ int32, message string) {
+	fmt.Fprintln(os.Stdout, message)
+}
+
 // runEbpfHelper starts the minimal root-side eBPF sing-box instance from a JSON config file,
 // prints a readiness marker for the app process, then runs until stdin is closed (the app
 // process holds the stdin pipe open for the lifetime of the service).
@@ -67,6 +77,7 @@ func runEbpfHelper(configPath string) error {
 	if err := configureRootHelperDirectories(configPath); err != nil {
 		return err
 	}
+	SetLogSink(helperLogSink{})
 	instance, err := NewInstance(&rootHelperPlatform{}, &StartOptions{CoreConfig: string(content)})
 	if err != nil {
 		return E.Cause(err, "create root eBPF instance")

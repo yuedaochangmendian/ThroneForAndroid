@@ -1,3 +1,10 @@
+#### 2.1.1-coui.33
+
+* Navigation crash: the protocol and JSON editor routes (`ProtocolEditCompose`, `RawJsonEdit`, `JsonEdit`) no longer name their protocol-type property `type`, which collided with kotlinx.serialization's class discriminator for the `Route` sealed interface; saving the activity state while the protocol editor was open (leaving the app or switching to the browser) crashed the UI process on every backgrounding
+* Root eBPF helper logs: the helper process installs a stdout log sink so its sing-box lines reach the app log through the helper reader, its log level follows the app's log level instead of staying fixed at warn, and helper warnings and errors are forwarded at warn level so they survive the default log level; ThroneCore is rebuilt with the log sink
+* FakeIP store: the fakeip server now keeps both address ranges (`198.18.0.0/15` and `2001:db8::/32`) whatever `fakeip_disable_ipv6` says, with that option enforced by an empty AAAA rule in front of the fakeip rule; switching route profiles or toggling the option no longer changes the fakeip metadata, which made the core reset the persisted store and reject apps' still-cached fake addresses with "missing fakeip record"
+* Build: VERSION_CODE moves to 129
+
 #### 2.1.1-coui.32
 
 * Input methods: COUI pages keep the IME inset in the layout phase instead of reading `WindowInsets.ime` in composition, drop the page/shell backdrop recording and RuntimeShader material blur while the keyboard is visible, stop applying `imePadding()` to the always-present root snackbar host, and declare `adjustResize` on MainActivity; this removes the per-frame recomposition/relayout and full-screen blur re-recording that made keyboard animations stutter
